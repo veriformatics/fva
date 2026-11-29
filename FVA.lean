@@ -66,11 +66,13 @@ import FVA.Proof.Exec.Machine
 import FVA.Proof.Exec.MachineSys
 import FVA.Proof.Exec.Process
 import FVA.Proof.Exec.SysRunRem
+import FVA.Proof.Exec.Compose
 import FVA.Proof.Pin.Decode
 import FVA.Proof.Pin.Exec
 import FVA.Proof.Pin.Valid
 import FVA.Proof.Pin.Wasi
 import FVA.Proof.Valid.Validator
+import FVA.Proof.Valid.Chunks
 import FVA.Proof.Valid.Complete
 import FVA.Proof.Valid.Soundness
 import FVA.Proof.Valid.Instantiate

@@ -35,7 +35,9 @@ def helpText : String :=
   "            input file, and its proof by a verified checker.\n" ++
   "  call      Write the claim and the proof of what one call of an exported function\n" ++
   "            returns.\n" ++
-  "  run       Run a WASI command on FVA's verified machine.\n\n" ++
+  "  run       Run a WASI command on FVA's verified machine.\n" ++
+  "  checkpoint\n" ++
+  "            Write Lean modules that prove what one run of a WASI command does.\n\n" ++
   "Run \"fva <command> --help\" to see the arguments and options of a command.\n"
 
 /-- Usage text of each command that takes arguments (`fva <command> --help`); `difftest`
@@ -138,6 +140,44 @@ def usage : String → Option String
     "Exit status: the program's exit status (statuses from 126 on are reported as 1), 0\n" ++
     "when _start returns, 134 when the program traps, 1 for an exception that no handler\n" ++
     "catches, 2 when FVA cannot run or finish the program (the message names the cause).\n"
+  | "checkpoint" => some <|
+    "Usage: fva checkpoint <file.wasm> <dir> --ns <Name> --lifted <Module> [options]\n" ++
+    "       [-- <arguments>...]\n\n" ++
+    "Run a WASI command as fva run does, and write Lean modules that prove what this run\n" ++
+    "does. A claim about the command uses them in its proof. The modules go in <dir>, and\n" ++
+    "the path of <dir> from the project root gives their module names. The file\n" ++
+    "checkpoints.tsv in <dir> records the run and the sha256 of each module. The kernel\n" ++
+    "checks every equation in the modules, so lake build fails when a module is wrong. The\n" ++
+    "program gets the arguments after --, with the file name of the module as argument 0.\n" ++
+    "The clocks read 0. Standard input is empty unless you give --stdin.\n\n" ++
+    "Options:\n" ++
+    "  --ns NAME             Put the generated declarations in namespace NAME.\n" ++
+    "  --lifted MODULE       The module that fva lift wrote for this .wasm file.\n" ++
+    "  --lifted-ns NAME      The namespace of that module (default: MODULE).\n" ++
+    "  --dir HOST[::GUEST]   Give the program a directory, as for fva run.\n" ++
+    "  --env NAME=VALUE      Add an environment variable, as for fva run.\n" ++
+    "  --stdin FILE          Give the program the bytes of FILE as standard input.\n" ++
+    "  --leaf N              Cut the run every N machine steps (default 1000), and before\n" ++
+    "                        and after each WASI call.\n" ++
+    "  --batch N             Put N segments in each module (default 10).\n" ++
+    "  --fuel N              Stop with an error after N machine steps (default\n" ++
+    "                        1000000000).\n" ++
+    "  --check               Write nothing: run again and compare with <dir>/checkpoints.tsv.\n" ++
+    "  --window K N          Write only segments K to K+N-1 as one self-contained module\n" ++
+    "                        (Window.lean, its first state printed in full), with a digest\n" ++
+    "                        of the state at each cut.\n" ++
+    "  --census FILE         Also write each segment's run features to FILE (memory size,\n" ++
+    "                        call depth, highest address, bulk bytes, WASI calls).\n" ++
+    "  --random HEX          Give these bytes to every random_get call. For measurement runs:\n" ++
+    "                        a claim must cover every random value, which FVA does not prove\n" ++
+    "                        yet.\n\n" ++
+    "The modules prove NAME.inst_eq (the module instantiates), NAME.launches (the command\n" ++
+    "launches at _start), NAME.run_eq (the run from the world NAME.start stops in the state\n" ++
+    "NAME.final) and NAME.valid (the module is valid). Prove a claim with launch_sysMust and\n" ++
+    "these theorems; facts about NAME.final follow by decide +kernel.\n\n" ++
+    "Exit status: 0 when the modules are written (with --check: when they match), 1 when\n" ++
+    "--check finds a difference, 2 for a usage error or a run that FVA cannot finish (the\n" ++
+    "message names the cause).\n"
   | "init" => some <|
     "Usage: fva init <directory> [--lib Name] [--wasm file.wasm]\n\n" ++
     "Create a verification project: FVA vendored in fva/, a lakefile, and templates for the\n" ++

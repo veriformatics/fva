@@ -1,4 +1,5 @@
 import FVA.Proof.Exec.Oblivious
+import FVA.Proof.Wasi.Host
 
 /-!
 # Data-oblivious framing: one step (contract U28g F1 `step_put`)
@@ -1641,7 +1642,7 @@ theorem move_killBytes_zero (mi d : Nat) : ∀ ts : List (Pos × TVal),
 
 theorem fill_byte {mm : MMem} (hi : mm.Inv) {d n b : Nat} (hn : d + n ≤ mm.size) (hb : b < 256)
     (x : Nat) : (mm.fill d n b).byte x = if d ≤ x ∧ x < d + n then b else mm.byte x := by
-  simp only [MMem.fill]
+  rw [MMem.fill_eq mm d n hb]
   rw [MMem.byte_writeBytes hi.1 (by simpa using reach_of_size hi hn)
     (fun c hc => by rw [List.eq_of_mem_replicate hc]; exact hb)]
   simp only [List.length_replicate]
@@ -1699,11 +1700,15 @@ theorem step_put_fill {m m' P : MState} {ps : List Pos} {ts : List (Pos × TVal)
           obtain ⟨c, hcv, rfl⟩ := h
           subst hF
           have hfb : c % 256 < 256 := Nat.mod_lt _ (by norm_num)
+          have hfe := MMem.fill_eq mm d.toNat n.toNat hfb
           have hwf := MMem.writeBytes_fields mm d.toNat (List.replicate n.toNat (c % 256))
           have hwPf := MMem.writeBytes_fields mmP d.toNat (List.replicate n.toNat (c % 256))
+          rw [← hfe] at hwf
+          rw [← MMem.fill_eq mmP d.toNat n.toNat hfb] at hwPf
           refine ⟨(P.setMem a (mmP.fill d.toNat n.toNat (c % 256))).cont stk [] rest, ?_,
-            eqv_write hP hinv hok hmm hmmP ⟨hwf.1, hwf.2.1, hwf.2.2,
-              MMem.writeBytes_inv hmi (by simpa using hle)
+            eqv_write hP hinv hok hmm hmmP ⟨hwf.1, hwf.2.1, hwf.2.2, by
+              rw [hfe]
+              exact MMem.writeBytes_inv hmi (by simpa using hle)
                 (fun b hb' => by rw [List.eq_of_mem_replicate hb']; exact hfb)⟩ hwPf
               (fun _ => c % 256) (fun x => fill_byte hmi hle hfb x)
               (fun x => fill_byte hmPi (by rw [hsize]; exact hle) hfb x) stk ([] ++ rest)⟩
@@ -1867,7 +1872,7 @@ theorem eqv_writeAll {mem : Nat} : ∀ (ws : List (Nat × FVA.Wasi.Bytes)) {m P 
         simp only [MMem.size, hf1.1]
         exact hws w' (List.mem_cons_of_mem _ hw'))
     simp only [List.set_set] at ih
-    rw [move_killAll_cons]
+    rw [move_killAll_cons, FVA.Wasi.writeAll_cons, FVA.Wasi.writeAll_cons]
     exact ih
 
 theorem inProfile_env (σ : FVA.Wasi.State) {s₁ s₂ : Store} (mem : Nat) (vs : List Val)

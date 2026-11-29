@@ -85,11 +85,13 @@ def statusOf : Option UInt32 → Status
 
 /-- Write the export of `decls` (+ their closure) from module `root` to `out`; `true` = ok.
 `sandbox` = the `bwrap` arguments the exporter runs under (it reads the project's `.olean`s;
-`out`'s directory writable), empty = none. `exportPath` names avoid the `export` keyword. -/
+`out`'s directory writable), empty = none; its errors go to `out.err` (failure bundles).
+`exportPath` names avoid the `export` keyword. -/
 def exportDecls (root : Lean.Name) (decls : Array Lean.Name) (out : System.FilePath)
     (sandbox : Array String := #[]) : IO Bool := do
   let bin := (← Lean.findSysroot) / "bin" / "leanexport"
-  let cmd := #["bash", "-c", "out=$1; shift; exec \"$@\" >\"$out\"", "_", out.toString,
+  let cmd := #["bash", "-c", "out=$1; shift; exec \"$@\" >\"$out\" 2>\"$out.err\"", "_",
+    out.toString,
     bin.toString, root.toString, "--"] ++ decls.map (·.toString)
   let (c, args) := if sandbox.isEmpty then (cmd[0]!, cmd.extract 1)
     else ("bwrap", sandbox ++ #["--"] ++ cmd)

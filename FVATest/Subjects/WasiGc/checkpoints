@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# U29d I10: gc's run on its claim's world (`.` = {seq.txt}, argument gc.wasm, clocks 0) as
+# `fva checkpoint` modules in Run/ (ProofRun's segments). The `.lean` files are regenerated
+# (gitignored); Run/checkpoints.tsv is tracked. Usage: checkpoints [--check]. rc = fva
+# checkpoint's (0 written or matching, 1 the manifest differs, 2 setup).
+set -uo pipefail
+cd "$(dirname "$0")/../../.." || exit 2
+fva=$PWD/.lake/build/bin/fva
+[[ -x $fva ]] || exit 2
+work=$(mktemp -d) || exit 2
+trap 'rm -rf "$work"' EXIT
+cp FVATest/Subjects/WasiGc/seq.txt "$work/" || exit 2
+"$fva" checkpoint FVATest/Subjects/WasiGc/gc.wasm FVATest/Subjects/WasiGc/Run \
+	--ns Subjects.WasiGc.Run --lifted FVATest.Subjects.WasiGc.Lifted \
+	--lifted-ns Subjects.WasiGc.Lifted --dir "$work::." "$@"

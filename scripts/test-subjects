@@ -26,11 +26,12 @@ subjects=(
 	"FVATest.Subjects.WasiGc.Proof FVATest.Subjects.WasiGc.Spec FVATest.Subjects.WasiGc.Lifted 18"
 	"FVATest.Subjects.CppEH.Proof FVATest.Subjects.CppEH.Spec FVATest.Subjects.CppEH.Lifted 13 mem=10/15"
 )
-# rows whose fva trust replay runs on the schedule (Decisions D28 gate placement: bustools ≈ 25 min
-# per mode; per commit its root builds among the proof roots below): FVA_SUBJECT_SCHEDULED=1 adds
-# them (U29d's scheduled workflow; U29c's C2 evidence)
+# rows whose fva trust replay runs on the schedule (Decisions D28 gate placement; U29d E5 on a
+# hosted runner: the receipt root replays fromtext's whole run, fva trust default 3,931 s, paranoid
+# 6,378 s; limit = 2 h per kernel, above the whole paranoid run; per commit the anchors build among
+# the proof roots below): FVA_SUBJECT_SCHEDULED=1 adds them (U29d's scheduled workflow)
 scheduled=(
-	"FVATest.Subjects.Bustools.Proof FVATest.Subjects.Bustools.Spec FVATest.Subjects.Bustools.Lifted 10"
+	"FVATest.Subjects.Bustools.Receipt FVATest.Subjects.Bustools.Spec FVATest.Subjects.Bustools.Lifted 10 limit=7200"
 )
 [[ ${FVA_SUBJECT_SCHEDULED:-} == 1 ]] && subjects+=("${scheduled[@]}")
 # proof-only modules (no claims yet): U19 checkpoint 1, the lz4 C extension loop proven by both
@@ -73,7 +74,7 @@ declare -A shard=(
 	[WasiGc]=3
 )
 blocks=(Bustools CppEH GlmCall WasiExit WasiGc)
-k=all n='' list=0
+k=all n='' list=0 only=''
 while (($#)); do
 	case $1 in
 	--shard)
@@ -88,8 +89,18 @@ while (($#)); do
 		list=1
 		shift
 		;;
+	--dir)
+		# one directory's checks alone (the scheduled bustools replay: its rows without its
+		# shard's other subjects)
+		[[ -n ${2:-} ]] || {
+			echo "test-subjects: --dir needs a subject directory"
+			exit 2
+		}
+		only=$2
+		shift 2
+		;;
 	*)
-		echo "test-subjects: unknown argument '$1' (--shard K/N, --list)"
+		echo "test-subjects: unknown argument '$1' (--shard K/N, --dir D, --list)"
 		exit 2
 		;;
 	esac
@@ -118,7 +129,8 @@ n=${n:-$top}
 ((top <= n)) || bad "${held[$top]# } → shard $top of $n"
 [[ $k == all ]] || ((k <= n)) || bad "no shard $k of $n"
 for ((s = 1; s <= n; s++)); do [[ -n ${held[$s]:-} ]] || bad "shard $s of $n holds no directory"; done
-in_shard() { [[ $k == all || ${shard[$1]} == "$k" ]]; }
+[[ -z $only || -n ${shard[$only]:-} ]] || bad "--dir $only is no subject directory"
+in_shard() { [[ ($k == all || ${shard[$1]} == "$k") && (-z $only || $1 == "$only") ]]; }
 block() { # DIR → its own check runs in this shard (DIR listed in blocks)
 	[[ " ${blocks[*]} " == *" $1 "* ]] || bad "block $1 is not in blocks"
 	in_shard "$1"
@@ -211,6 +223,20 @@ if block WasiGc; then
 		echo "test-subjects: FVATest/Subjects/WasiGc/Lifted.lean is not fva lift's output (regenerate it)"
 		fail=1
 	fi
+	# U29d I10: the run as `fva checkpoint` modules (Run/: the tracked manifest regenerates), then
+	# ProofRun proves the claim through them
+	FVATest/Subjects/WasiGc/checkpoints --check >"$tmp/gc-check.log" 2>&1
+	rc=$?
+	if ((rc != 0)); then
+		tail -3 "$tmp/gc-check.log"
+		((rc == 1)) || exit 2
+		fail=1
+	fi
+	FVATest/Subjects/WasiGc/checkpoints >"$tmp/gc-gen.log" 2>&1 || {
+		tail -3 "$tmp/gc-gen.log"
+		exit 2
+	}
+	proofs+=(FVATest.Subjects.WasiGc.ProofRun)
 fi
 
 # U29c: the placed bustools-count.wasm = its build's output (C1: pinned sources + SDK, emitted bytes
@@ -235,6 +261,23 @@ if block Bustools; then
 		((rc == 1)) || exit 2
 		fail=1
 	fi
+	# U29d: fromtext's checkpoints regenerate to the tracked manifests (Run/, Anchor/), then the
+	# per-commit anchors build (the start's first leaves, the window at the last stdout write); the
+	# whole run + the launch proof build on the schedule (.github/workflows/bustools.yml)
+	FVATest/Subjects/Bustools/checkpoints --check >"$tmp/bt-check.log" 2>&1
+	rc=$?
+	if ((rc != 0)); then
+		tail -3 "$tmp/bt-check.log"
+		((rc == 1)) || exit 2
+		fail=1
+	fi
+	FVATest/Subjects/Bustools/checkpoints >"$tmp/bt-gen.log" 2>&1 || {
+		tail -3 "$tmp/bt-gen.log"
+		exit 2
+	}
+	proofs+=(FVATest.Subjects.Bustools.Run.Leaves1 FVATest.Subjects.Bustools.Anchor.Window)
+	[[ ${FVA_SUBJECT_SCHEDULED:-} == 1 ]] &&
+		proofs+=(FVATest.Subjects.Bustools.Receipt)
 fi
 
 roots=(fva FVA "${proofs[@]}")

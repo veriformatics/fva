@@ -157,6 +157,9 @@ theorem invokeOK (x : BitVec 32) : InvokeOK inst.1.abs 133 [.i32 x] := by
   have hI := instF
   simp only [Prod.mk.injEq] at hI
   obtain ⟨hfW, htW, -, -, -, -, -, -⟩ := hI
+  -- the statement reads `inst.1.abs.funcs`: rewriting keeps the kernel from unfolding `inst` to
+  -- see it equals `inst.1.base.funcs` (nanoda then compares the evaluated stores: past 900 s)
+  rw [← abs_funcs] at hfW htW
   exact ⟨_, _, hfW, htW, .cons trivial .nil⟩
 
 theorem launches (x : BitVec 32) : ∃ c mem, Launch md "eh" [.i32 x] c mem := by

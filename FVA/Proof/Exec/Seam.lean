@@ -1,4 +1,5 @@
 import FVA.Proof.Exec.ObliviousRun
+import FVA.Proof.Exec.Compose
 
 /-!
 # Seams between certified segments (contract U28g F2)
@@ -12,66 +13,6 @@ fact), and these equations step it for every input value.
 namespace FVA.Wasm.Exec.Machine.Oblivious
 
 open FVA.Wasm FVA.Wasm.Exec FVA.Wasi
-
-section Run
-
-variable {St : Type} {exited : St → Option Nat}
-  {X : St → Nat → MStore → List Val → Option (St × MStore × MHostOut)}
-
-/-- One `sysRun` transition: `none` where `sysRun` stops. -/
-def sysNext (exited : St → Option Nat)
-    (X : St → Nat → MStore → List Val → Option (St × MStore × MHostOut)) :
-    St × MState → Option (St × MState)
-  | (σ, m) => match exited σ with
-    | some _ => none
-    | none => match m.hostCall with
-      | some (id, k, rest) => match X σ id m.store (m.stack.take k).reverse with
-        | some (τ, ms, r) => some (τ, m.hostResume ms r.out rest k)
-        | none => none
-      | none => bif m.uniq true || m.admin then m.step.map (σ, ·) else none
-
-theorem sysRun_succ (n : Nat) (s : St × MState) :
-    sysRun exited X (n + 1) s = match sysNext exited X s with
-      | some s' => sysRun exited X n s'
-      | none => (s.1, s.2, false) := by
-  obtain ⟨σ, m⟩ := s
-  simp only [sysRun, sysNext]
-  cases exited σ with
-  | some _ => rfl
-  | none =>
-    simp only
-    cases hh : m.hostCall with
-    | some p =>
-      obtain ⟨id, k, rest⟩ := p
-      simp only
-      cases X σ id m.store (m.stack.take k).reverse with
-      | some r => obtain ⟨τ, ms, r⟩ := r; rfl
-      | none => rfl
-    | none =>
-      simp only
-      cases m.uniq true || m.admin
-      · rfl
-      · simp only [Bool.cond_true]
-        cases m.step <;> rfl
-
-/-- Runs compose: a run that spends all its fuel continues as the longer run. -/
-theorem sysRun_add : ∀ (a b : Nat) {s : St × MState} {σ : St} {m : MState},
-    sysRun exited X a s = (σ, m, true) → sysRun exited X (a + b) s = sysRun exited X b (σ, m)
-  | 0, b, s, σ, m, h => by
-    obtain ⟨σ₀, m₀⟩ := s
-    simp only [sysRun, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, -⟩ := h
-    simp
-  | a + 1, b, s, σ, m, h => by
-    rw [sysRun_succ] at h
-    rw [show a + 1 + b = (a + b) + 1 by omega, sysRun_succ]
-    cases hn : sysNext exited X s with
-    | none => simp [hn] at h
-    | some s' =>
-      simp only [hn] at h ⊢
-      exact sysRun_add a b h
-
-end Run
 
 theorem sysNext_inv {W : World}
     {X : W.St → Nat → MStore → List Val → Option (W.St × MStore × MHostOut)} (hX : HostOK W X)

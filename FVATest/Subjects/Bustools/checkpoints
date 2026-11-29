@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# U29d: fromtext's run on U29c's tc0004 world (`fixtures`) as `fva checkpoint` modules — the whole
+# run in Run/ (the claim's segments; built on the schedule) and the anchor window in Anchor/ (the
+# 10 segments ending at the run's last fd_write, segment 1137; built per commit). The `.lean` files
+# hold third-party bytes in literals: gitignored, regenerated; each dir's checkpoints.tsv is
+# tracked. Usage: checkpoints [--check]. rc = fva checkpoint's (0 written or matching, 1 a
+# manifest differs, 2 setup).
+set -uo pipefail
+cd "$(dirname "$0")/../../.." || exit 2
+fva=$PWD/.lake/build/bin/fva
+[[ -x $fva ]] || exit 2
+work=$(mktemp -d) || exit 2
+trap 'rm -rf "$work"' EXIT
+FVATest/Subjects/Bustools/fixtures "$work" || exit 2
+gen() { # DIR NS extra-options…
+	local dir=$1 ns=$2
+	shift 2
+	"$fva" checkpoint FVATest/Subjects/Bustools/bustools-count.wasm "$dir" --ns "$ns" \
+		--lifted FVATest.Subjects.Bustools.Lifted --lifted-ns Subjects.Bustools.Lifted \
+		--dir "$work::." "$@" -- fromtext -p ./test/test_cases/tc0004.txt
+}
+gen FVATest/Subjects/Bustools/Run Subjects.Bustools.Run "$@"
+rc=$?
+gen FVATest/Subjects/Bustools/Anchor Subjects.Bustools.Anchor --window 1128 10 "$@"
+rc2=$?
+((rc == 2 || rc2 == 2)) && exit 2
+((rc == 1 || rc2 == 1)) && exit 1
+exit 0

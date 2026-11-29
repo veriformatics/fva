@@ -20,5 +20,7 @@ Commands:
   call      Write the claim and the proof of what one call of an exported function
             returns.
   run       Run a WASI command on FVA's verified machine.
+  checkpoint
+            Write Lean modules that prove what one run of a WASI command does.
 
 Run "fva <command> --help" to see the arguments and options of a command.

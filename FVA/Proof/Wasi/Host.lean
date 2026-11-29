@@ -32,6 +32,13 @@ theorem abs_writeBytes {mm : MMem} (hw : mm.WF) {dst : Nat} {bs : Bytes}
   · cases h : bs[a - dst]? <;> simp [List.getD_eq_getElem?_getD, h]
   · rfl
 
+theorem writeAll_cons (mm : MMem) (w : Nat × Bytes) (ws : List (Nat × Bytes)) :
+    writeAll mm (w :: ws) = writeAll (mm.writeBytes w.1 (w.2.map UInt8.toNat)) ws := by
+  simp only [writeAll, List.foldl_cons]
+  rw [MMem.writeBytesFast_eq _ _ fun b hb => by
+    obtain ⟨x, -, rfl⟩ := List.mem_map.mp hb
+    exact x.toNat_lt]
+
 /-- H2: `writeAll` inside the memory keeps the invariant and denotes `exec`'s writes. -/
 theorem writeAll_spec {mm : MMem} (hi : mm.Inv) {ws : List (Nat × Bytes)}
     (hw : ∀ w ∈ ws, w.1 + w.2.length ≤ mm.size) :
@@ -49,6 +56,7 @@ theorem writeAll_spec {mm : MMem} (hi : mm.Inv) {ws : List (Nat × Bytes)}
       rw [MMem.size, MMem.size, (MMem.writeBytes_fields mm w.1 (w.2.map UInt8.toNat)).1]
     obtain ⟨h₁, h₂⟩ := ih hi' fun w' hw' => by
       rw [hsz]; exact hw w' (List.mem_cons_of_mem _ hw')
+    rw [writeAll_cons]
     refine ⟨h₁, ?_⟩
     have hc : w.1 + w.2.length ≤ 2 ^ (mm.depth + Machine.W) := le_trans hw₀ hi.2.1
     simp only [List.foldl_cons, ← abs_writeBytes hi.1 hc]

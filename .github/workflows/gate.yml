@@ -2,12 +2,13 @@
 # (`scripts/gate --groups`; subjects-K = shard K of the subjects step); together the jobs cover
 # every step, which a full local run checks.
 # Mathlib oleans come from its cache, never a rebuild. `ci/**` pushes = an agent's full gate, except
-# `ci/fuzz-*` (a fuzz campaign, fuzz.yml) and `ci/mut-*` (mutation shards, mutation.yml).
+# `ci/fuzz-*` (a fuzz campaign, fuzz.yml), `ci/mut-*` (mutation shards, mutation.yml) and
+# `ci/bustools-*` (the scheduled bustools replay on demand, bustools.yml).
 name: gate
 
 on:
   push:
-    branches: [main, "ci/**", "!ci/fuzz-**", "!ci/mut-**"]
+    branches: [main, "ci/**", "!ci/fuzz-**", "!ci/mut-**", "!ci/bustools-**"]
   pull_request:
 
 permissions:

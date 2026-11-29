@@ -21,7 +21,7 @@ def hostMStore (m : Module) : MStore := { base := hostStore m, mems := [] }
 
 /-- `mm` with each `(address, bytes)` of `ws` stored, in order. -/
 def writeAll (mm : MMem) (ws : List (Nat × Bytes)) : MMem :=
-  ws.foldl (fun mm w => mm.writeBytes w.1 (w.2.map UInt8.toNat)) mm
+  ws.foldl (fun mm w => mm.writeBytesFast w.1 (w.2.map UInt8.toNat)) mm
 
 /-- The random bytes call `c` reads: `rand` for `random_get`, none for the others. -/
 def callBytes (c : Call) (rand : Option Bytes) : Option Bytes :=

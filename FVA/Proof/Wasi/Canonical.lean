@@ -1,5 +1,6 @@
 import FVA.Proof.Wasi.Host
 import FVA.Proof.Exec.Process
+import FVA.Proof.Exec.Imports
 
 /-!
 # Launch canonicalization + the run bridge (contract U29b T3, public API)
@@ -69,5 +70,57 @@ theorem launch_sysMust {m : Module} {fuel : Nat} {ms : MStore} {inst : ModuleIns
     instantiateU_inv (hostMStore_inv m) (mems_fit hl.1) h
   rw [← abs_ofInvoke]
   exact machineRun_sysMust (wasiHost_ok m mem) n hi hrun hend
+
+/-- `Launch`'s static conditions beyond validity, decided: no start function, no `_initialize`
+export, function imports alone, each bound to a WASI call, and the imports matching
+`hostStore m`. -/
+def launchChecks (m : Module) : Bool :=
+  m.start.isNone && m.exports.all (fun ex => ex.name != "_initialize") &&
+  m.imports.all (fun im => match im.desc with
+    | .func _ => true
+    | _ => false) &&
+  (List.range m.imports.length).all (fun id => (bind m id).isSome) &&
+  Ref.importsMatch (hostStore m) m (hostImports m)
+
+/-- Function `a` of `s` takes no parameters and returns no results (`FuncInst` has no decidable
+equality: this decides the match instead). -/
+def startOK (s : Store) (a : Nat) : Bool :=
+  match s.funcs[a]? with
+  | some fi => match fi.type.expand with
+    | some ⟨[], []⟩ => true
+    | _ => false
+  | none => false
+
+theorem invokeOK_of_startOK {s : Store} {a : Nat} (h : startOK s a = true) :
+    InvokeOK s a [] := by
+  unfold startOK at h
+  split at h
+  · rename_i fi hfi
+    split at h
+    · rename_i hexp
+      exact ⟨fi, ⟨[], []⟩, hfi, hexp, List.Forall₂.nil⟩
+    · simp at h
+  · simp at h
+
+/-- A WASI command `m` launches at `_start` once `instantiateU` succeeds, `m` is valid, its static
+checks pass and `_start` is an export taking and returning nothing. -/
+theorem launch_exists {m : Module} {fuel : Nat} {ms : MStore} {inst : ModuleInst}
+    (h : instantiateU fuel (hostMStore m) m (hostImports m) = some (ms, inst))
+    (hv : Valid.ModuleValid m) (hc : launchChecks m = true) {a mem : Nat}
+    (ha : inst.exportFunc "_start" = some a) (hmem : inst.exportMem "memory" = some mem)
+    (hs : startOK ms.abs a = true) : ∃ c mem, Launch m "_start" [] c mem := by
+  simp only [launchChecks, Bool.and_eq_true, List.all_eq_true, Option.isNone_iff_eq_none,
+    bne_iff_ne, ne_eq, List.mem_range] at hc
+  obtain ⟨⟨⟨⟨hst, hinit⟩, hfun⟩, hbind⟩, hm⟩ := hc
+  refine ⟨_, _, launch_of_instantiateU h hv hst hinit ?_ ?_ ((Ref.importsMatch_iff _ _ _).mp hm)
+    ha hmem (invokeOK_of_startOK hs)⟩
+  · intro im him
+    have hf := hfun im him
+    split at hf
+    · rename_i x hx
+      exact ⟨x, hx⟩
+    · simp at hf
+  · intro id im hid _ _
+    exact hbind id (List.getElem?_eq_some_iff.mp hid).1
 
 end FVA.Wasi

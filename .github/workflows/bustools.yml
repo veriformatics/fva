@@ -1,0 +1,71 @@
+# The bustools fromtext proof on the schedule (Decisions D28 gate placement): every segment of the
+# run + the launch proof built, then `fva trust` on the Bustools rows, one job per mode (a hosted
+# job stops at 6 h); weekly, on demand, at each phase close (MAIN dispatches it) and on a
+# `ci/bustools-*` push. Per commit the subjects-3 job runs the cheap part (checkpoints --check +
+# anchors, scripts/test-subjects' Bustools block); a failing job uploads its fva trust failure
+# bundles (U29d I9).
+name: bustools
+
+on:
+  push:
+    branches: ["ci/bustools-**"]
+  schedule:
+    - cron: "41 2 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [default, paranoid]
+    steps:
+      - name: Free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # `./.lake` = main's latest (gate.yml's scheme; this workflow never saves it)
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ./.lake
+          key: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      - uses: leanprover/lean-action@24581d74d674803a25a81b10b059c5c0cdd344c6 # v1.6.2
+        with:
+          auto-config: "false"
+          use-mathlib-cache: "true"
+          use-github-cache: "false"
+      - name: Build
+        run: lake --wfail build && lake --wfail build fvatest
+      - name: Sandbox
+        run: |
+          sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Replay
+        env:
+          MODE: ${{ matrix.mode }}
+          FVA_SUBJECT_SCHEDULED: "1"
+          FVA_SUBJECT_CACHE: ""
+          FVA_SUBJECT_BUNDLES: ${{ runner.temp }}/bundles
+          FVA_TRUST_EXPORT: ${{ runner.temp }}/export.ndjson
+        run: |
+          scripts/fetch-tools && scripts/fetch-subjects && scripts/fetch-canaries
+          export PATH=$PWD/.tools/bin:$PATH
+          FVA_SUBJECT_MODES=$MODE scripts/test-subjects --dir Bustools
+          # the receipt: every segment theorem of the run was in the replayed export
+          scripts/check-receipt FVATest/Subjects/Bustools/Run/checkpoints.tsv "$FVA_TRUST_EXPORT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: bundles-${{ matrix.mode }}
+          path: ${{ runner.temp }}/bundles
+          if-no-files-found: ignore
+      - name: Disk
+        if: always()
+        run: df -h /

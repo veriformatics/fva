@@ -504,4 +504,210 @@ theorem abs_write {m : MMem} (hw : m.WF) {ea k : Nat} (hk : ea + k ≤ 2 ^ (m.de
 
 end MMem
 
+/-! ## Bulk writes a leaf at a time
+
+`writeBytesFast` (the machine's `fill`, `copy`, `init`) writes each run of `2^W` bytes from a
+leaf boundary as one leaf; `writeBytesFast_eq`: the same trie as `writeBytes`, so the machine
+proofs keep their byte-by-byte statements. -/
+
+namespace Chunks
+
+/-- Bytes `bs` set one by one from address `a`. -/
+def setsAt (d : Nat) : Chunks → Nat → List Nat → Chunks
+  | t, _, [] => t
+  | t, a, b :: bs => setsAt d (set d t a b) (a + 1) bs
+
+/-- A leaf's bytes `bs` set one by one from offset `k`. -/
+def lsets : Nat → Nat → List Nat → Nat
+  | c, _, [] => c
+  | c, k, b :: bs => lsets (leafSet c k b) (k + 1) bs
+
+theorem lsets_eq (bs : List Nat) (hb : ∀ b ∈ bs, b < 256) (c k : Nat) :
+    lsets c k bs = c % 256 ^ k + 256 ^ k * MMem.pack bs +
+      256 ^ (k + bs.length) * (c / 256 ^ (k + bs.length)) := by
+  induction bs generalizing c k with
+  | nil =>
+    simp only [lsets, MMem.pack, List.length_nil, Nat.add_zero, Nat.mul_zero]
+    exact (Nat.mod_add_div c (256 ^ k)).symm
+  | cons b bs ih =>
+    have hb0 : b < 256 := hb b (List.mem_cons_self ..)
+    rw [lsets, ih (fun x hx => hb x (List.mem_cons_of_mem _ hx))]
+    have hp : 0 < 256 ^ k := pow256_pos k
+    have hlt : c % 256 ^ k + 256 ^ k * b < 256 ^ (k + 1) := by
+      have := Nat.mod_lt c hp
+      rw [Nat.pow_succ]
+      nlinarith
+    have hmod : leafSet c k b % 256 ^ (k + 1) = c % 256 ^ k + 256 ^ k * b := by
+      unfold leafSet
+      rw [show c % 256 ^ k + 256 ^ k * (b + 256 * (c / 256 ^ (k + 1))) =
+          (c % 256 ^ k + 256 ^ k * b) + 256 ^ (k + 1) * (c / 256 ^ (k + 1)) by
+        rw [Nat.pow_succ]; ring]
+      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt]
+    have hdiv : leafSet c k b / 256 ^ (k + 1 + bs.length) =
+        c / 256 ^ (k + 1 + bs.length) := by
+      rw [show k + 1 + bs.length = (k + 1) + bs.length by omega, Nat.pow_add,
+        ← Nat.div_div_eq_div_mul,
+        ← Nat.div_div_eq_div_mul c]
+      congr 1
+      unfold leafSet
+      rw [show c % 256 ^ k + 256 ^ k * (b + 256 * (c / 256 ^ (k + 1))) =
+          (c % 256 ^ k + 256 ^ k * b) + 256 ^ (k + 1) * (c / 256 ^ (k + 1)) by
+        rw [Nat.pow_succ]; ring]
+      rw [Nat.add_mul_div_left _ _ (pow256_pos (k + 1)), Nat.div_eq_of_lt hlt, Nat.zero_add]
+    rw [hmod, hdiv, List.length_cons, show k + (bs.length + 1) = k + 1 + bs.length by omega,
+      MMem.pack, Nat.pow_succ]
+    ring
+
+/-- The leaf value `set` and `setLeaf` start from at depth 0. -/
+def leafVal : Chunks → Nat
+  | .leaf c => c
+  | _ => 0
+
+/-- The children `set` and `setLeaf` descend into. -/
+def kids : Chunks → Chunks × Chunks
+  | .node l r => (l, r)
+  | _ => (.z, .z)
+
+theorem set_zero (t : Chunks) (a b : Nat) :
+    set 0 t a b = .leaf (leafSet (leafVal t) (a % 2 ^ W) b) := by
+  cases t <;> rfl
+
+theorem setLeaf_zero (t : Chunks) (a v : Nat) :
+    setLeaf 0 t a v = .leaf (leafPut (leafVal t) v) := by
+  cases t <;> rfl
+
+theorem set_succ (d : Nat) (t : Chunks) (a b : Nat) : set (d + 1) t a b =
+    bif Nat.testBit a (d + W) then .node (kids t).1 (set d (kids t).2 a b)
+    else .node (set d (kids t).1 a b) (kids t).2 := by
+  cases t <;> rfl
+
+theorem setLeaf_succ (d : Nat) (t : Chunks) (a v : Nat) : setLeaf (d + 1) t a v =
+    bif Nat.testBit a (d + W) then .node (kids t).1 (setLeaf d (kids t).2 a v)
+    else .node (setLeaf d (kids t).1 a v) (kids t).2 := by
+  cases t <;> rfl
+
+theorem mod_succ_of_lt {a n : Nat} (h : a % n + 1 < n) : (a + 1) % n = a % n + 1 := by
+  rw [Nat.add_mod, Nat.mod_eq_of_lt (show 1 < n by omega), Nat.mod_eq_of_lt h]
+
+/-- Inside one leaf (no carry past bit `W`), the bits from `W` on stay. -/
+theorem testBit_add_of_lt {a i k : Nat} (h : a % 2 ^ W + i < 2 ^ W) (hk : W ≤ k) :
+    Nat.testBit (a + i) k = Nat.testBit a k := by
+  have hdiv : (a + i) / 2 ^ W = a / 2 ^ W := by
+    conv_lhs => rw [← Nat.mod_add_div a (2 ^ W)]
+    rw [show a % 2 ^ W + 2 ^ W * (a / 2 ^ W) + i = (a % 2 ^ W + i) + 2 ^ W * (a / 2 ^ W) by omega,
+      Nat.add_mul_div_left _ _ (Nat.two_pow_pos W), Nat.div_eq_of_lt h, Nat.zero_add]
+  rw [show k = W + (k - W) by omega, ← Nat.testBit_shiftRight, ← Nat.testBit_shiftRight,
+    Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, hdiv]
+
+theorem setsAt_zero : ∀ (bs : List Nat) (t : Chunks) (a : Nat), bs ≠ [] →
+    a % 2 ^ W + bs.length ≤ 2 ^ W →
+    setsAt 0 t a bs = .leaf (lsets (leafVal t) (a % 2 ^ W) bs)
+  | [], _, _, h, _ => (h rfl).elim
+  | [b], t, a, _, _ => by simp [setsAt, set_zero, lsets]
+  | b :: b' :: bs, t, a, _, hk => by
+    simp only [List.length_cons] at hk
+    have hm : (a + 1) % 2 ^ W = a % 2 ^ W + 1 := mod_succ_of_lt (by omega)
+    rw [setsAt, setsAt_zero (b' :: bs) (set 0 t a b) (a + 1) (by simp)
+      (by simp only [List.length_cons]; omega), set_zero, hm]
+    simp [leafVal, lsets]
+
+theorem setsAt_succ (d : Nat) : ∀ (bs : List Nat) (t : Chunks) (a : Nat), bs ≠ [] →
+    a % 2 ^ W + bs.length ≤ 2 ^ W →
+    setsAt (d + 1) t a bs = bif Nat.testBit a (d + W)
+      then .node (kids t).1 (setsAt d (kids t).2 a bs)
+      else .node (setsAt d (kids t).1 a bs) (kids t).2
+  | [], _, _, h, _ => (h rfl).elim
+  | [b], t, a, _, _ => by simp [setsAt, set_succ]
+  | b :: b' :: bs, t, a, _, hk => by
+    simp only [List.length_cons] at hk
+    have hbit : Nat.testBit (a + 1) (d + W) = Nat.testBit a (d + W) :=
+      testBit_add_of_lt (by omega) (by omega)
+    rw [setsAt, setsAt_succ d (b' :: bs) (set (d + 1) t a b) (a + 1) (by simp)
+      (by have := mod_succ_of_lt (a := a) (n := 2 ^ W) (by omega)
+          simp only [List.length_cons]; omega), hbit, set_succ]
+    cases Nat.testBit a (d + W) <;> simp [kids, setsAt]
+
+/-- `2^W` bytes set one by one from a leaf boundary = that leaf replaced at once. -/
+theorem setsAt_leaf : ∀ (d : Nat) (t : Chunks) (a : Nat) (bs : List Nat), a % 2 ^ W = 0 →
+    bs.length = 2 ^ W → (∀ b ∈ bs, b < 256) → setsAt d t a bs = setLeaf d t a (MMem.pack bs)
+  | 0, t, a, bs, ha, hl, hb => by
+    have hne : bs ≠ [] := by
+      intro h; subst h; have := Nat.two_pow_pos W; simp only [List.length_nil] at hl; omega
+    rw [setsAt_zero bs t a hne (by omega), setLeaf_zero, ha, lsets_eq bs hb, hl]
+    simp [leafPut, Nat.mod_one]
+  | d + 1, t, a, bs, ha, hl, hb => by
+    have hne : bs ≠ [] := by
+      intro h; subst h; have := Nat.two_pow_pos W; simp only [List.length_nil] at hl; omega
+    rw [setsAt_succ d bs t a hne (by omega), setLeaf_succ,
+      setsAt_leaf d (kids t).1 a bs ha hl hb, setsAt_leaf d (kids t).2 a bs ha hl hb]
+
+end Chunks
+
+namespace MMem
+
+theorem writeBytes_setsAt (m : MMem) (dst : Nat) (bs : List Nat) :
+    m.writeBytes dst bs = { m with data := Chunks.setsAt m.depth m.data dst bs } := by
+  induction bs generalizing m dst with
+  | nil => rfl
+  | cons b bs ih => simp only [writeBytes, Chunks.setsAt]; rw [ih]
+
+theorem writeBytes_append (m : MMem) (dst : Nat) (xs ys : List Nat) :
+    m.writeBytes dst (xs ++ ys) = (m.writeBytes dst xs).writeBytes (dst + xs.length) ys := by
+  induction xs generalizing m dst with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.cons_append, writeBytes, ih, List.length_cons]
+    rw [show dst + 1 + xs.length = dst + (xs.length + 1) by omega]
+
+theorem writeLeaves_eq : ∀ (fuel : Nat) (m : MMem) (dst : Nat) (bs : List Nat),
+    bs.length ≤ fuel → (∀ b ∈ bs, b < 256) →
+    m.writeLeaves fuel bs.length dst bs = m.writeBytes dst bs
+  | 0, m, dst, bs, hf, _ => by
+    have : bs = [] := List.eq_nil_of_length_eq_zero (by omega)
+    subst this; rfl
+  | _ + 1, m, dst, [], _, _ => rfl
+  | fuel + 1, m, dst, b :: bs, hf, hb => by
+    simp only [List.length_cons] at hf
+    unfold writeLeaves
+    cases hc : (Nat.beq (dst % 2 ^ W) 0 && Nat.ble (2 ^ W) (bs.length + 1))
+    · simp only [Bool.cond_false, List.length_cons, Nat.add_sub_cancel]
+      rw [writeLeaves_eq fuel _ (dst + 1) bs (by omega)
+        (fun x hx => hb x (List.mem_cons_of_mem _ hx))]
+      rfl
+    · simp only [Bool.cond_true]
+      simp only [Bool.and_eq_true, Nat.beq_eq, Nat.ble_eq] at hc
+      obtain ⟨ha, hl⟩ := hc
+      have hdrop : ((b :: bs).drop (2 ^ W)).length = (b :: bs).length - 2 ^ W := List.length_drop
+      have hpos := Nat.two_pow_pos W
+      rw [← hdrop, writeLeaves_eq fuel _ (dst + 2 ^ W) ((b :: bs).drop (2 ^ W))
+        (by rw [hdrop, List.length_cons]; omega) (fun x hx => hb x (List.mem_of_mem_drop hx))]
+      conv_rhs => rw [← List.take_append_drop (2 ^ W) (b :: bs)]
+      rw [writeBytes_append, writeBytes_setsAt m dst ((b :: bs).take (2 ^ W)),
+        Chunks.setsAt_leaf _ _ _ _ ha (by simp; omega)
+          (fun x hx => hb x (List.mem_of_mem_take hx))]
+      congr 1
+      simp only [List.length_take, List.length_cons]
+      omega
+
+/-- The leaf-at-a-time write is the byte-by-byte one. -/
+theorem writeBytesFast_eq (m : MMem) (dst : Nat) {bs : List Nat} (hb : ∀ b ∈ bs, b < 256) :
+    m.writeBytesFast dst bs = m.writeBytes dst bs :=
+  writeLeaves_eq _ m dst bs (Nat.le_refl _) hb
+
+theorem init_eq (m : MMem) (dst : Nat) (bs : List UInt8) :
+    m.init dst bs = m.writeBytes dst (bs.map UInt8.toNat) :=
+  writeBytesFast_eq m dst (fun b hb => by
+    obtain ⟨x, -, rfl⟩ := List.mem_map.mp hb
+    exact x.toNat_lt)
+
+theorem fill_eq (m : MMem) (dst n : Nat) {b : Nat} (hb : b < 256) :
+    m.fill dst n b = m.writeBytes dst (List.replicate n b) :=
+  writeBytesFast_eq m dst (fun x hx => by rw [List.eq_of_mem_replicate hx]; exact hb)
+
+theorem copy_eq (m : MMem) (dst src n : Nat) :
+    m.copy dst src n = m.writeBytes dst (m.readBytes src n) :=
+  writeBytesFast_eq m dst (readBytes_lt m src n)
+
+end MMem
+
 end FVA.Wasm.Exec.Machine

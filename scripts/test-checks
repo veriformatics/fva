@@ -354,6 +354,63 @@ if ! (cd "$d" && scripts/check-json) >/dev/null; then
 fi
 printf 'def x := Json.parse "1"\n' >"$d/FVA/Tool/X.lean"
 expect_fail "Json.parse outside FVA/Json.lean" "$d" scripts/check-json
+# fva checkpoint --check (U29d E1): WasiGc's run regenerated into a throwaway module directory in
+# the tree (module names = its path; gitignored), then --check against its own manifest (rc 0) and
+# three planted manifests: a leaf width the manifest does not record, a module sha256 changed, a
+# module row omitted (rc 1 each)
+ck=FVATest/Subjects/WasiGc/CkptCheck
+w=$tmp/ckpt-world && mkdir -p "$w" && cp FVATest/Subjects/WasiGc/seq.txt "$w/" || exit 2
+ckpt() {
+	.lake/build/bin/fva checkpoint FVATest/Subjects/WasiGc/gc.wasm "$ck" --ns Subjects.WasiGc.CkptCheck \
+		--lifted FVATest.Subjects.WasiGc.Lifted --lifted-ns Subjects.WasiGc.Lifted --dir "$w::." "$@" \
+		>/dev/null 2>&1
+}
+ckpt_plant() { # label: the planted manifest is in place; --check must give rc 1
+	ckpt --check "${@:2}"
+	local rc=$?
+	((rc == 1)) || {
+		echo "test-checks: fva checkpoint --check on $1 → rc $rc, want 1"
+		fail=1
+	}
+}
+rm -rf "$ck"
+if ! ckpt; then
+	echo "test-checks: fva checkpoint could not write WasiGc's run"
+	fail=1
+else
+	cp "$ck/checkpoints.tsv" "$tmp/ckpt.tsv" || exit 2
+	ckpt --check || {
+		echo "test-checks: fva checkpoint --check rejected its own manifest"
+		fail=1
+	}
+	ckpt_plant 'a leaf width the manifest does not record' --leaf 1001
+	awk -F'\t' 'BEGIN { OFS = "\t" } $1 == "source" && !d { $3 = ($3 ~ /^0/ ? "1" : "0") substr($3, 2); d = 1 } 1' \
+		"$tmp/ckpt.tsv" >"$ck/checkpoints.tsv" && ckpt_plant 'a changed module sha256'
+	awk -F'\t' '$1 == "source" && !d { d = 1; next } 1' "$tmp/ckpt.tsv" >"$ck/checkpoints.tsv" &&
+		ckpt_plant 'an omitted module row'
+fi
+rm -rf "$ck"
+# check-receipt (U29d I8): every segment theorem of a checkpoint manifest named in the export
+# passes; one missing (named) = rc 1; a manifest without segments = rc 2; neutered → red
+d=$tmp/receipt && mkdir -p "$d" &&
+	printf 'fva-checkpoint\t1\nsegment\t1\t0\t1000\tL1\nsegment\t2\t1000\t5\tL2\n' >"$d/m.tsv" &&
+	printf '{"str":"L1"}\n{"str":"L2"}\n' >"$d/full.ndjson" && printf '{"str":"L1"}\n' >"$d/short.ndjson" &&
+	printf 'fva-checkpoint\t1\n' >"$d/none.tsv"
+if ! scripts/check-receipt "$d/m.tsv" "$d/full.ndjson" >/dev/null; then
+	echo "test-checks: check-receipt failed an export naming every segment theorem"
+	fail=1
+fi
+scripts/check-receipt "$d/m.tsv" "$d/short.ndjson" >"$d/out" 2>&1
+rc=$?
+if ((rc != 1)) || ! grep -q 'L2' "$d/out"; then
+	echo "test-checks: check-receipt on an export without L2 → rc $rc (want 1 naming L2)"
+	fail=1
+fi
+scripts/check-receipt "$d/none.tsv" "$d/full.ndjson" >/dev/null 2>&1
+(($? == 2)) || {
+	echo "test-checks: check-receipt on a manifest without segments → not rc 2"
+	fail=1
+}
 # check-profile (U28a E7, U28e E6): the probe tables name exactly the support manifest's classes and
 # its testsuite pin is fetch-corpus's revision; a manifest class without a probe, a probe naming
 # another class, a binary probe's unknown class and another corpus revision each fail

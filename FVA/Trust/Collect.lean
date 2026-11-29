@@ -46,12 +46,17 @@ structure Input where
   oleanPins : Std.HashMap String String := {}
 
 /-- The kernel's fixed bundle (Lake `Check.lean` primitive + builtin targets): constants the
-kernel treats specially, which must come from the official prelude. -/
+kernel treats specially, which must come from the official prelude. ``String.toList``: its
+closure carries what Lean's kernel needs to decide a `String` equality; without it leanchecker
+rejects such a `decide` whose own closure lacks it, while con-leche accepts (test project
+`StrEq`; a smaller root fixed one decision but not another). Cost: 17 MB of export, 2–3 s of
+replay per kernel. -/
 def fixedBundle : Array Name :=
   #[``Nat, ``Nat.add, ``Nat.sub, ``Nat.mul, ``Nat.pow, ``Nat.gcd, ``Nat.div, ``Nat.mod, ``Nat.beq,
     ``Nat.ble, ``Nat.land, ``Nat.lor, ``Nat.xor, ``Nat.shiftLeft, ``Nat.shiftRight, ``String,
-    ``String.mk, ``String.ofList, ``Char, ``Char.ofNat, ``List, ``eagerReduce, ``optParam,
-    ``autoParam, ``semiOutParam, ``outParam, ``Quot, ``Quot.mk, ``Quot.lift, ``Quot.ind]
+    ``String.mk, ``String.ofList, ``String.toList, ``Char, ``Char.ofNat, ``List, ``eagerReduce,
+    ``optParam, ``autoParam, ``semiOutParam, ``outParam, ``Quot, ``Quot.mk, ``Quot.lift,
+    ``Quot.ind]
 
 /-- The module defining `c`, if imported. -/
 def modOf (env : Environment) (c : Name) : Option Name :=

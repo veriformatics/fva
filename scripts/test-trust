@@ -27,6 +27,7 @@ Clean checker --canary-set $tmp/prelude.tsv --known $tmp/empty.tsv
 Clean PASS --canary-set $tmp/prelude.tsv
 Clean surface --surface-budget 4
 Clean PASS --surface-budget 5
+StrEq PASS --subject FVATest.Cheats.StrEq.Impl
 Unmarked PASS
 Axiom axiom,replay
 Sorry axiom,replay
@@ -166,6 +167,11 @@ job json.MetaCmd trust_json MetaCmd
 # replays fewer declarations, which every kernel accepts)
 job json.WitnessOther env FVA_TRUST_EXPORT="$tmp/witness-export.ndjson" bash -c \
 	"$(declare -f trust_json); fva=$fva; trust_json WitnessOther"
+# U29d I9: FVA_TRUST_BUNDLE — a FAIL leaves the failure bundle, a PASS none
+job bundle.Sorry env FVA_TRUST_BUNDLE="$tmp/bundle.Sorry" "$fva" trust . \
+	--spec-module FVATest.Cheats.Sorry.Spec --root-module FVATest.Cheats.Sorry
+job bundle.Clean env FVA_TRUST_BUNDLE="$tmp/bundle.Clean" "$fva" trust . \
+	--spec-module FVATest.Cheats.Clean.Spec --root-module FVATest.Cheats.Clean
 wait
 runs=$(find "$tmp" -maxdepth 1 -name '*.sec' | wc -l)
 slowest=$(for f in "$tmp"/*.sec; do printf '%s %s\n' "$(<"$f")" "$(basename "$f" .sec)"; done |
@@ -181,6 +187,21 @@ grep -A7 'Kernel replay' "$tmp/paranoid.log"
 if (($(rc paranoid) != 0)); then
 	echo "test-trust: self package --paranoid rc $(rc paranoid)"
 	head -20 "$tmp/paranoid.log"
+	fail=1
+fi
+# the bundle: a manifest row per default run-set kernel (leanchecker, con-leche) with a status
+# word, their outputs + the report, the export digest, no host path (project root, temp dirs)
+b=$tmp/bundle.Sorry
+if [[ ! -f $b/manifest.tsv || ! -f $b/report.txt || ! -f $b/export.sha256 ]] ||
+	[[ ! -f $b/kernels/leanchecker.out || ! -f $b/kernels/con-leche.out ]] ||
+	(($(awk -F'\t' 'NR > 1 && $4 ~ /^(accept|reject|decline|timeout|crash)$/' "$b/manifest.tsv" |
+		wc -l) != 2)) || grep -rqF -e "$PWD" -e "$tmp" "$b"; then
+	echo "test-trust: FVA_TRUST_BUNDLE on the FAILing Sorry cheat → no complete scrubbed bundle"
+	find "$b" 2>&1 | head -8
+	fail=1
+fi
+if [[ -e $tmp/bundle.Clean ]] || (($(rc bundle.Clean) != 0)); then
+	echo "test-trust: FVA_TRUST_BUNDLE on the passing Clean project → a bundle or rc $(rc bundle.Clean)"
 	fail=1
 fi
 n=0

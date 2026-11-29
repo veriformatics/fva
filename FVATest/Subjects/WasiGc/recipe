@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# U29b3: the GC claim recreated in a fresh `fva init` project from the shipped package + this
-# subject's sources (AGENT.md "WASI commands"): init with gc.wasm, the spec + proof under the
-# project's module names, build, then `fva trust` in default and --paranoid mode.
+# U29b3 + U29d I10: the GC claim recreated in a fresh `fva init` project from the shipped package +
+# this subject's sources (AGENT.md "WASI commands"): init with gc.wasm, the spec under the
+# project's module names, the run as `fva checkpoint` modules (Gc/Run) + ProofRun's proof through
+# them, build, then `fva trust` in default and --paranoid mode.
 # Usage: recipe DIR (DIR absent). Exit: 0 both PASS, 1 a build or trust run failed, 2 setup.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,10 +17,14 @@ export PATH=$root/.tools/bin:$PATH
 # the trust runs check the pinned canaries (scripts/test-init fetches them the same way)
 "$root/scripts/fetch-canaries" >/dev/null || exit 2
 "$fva" init "$dir" --lib Gc --wasm "$here/gc.wasm" >/dev/null || exit 2
-for f in Spec Proof; do
-	sed 's/FVATest\.Subjects\.WasiGc/Gc/g; s/Subjects\.WasiGc/Gc/g' "$here/$f.lean" >"$dir/Gc/$f.lean" ||
-		exit 2
-done
+rename() { sed 's/FVATest\.Subjects\.WasiGc/Gc/g; s/Subjects\.WasiGc/Gc/g' "$1"; }
+rename "$here/Spec.lean" >"$dir/Gc/Spec.lean" && rename "$here/ProofRun.lean" >"$dir/Gc/Proof.lean" ||
+	exit 2
+# the claim's world: `.` holds seq.txt alone
+world=$(mktemp -d) && cp "$here/seq.txt" "$world/" || exit 2
+(cd "$dir" && "$fva" checkpoint Gc/gc.wasm Gc/Run --ns Gc.Run --lifted Gc.Lifted --dir "$world::.") ||
+	exit 1
+rm -rf "$world"
 mkdir -p "$dir/.lake" "$dir/fva/.lake" || exit 2
 # hard links, not a symlink: the trust sandbox sees the project alone (scripts/test-init); a
 # linked worktree's .lake/packages may itself be a symlink, so link its target's files

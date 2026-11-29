@@ -1,4 +1,4 @@
-import FVA.Impl.Exec.Det
+import FVA.Impl.Exec.Machine
 
 /-!
 # Execution and numeric helpers, pinned
@@ -51,5 +51,21 @@ theorem ictz_one : ictz (1 : BitVec 32) = 0 := rfl
 /-- Wasm 2.0 `growtable`: growing a table to `2^32` elements fails. -/
 theorem tableGrow_limit :
     TableInst.grow { type := tt, elem := [] } (2 ^ 32) .null = none := rfl
+
+private def throwNull : Machine.MState :=
+  { store := { base := {}, mems := [] }, frame := ⟨[], {}⟩, stack := [.ref .null],
+    code := [.plain .throwRef], ctl := [] }
+
+private def tailCall : Machine.MState :=
+  { store := { base := {}, mems := [] }, frame := ⟨[], {}⟩, stack := [],
+    code := [.returnInvoke 0], ctl := [] }
+
+/-- U28d I6 (`uniq` = the reference stepper's uniqueness on a stepping redex): `throw_ref` on null
+is one trap step, no choice point (consultant-24 on review row M1). -/
+theorem uniq_throwRef_null : Machine.MState.uniq true throwNull = true := rfl
+
+/-- U28d I6 + I4: a tail call (`returnInvoke`) is one step, no choice point (consultant-24 on
+review row M1). -/
+theorem uniq_returnInvoke : Machine.MState.uniq true tailCall = true := rfl
 
 end FVA.Wasm.Exec.Pin

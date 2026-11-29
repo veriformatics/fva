@@ -811,6 +811,8 @@ theorem fill_loop {fits : Bool}
       (by rw [BitVec.toNat_ofNat]; omega) hmi1 hS1 hd1
     have heq : (mm.write d.toNat 1 c).fill (BitVec.ofNat 32 (d.toNat + 1)).toNat k (c % 256) =
         mm.fill d.toNat (k + 1) (c % 256) := by
+      rw [MMem.fill_eq _ _ _ (Nat.mod_lt c (by norm_num)),
+        MMem.fill_eq _ _ _ (Nat.mod_lt c (by norm_num))]
       rcases Nat.eq_zero_or_pos k with rfl | hk
       · rfl
       · have hlt : d.toNat + 1 < 2 ^ 32 := by omega
@@ -1118,7 +1120,7 @@ theorem init_loop {fits : Bool}
     have hc := instrStep_init (n := n) (s := s) (d := d) (stk := stk) (mem0_of hfa hS) hx hD
     rw [abs_size, MMem.blt_false (by omega), MMem.blt_false (by omega), hn] at hc
     simp only [Bool.or_false, Bool.cond_false, Nat.beq_refl, Bool.cond_true] at hc
-    simp only [List.take_zero, MMem.init, List.map_nil, MMem.writeBytes]
+    simp only [List.take_zero, MMem.init_eq, List.map_nil, MMem.writeBytes]
     rw [setMem_self hS]
     exact stepNU_plain (by simpa using step_instr rest hc rfl)
   | k + 1, S, mm, d, s, n, hn, hmi, hS, hD, hs, hd, hsn => by
@@ -1177,11 +1179,11 @@ theorem init_loop {fits : Bool}
       rw [hdrop]
       rcases Nat.eq_zero_or_pos k with h0 | hk
       · subst h0
-        simp only [List.take_zero, MMem.init, List.map_nil, List.map_cons, MMem.writeBytes, hmm₁,
+        simp only [List.take_zero, MMem.init_eq, List.map_nil, List.map_cons, MMem.writeBytes, hmm₁,
           MMem.write, Nat.mod_eq_of_lt hbl]
       · rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
           Nat.mod_eq_of_lt (by omega)]
-        simp only [MMem.init, List.map_cons, hmm₁]
+        simp only [MMem.init_eq, List.map_cons, hmm₁]
         exact write1_eq_writeBytes mm _ _ hbl _
     rw [show 2 * (k + 1) + 1 = 1 + (1 + (2 * k + 1)) by ring, stepNU_add, stepNU_plain e1,
       Option.bind_some, stepNU_add, stepNU_plain e2, Option.bind_some]
@@ -1366,8 +1368,10 @@ theorem stepPlain_sim {m m' : MState} {i : Instr} {rest : List AInstr}
       · simp only [hb, hz, Bool.cond_false, Option.map_eq_some_iff] at h
         obtain ⟨c, hcb, rfl⟩ := h
         have hle := le_of_blt_false hb
-        refine sim_bulk hi (MMem.writeBytes_inv hmi (by simpa using hle)
-          (fun x hx => by simp only [List.mem_replicate] at hx; omega)) (k := 2 * n.toNat + 1)
+        refine sim_bulk hi (by
+            rw [MMem.fill_eq _ _ _ (Nat.mod_lt c (by norm_num))]
+            exact MMem.writeBytes_inv hmi (by simpa using hle)
+              (fun x hx => by simp only [List.mem_replicate] at hx; omega)) (k := 2 * n.toNat + 1)
           fun fits => ?_
         have hl := fill_loop (fits := fits) hfa hcb stk rest n.toNat m.store.abs mm d n rfl hmi hS
           hle
@@ -1400,9 +1404,11 @@ theorem stepPlain_sim {m m' : MState} {i : Instr} {rest : List AInstr}
       have hsrc := MMem.readBytes_getD mm s.toNat n.toNat
       have hlen := MMem.readBytes_length mm s.toNat n.toNat
       have hlt := MMem.readBytes_lt mm s.toNat n.toNat
-      refine sim_bulk hi (MMem.writeBytes_inv hmi (by rw [hlen]; omega) hlt)
+      refine sim_bulk hi (by
+          rw [MMem.copy_eq]
+          exact MMem.writeBytes_inv hmi (by rw [hlen]; omega) hlt)
         (k := 3 * n.toNat + 1) fun fits => ?_
-      rw [hc, hstk]
+      rw [hc, hstk, MMem.copy_eq]
       by_cases hds : d.toNat ≤ s.toNat
       · exact copy_up_loop (fits := fits) hfa stk rest n.toNat m.store.abs mm d s n _ rfl hmi hS
           (Or.inr hds)
@@ -1436,7 +1442,9 @@ theorem stepPlain_sim {m m' : MState} {i : Instr} {rest : List AInstr}
           simp only [List.mem_map] at hb'
           obtain ⟨y, -, rfl⟩ := hb'
           exact y.toNat_lt
-        refine sim_bulk hi (MMem.writeBytes_inv hmi (by simp; omega) hbytes)
+        refine sim_bulk hi (by
+            rw [MMem.init_eq]
+            exact MMem.writeBytes_inv hmi (by simp; omega) hbytes)
           (k := 2 * n.toNat + 1) fun fits => ?_
         rw [hc, hstk]
         exact init_loop (fits := fits) hfa hdx stk rest n.toNat m.store.abs mm d s n rfl hmi hS hD

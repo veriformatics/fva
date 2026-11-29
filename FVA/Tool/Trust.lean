@@ -5,6 +5,7 @@ import FVA.Trust.Rebuild
 import FVA.Trust.Replay
 import FVA.Trust.Verdict
 import FVA.Tool.BaseManifest
+import FVA.Tool.Bundle
 import FVA.Tool.Sandbox
 import FVA.Json
 
@@ -258,7 +259,8 @@ def run (argv : List String) : IO UInt32 := do
     (liftedModules env).toArray.map (fun (_, ns) => ns ++ `decode_eq) ++
     fixedBundle.filter env.contains
   let run := kernels.filter fun k => o.paranoid || defaultKernels.contains k.name
-  let (rebuilt, exportOk, replay, times) ← IO.FS.withTempDir fun tmp => do
+  let bundleDir ← IO.getEnv "FVA_TRUST_BUNDLE"
+  let (rebuilt, exportOk, replay, times, bundle) ← IO.FS.withTempDir fun tmp => do
     let exportPath := tmp / "export.ndjson"
     -- the rebuild + the exporter read the project's `.olean`s, the rebuild runs its code:
     -- sandboxed, the temp dir alone writable
@@ -286,7 +288,21 @@ def run (argv : List String) : IO UInt32 := do
           replay := replay.push ({ kernel := k.name, lineage := k.lineage, status := st } :
             KernelRun)
           times := times.push (k.name, ms)
-    return (rebuilt, exportOk, replay, times)
+    -- U29d I9: what a failure bundle needs, read before the temp dir goes (written past the
+    -- verdict, only on a FAIL)
+    let mut bundle := none
+    if bundleDir.isSome then
+      let mut rows := #[]
+      for x in replay do
+        let some k := run.find? (·.name == x.kernel) | continue
+        let ms := ((times.find? (·.1 == k.name)).map (·.2)).getD 0
+        let out ← Bundle.readText (tmp / s!"{k.name}.nanoda.out")
+        rows := rows.push (⟨k.name, k.configId, o.limit, x.status.word, ms, out⟩ : Bundle.Row)
+      let digest := ((← sha256Of #[exportPath]).get? exportPath.toString).getD "-"
+      let size ← if ← exportPath.pathExists then pure (← exportPath.metadata).byteSize else pure 0
+      bundle := some (tmp.toString, rows, ← Bundle.readText (tmp / "export.ndjson.err"),
+        s!"{digest}  export.ndjson ({size} bytes)\n")
+    return (rebuilt, exportOk, replay, times, bundle)
   -- every run-set kernel on every pinned known-false export (cached per sha256 pair)
   let setFile := (o.canarySet.map System.FilePath.mk).getD (defaultCanarySet fvaRoot)
   let pinned := (← readCanaries setFile).filter (·.bad)
@@ -301,9 +317,12 @@ def run (argv : List String) : IO UInt32 := do
   let is := issues r
   let v := verdict r
   let attach := attachments env r
+  let text := render r v is times.toList s!"{setFile}; known acceptances {knownFile}" o.subjects
+    attach
   if o.json then IO.println (json r v is attach setFile.toString knownFile.toString).pretty
-  else IO.print (render r v is times.toList s!"{setFile}; known acceptances {knownFile}" o.subjects
-    attach)
+  else IO.print text
+  if let (some dir, some (tmp, rows, err, digest)) := (bundleDir, bundle) then
+    if v != .pass then Bundle.write dir tmp root.toString rows err text digest
   return if v == .pass then 0 else 1
 
 /-- `fva trust-matrix [--canary-limit S]`: every bundled kernel on every pinned canary, known-false

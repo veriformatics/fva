@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# U29d I8: the scheduled replay's export carries every segment theorem of an `fva checkpoint` run.
+# Usage: check-receipt MANIFEST EXPORT (MANIFEST = a checkpoints.tsv, EXPORT = the replayed export,
+# `FVA_TRUST_EXPORT`). rc 0 every `segment` row's theorem named in the export, 1 one missing (named),
+# 2 setup. The export names a declaration's last component as a JSON string.
+set -uo pipefail
+[[ $# == 2 && -f $1 && -f $2 ]] || {
+	echo "check-receipt: usage: check-receipt MANIFEST EXPORT"
+	exit 2
+}
+want=$(awk -F'\t' '$1 == "segment" {print $5}' "$1" | LC_ALL=C sort -u)
+[[ -n $want ]] || {
+	echo "check-receipt: $1 lists no segment"
+	exit 2
+}
+have=$(grep -oE '"[A-Za-z_][A-Za-z0-9_]*"' "$2" | tr -d '"' | LC_ALL=C sort -u)
+missing=$(LC_ALL=C comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$have"))
+if [[ -n $missing ]]; then
+	echo "check-receipt: $(wc -l <<<"$missing") segment theorem(s) absent from $2: $(head -3 <<<"$missing" | paste -sd' ')"
+	exit 1
+fi
+echo "check-receipt: all $(wc -l <<<"$want") segment theorems in the export"

@@ -53,6 +53,23 @@ def set : Nat → Chunks → Nat → Nat → Chunks
       | _ => (.z, .z)
     bif Nat.testBit a (d + W) then .node l (set d r a b) else .node (set d l a b) r
 
+/-- Leaf `c` with its `2^W` bytes replaced by the packed `v < 256^(2^W)`, higher digits kept (as
+`2^W` single-byte `leafSet`s leave them). -/
+def leafPut (c v : Nat) : Nat := v + 256 ^ 2 ^ W * (c / 256 ^ 2 ^ W)
+
+/-- The leaf holding address `a` of a depth-`d` trie, its bytes replaced by the packed `v`. -/
+def setLeaf : Nat → Chunks → Nat → Nat → Chunks
+  | 0, t, _, v =>
+    let c := match t with
+      | .leaf c => c
+      | _ => 0
+    .leaf (leafPut c v)
+  | d + 1, t, a, v =>
+    let (l, r) := match t with
+      | .node l r => (l, r)
+      | _ => (.z, .z)
+    bif Nat.testBit a (d + W) then .node l (setLeaf d r a v) else .node (setLeaf d l a v) r
+
 end Chunks
 
 /-- An executable memory instance: pages, maximum, trie depth, bytes. -/
@@ -96,15 +113,39 @@ def writeBytes (m : MMem) (dst : Nat) : List Nat → MMem
   | [] => m
   | b :: bs => { m with data := m.data.set m.depth dst b }.writeBytes (dst + 1) bs
 
+/-- Bytes `bs` little-endian: byte `i` at `256^i`. -/
+def pack : List Nat → Nat
+  | [] => 0
+  | b :: bs => b + 256 * pack bs
+
+/-- `writeBytes` of the `count` bytes `bs` from `dst`, each run of `2^W` bytes from a leaf
+boundary written as one leaf (`fuel` ≥ the iterations). A bulk write is one machine step, which
+the kernel evaluates byte by byte through `writeBytes` (a 30 KB data segment exhausts the con
+kernels' fuel), a leaf at a time here; `writeBytesFast_eq`: the same trie. -/
+def writeLeaves (m : MMem) : Nat → Nat → Nat → List Nat → MMem
+  | 0, _, _, _ => m
+  | _ + 1, _, _, [] => m
+  | fuel + 1, count, dst, b :: bs =>
+    bif Nat.beq (dst % 2 ^ W) 0 && Nat.ble (2 ^ W) count then
+      ({ m with data := m.data.setLeaf m.depth dst (pack ((b :: bs).take (2 ^ W))) } :
+        MMem).writeLeaves fuel (count - 2 ^ W) (dst + 2 ^ W) ((b :: bs).drop (2 ^ W))
+    else ({ m with data := m.data.set m.depth dst b } : MMem).writeLeaves fuel (count - 1)
+      (dst + 1) bs
+
+/-- Write bytes `bs` (each `< 256`) from `dst`, a leaf at a time where possible. -/
+def writeBytesFast (m : MMem) (dst : Nat) (bs : List Nat) : MMem :=
+  m.writeLeaves bs.length bs.length dst bs
+
 /-- `n` bytes `b < 256` from `dst` (`memory.fill`). -/
-def fill (m : MMem) (dst n b : Nat) : MMem := m.writeBytes dst (List.replicate n b)
+def fill (m : MMem) (dst n b : Nat) : MMem := m.writeBytesFast dst (List.replicate n b)
 
 /-- `n` bytes from `src` to `dst`, overlap allowed (`memory.copy`: the source is read before
 any write, which equals the spec's ascending copy when `dst ≤ src` and descending otherwise). -/
-def copy (m : MMem) (dst src n : Nat) : MMem := m.writeBytes dst (m.readBytes src n)
+def copy (m : MMem) (dst src n : Nat) : MMem := m.writeBytesFast dst (m.readBytes src n)
 
 /-- Bytes `bs` from `dst` (`memory.init` of a data segment slice). -/
-def init (m : MMem) (dst : Nat) (bs : List UInt8) : MMem := m.writeBytes dst (bs.map UInt8.toNat)
+def init (m : MMem) (dst : Nat) (bs : List UInt8) : MMem :=
+  m.writeBytesFast dst (bs.map UInt8.toNat)
 
 /-- The smallest depth whose trie covers `n` bytes. -/
 def depthFor (n : Nat) : Nat → Nat
