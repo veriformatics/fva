@@ -227,6 +227,15 @@ for k in Matrix.Program.default Matrix.Program.paranoid Matrix.Certificate.defau
 	got=$(cat "$d/bundle/$k" 2>/dev/null)
 	[[ $got == "$d/bundles/$k" ]] || bad "bundles: $k got FVA_TRUST_BUNDLE '$got', want $d/bundles/$k"
 done
+# U29f: FVA_SUBJECT_REPORTS keeps every result's whole report (a PASS's per-kernel lines included)
+d=$(fresh reports) || exit 2
+export FVA_SUBJECT_REPORTS="$d/reports"
+run_case reports "$d" 0 ''
+unset FVA_SUBJECT_REPORTS
+for k in Matrix.Program.default Matrix.Program.paranoid Matrix.Certificate.default \
+	Matrix.Certificate.paranoid; do
+	grep -q '^Read these: ' "$d/reports/$k.log" 2>/dev/null || bad "reports: $k kept no report"
+done
 
 # D74 verdict reuse: the same closure runs no fva; an edited subject file reruns that subject
 # alone; a FAIL is never reused; a new fva binary or a failing pins check reruns everything; the

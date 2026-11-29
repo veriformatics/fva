@@ -9,7 +9,9 @@
 # memory (GiB) + CPU budgets (default: MemAvailable capped by a cgroup v2 limit, nproc);
 # FVA_SUBJECT_MODES = the modes run (default `default paranoid`: a scheduled job runs one mode per
 # hosted job); FVA_SUBJECT_BUNDLES = a directory: a failing run's `fva trust` failure bundle
-# (FVA_TRUST_BUNDLE) lands in <dir>/<root>.<mode> (a job artifact).
+# (FVA_TRUST_BUNDLE) lands in <dir>/<root>.<mode> (a job artifact); FVA_SUBJECT_REPORTS = a
+# directory: every result's whole fva trust report, PASS or not, lands in <dir>/<root>.<mode>.log
+# (U29f: a scheduled job keeps the per-kernel results a PASS prints).
 # D74 verdict reuse (FVA_SUBJECT_CACHE = a directory, unset = none): a (root, mode) PASS is
 # reused only for an input closure byte-identical to the green run that recorded it: the fva
 # binary, this script + scripts/verdict-key's shared inputs (the toolchain's lean/lake/leanexport +
@@ -179,6 +181,9 @@ for s in "${subjects[@]}"; do
 			continue
 		fi
 		results=$((results + 1))
+		if [[ -n ${FVA_SUBJECT_REPORTS:-} ]]; then
+			mkdir -p "$FVA_SUBJECT_REPORTS" && cp "$r.log" "$FVA_SUBJECT_REPORTS/$root.$mode.log" || exit 2
+		fi
 		t=$(<"$r.s")
 		[[ $t == reused ]] && echo "subject-matrix: $root $mode reused" || echo "subject-matrix: $root $mode $t s"
 		[[ -z $cache ]] || rm -f "$cache/$root.$mode.key"

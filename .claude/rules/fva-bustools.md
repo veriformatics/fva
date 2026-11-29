@@ -24,9 +24,15 @@ paths:
   two fresh processes) by `fva run` and the pinned wasmtime, every exit status, stream and output
   file equal, `output.mtx` = upstream's under `diff -w -B`; the inputs are sha256-pinned in the
   script. Seen firing: `MatrixMarket` → `matrixMarket` in the wasm's data → rc 1 (`output.mtx
-  differs from upstream's`; both engines agree on the planted output). D28's claim (`SysMust` under `E`, every `random_get` value) = U29f; `Spec.lean`'s
-  `wasiImports` = U29c's link-only test claim, replaced there.
+  differs from upstream's`; both engines agree on the planted output). `Spec.lean` =
+  `wasiImports` (U29c's import claim) + `fromtext`
+  (U29f, `docs/contracts/U29f-fromtext.md`; D28 narrowed: `_start` returns with stdout = `Out`;
+  the count claim = D108): its data = six blob modules generated in test-subjects' block from
+  `world/` (`fixtures`) + `fromtext.out` (`preflight`: wasmtime's stdout, sha256-pinned), all
+  gitignored; `Proof` (per commit) proves `wasiImports` + `run_start`, `ProofRun` (schedule) proves
+  `fromtext` from the checkpointed run.
 - `fva trust` on this subject ≈ 25 min per mode (10 of them exporting `bytes`, D107) ⇒ the schedule
   runs it (Decisions D28 gate placement; U29d's workflow): `FVA_SUBJECT_SCHEDULED=1
-  scripts/test-subjects --shard K/N` adds its row (surface 10); per commit its root builds alone.
+  scripts/test-subjects --shard K/N` adds its row (root `ProofRun`, surface 34); per commit `Proof`
+  + `Neg/Start` build.
 - Gate law + firings: `.claude/rules/fva-checks.md` (test-subjects' Bustools part).

@@ -391,7 +391,7 @@ def baseManifest : List (String × String) := [
   ("FVA/Tool/Sandbox.lean",
     "f44f9f9f8ff38b9e652a1bdcb7c85b0509cd6f65e8c06085f6a8b4bafecb7e23"),
   ("FVA/Tool/Trust.lean",
-    "dfc33e4ea94c7709ffe2d69cf2815e7c360062e61578a089e42afb95a5e1ed00"),
+    "6782767bd1cf30e8d0f56c230b952d0eb39c75af9899c6e4ae52fe816e36a874"),
   ("FVA/Tool/Wast.lean",
     "e936fbd3ef1ce10116e56a380d1665c899a0c99095d63d819131066df91e8fa1"),
   ("FVA/Trust/Canary.lean",

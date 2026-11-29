@@ -60,5 +60,15 @@ if ! diff -w -B "$work/fva/test/test_cases/tc0004ExpResultsCount.txt" \
 	echo "preflight: output.mtx differs from upstream's tc0004ExpResultsCount.txt (diff -w -B)"
 	fail=1
 fi
+# U29f: fromtext's stdout from the pinned wasmtime = the claim's `Out` (written to fromtext.out for its
+# blob module), frozen by its sha256 (1,582 B); never re-pinned from the verified run
+out_sha=d3c39dbdd4b06bca33870d7b3d01c964c57d6a16f36e0cb046b4fc177fba7282
+if [[ $(sha256sum <"$work/wasmtime.fromtext.out" | cut -d' ' -f1) != "$out_sha" ]]; then
+	echo "preflight: wasmtime's fromtext stdout ($(wc -c <"$work/wasmtime.fromtext.out") B) is not the pinned 1,582-byte stream"
+	fail=1
+else
+	cp "$work/wasmtime.fromtext.out" "$here/.fromtext.out.$$" && mv -f "$here/.fromtext.out.$$" "$here/fromtext.out" ||
+		exit 2
+fi
 ((fail)) || echo "preflight: fromtext | count on tc0004: fva run = wasmtime, output.mtx = upstream's ($(wc -c <"$work/fva/tmp/tc0004output/output.mtx") B)"
 exit "$fail"

@@ -141,9 +141,20 @@ def clean (s : String) : String :=
       acc ++ "\\u{" ++ String.ofList (Nat.toDigits 16 n) ++ "}"
     else acc.push c
 
+/-- One subject kind's label (`artifact` | `blob` | `native`) for a claim whose certificate
+relation is `rel` (`FVA.Cert.Accepted rel …`, else `none`): blobs a certificate accepts =
+`accepted output of R`; blobs a program claim reads (its input files, an expected output, U29f) =
+`file data`, never a certificate's label. -/
+def attachLabel (kind : String) (rel : Option Name) : String :=
+  if kind == "blob" then
+    match rel with
+    | some n => s!"accepted output of {n}"
+    | none => "file data"
+  else kind
+
 /-- How each claim attaches to the code: `artifact` (a lifted module the claim is about),
-`accepted output of R` (a certificate over blobs), `native` (a declared Lean subject); a mixed
-claim lists each. -/
+`accepted output of R` (a certificate over blobs), `file data` (blobs a program claim reads),
+`native` (a declared Lean subject); a mixed claim lists each. -/
 def attachments (env : Environment) (r : Report) : List (String × String) :=
   r.claims.map fun c =>
     let rel := match env.find? c.name.toName with
@@ -156,10 +167,7 @@ def attachments (env : Environment) (r : Report) : List (String × String) :=
       | some l => if l.kind == .blob then "blob" else "artifact"
       | none => "native"
     let kinds := (c.subjects.map kindOf).eraseDups
-    let parts := kinds.map fun k =>
-      if k == "blob" then
-        s!"accepted output{(rel.map fun n => s!" of {n}").getD ""}"
-      else k
+    let parts := kinds.map (attachLabel · rel)
     (c.name, ", ".intercalate parts)
 
 /-- Plain report (`setFile` = the canary set used, `subjects` = the declared ones). -/

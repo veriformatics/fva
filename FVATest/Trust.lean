@@ -4,6 +4,7 @@ import FVA.Trust.Canary
 import FVA.Trust.Verdict
 import FVA.Tool.Sandbox
 import FVA.Json
+import FVA.Tool.Trust
 
 /-!
 # Trust glue checks (U7; built with `fvatest`, so `lake test` runs them)
@@ -103,6 +104,12 @@ open FVA.Trust Lean
 
 /-! ## Bounded JSON (D70): an exponent Lean's parser would expand aborts nothing -/
 
+-- claim attachment labels (U29f E2a): a blob a certificate accepts vs a blob a program claim reads
+#guard FVA.Tool.Trust.attachLabel "blob" (some `FVA.Cert.SortedPerm) =
+  "accepted output of FVA.Cert.SortedPerm"
+#guard FVA.Tool.Trust.attachLabel "blob" none = "file data"
+#guard FVA.Tool.Trust.attachLabel "artifact" none = "artifact"
+#guard FVA.Tool.Trust.attachLabel "native" none = "native"
 #guard !(FVA.parseJson "[1e9999999999]").isOk
 #guard !(FVA.parseJson "{\"n\": -2.5E+4097}").isOk
 #guard (FVA.parseJson "[1.5e3, 2E-4096, \"1e9999999999\", true, null]").isOk

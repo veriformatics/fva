@@ -2,8 +2,9 @@
 # run + the launch proof built, then `fva trust` on the Bustools rows, one job per mode (a hosted
 # job stops at 6 h); weekly, on demand, at each phase close (MAIN dispatches it) and on a
 # `ci/bustools-*` push. Per commit the subjects-3 job runs the cheap part (checkpoints --check +
-# anchors, scripts/test-subjects' Bustools block); a failing job uploads its fva trust failure
-# bundles (U29d I9).
+# anchors, run_start, Neg/Start: scripts/test-subjects' Bustools block); a failing job uploads its
+# fva trust failure bundles (U29d I9), every job its reports (U29f E2: FVA_SUBJECT_REPORTS keeps
+# each run's whole fva trust report, the per-kernel results a PASS prints included).
 name: bustools
 
 on:
@@ -52,6 +53,7 @@ jobs:
           MODE: ${{ matrix.mode }}
           FVA_SUBJECT_SCHEDULED: "1"
           FVA_SUBJECT_CACHE: ""
+          FVA_SUBJECT_REPORTS: ${{ runner.temp }}/reports
           FVA_SUBJECT_BUNDLES: ${{ runner.temp }}/bundles
           FVA_TRUST_EXPORT: ${{ runner.temp }}/export.ndjson
         run: |
@@ -60,6 +62,12 @@ jobs:
           FVA_SUBJECT_MODES=$MODE scripts/test-subjects --dir Bustools
           # the receipt: every segment theorem of the run was in the replayed export
           scripts/check-receipt FVATest/Subjects/Bustools/Run/checkpoints.tsv "$FVA_TRUST_EXPORT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reports-${{ matrix.mode }}
+          path: ${{ runner.temp }}/reports
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

@@ -27,11 +27,12 @@ subjects=(
 	"FVATest.Subjects.CppEH.Proof FVATest.Subjects.CppEH.Spec FVATest.Subjects.CppEH.Lifted 13 mem=10/15"
 )
 # rows whose fva trust replay runs on the schedule (Decisions D28 gate placement; U29d E5 on a
-# hosted runner: the receipt root replays fromtext's whole run, fva trust default 3,931 s, paranoid
-# 6,378 s; limit = 2 h per kernel, above the whole paranoid run; per commit the anchors build among
-# the proof roots below): FVA_SUBJECT_SCHEDULED=1 adds them (U29d's scheduled workflow)
+# hosted runner: fromtext's whole run replayed, fva trust default 3,931 s, paranoid 6,378 s; limit =
+# 2 h per kernel, above the whole paranoid run; per commit the anchors, `run_start` + Neg/Start build
+# among the proof roots below): FVA_SUBJECT_SCHEDULED=1 adds them (U29d's scheduled workflow; U29f's
+# root ProofRun proves `fromtext` from the run + `wasiImports`)
 scheduled=(
-	"FVATest.Subjects.Bustools.Receipt FVATest.Subjects.Bustools.Spec FVATest.Subjects.Bustools.Lifted 10 limit=7200"
+	"FVATest.Subjects.Bustools.ProofRun FVATest.Subjects.Bustools.Spec FVATest.Subjects.Bustools.Lifted 34 limit=7200"
 )
 [[ ${FVA_SUBJECT_SCHEDULED:-} == 1 ]] && subjects+=("${scheduled[@]}")
 # proof-only modules (no claims yet): U19 checkpoint 1, the lz4 C extension loop proven by both
@@ -56,7 +57,13 @@ proofs=(FVATest.Subjects.Lz4C.ExtDirect FVATest.Subjects.Lz4C.ExtRefine
 negs=(FVATest.Subjects.Lz4Wasm.Neg.EndClause FVATest.Subjects.Lz4Wasm.Neg.Byte
 	FVATest.Subjects.GlmIround.Neg.Ret FVATest.Subjects.Tmm.Neg.Same FVATest.Subjects.Tmm.Neg.Exact
 	FVATest.Subjects.WasiExit.Neg.Exit7 FVATest.Subjects.WasiGc.Neg.Byte
-	FVATest.Subjects.CppEH.Neg.Odd FVATest.Subjects.CppEH.Neg.Even)
+	FVATest.Subjects.CppEH.Neg.Odd FVATest.Subjects.CppEH.Neg.Even FVATest.Subjects.Bustools.Neg.Start)
+# negatives that count only as the kernel's rejection of their named declaration (U29f E3: a missing
+# module, import or other error never credits one): module → the first error's text
+declare -A negerr=(
+	["FVATest.Subjects.Bustools.Neg.Start"]="(kernel) declaration type mismatch, 'Subjects.Bustools.Neg.start_neg."
+	["FVATest.Subjects.Bustools.Neg.Byte"]="(kernel) declaration type mismatch, 'Subjects.Bustools.Neg.out_neg."
+)
 
 # CI fan-out: each directory's rows, proof roots, negatives + own checks (`blocks`, guarded by
 # `block`) run in one shard; the map fails closed before any fetch (rc 2): a directory without a
@@ -275,9 +282,24 @@ if block Bustools; then
 		tail -3 "$tmp/bt-gen.log"
 		exit 2
 	}
+	# U29f: the claim's data = tc0004's world (fixtures) + wasmtime's fromtext stdout (preflight writes
+	# it after its pin check), each file a blob module Spec imports
+	FVATest/Subjects/Bustools/fixtures FVATest/Subjects/Bustools/world >"$tmp/bt-world.log" 2>&1 || {
+		tail -3 "$tmp/bt-world.log"
+		exit 2
+	}
+	# In/ is gitignored: a fresh checkout has no such directory, and fva blob creates none
+	mkdir -p FVATest/Subjects/Bustools/In || exit 2
+	for p in "matrix.ec MatrixEc" "tc0004.txt Tc0004" "tc0004ExpResultsCount.txt ExpCount" \
+		"transcripts.txt Transcripts" "transcripts_to_genes.txt T2g"; do
+		read -r f n <<<"$p"
+		"$fva" blob "FVATest/Subjects/Bustools/world/test/test_cases/$f" \
+			"FVATest/Subjects/Bustools/In/$n.lean" --ns "Subjects.Bustools.In.$n" >/dev/null || exit 2
+	done
+	"$fva" blob FVATest/Subjects/Bustools/fromtext.out FVATest/Subjects/Bustools/Out.lean \
+		--ns Subjects.Bustools.Out >/dev/null || exit 2
 	proofs+=(FVATest.Subjects.Bustools.Run.Leaves1 FVATest.Subjects.Bustools.Anchor.Window)
-	[[ ${FVA_SUBJECT_SCHEDULED:-} == 1 ]] &&
-		proofs+=(FVATest.Subjects.Bustools.Receipt)
+	[[ ${FVA_SUBJECT_SCHEDULED:-} == 1 ]] && negs+=(FVATest.Subjects.Bustools.Neg.Byte)
 fi
 
 roots=(fva FVA "${proofs[@]}")
@@ -322,6 +344,12 @@ for neg in "${negs[@]}"; do
 	if lake build "$neg" >"$tmp/neg" 2>&1; then
 		echo "test-subjects: $neg built, but the mutated claim must not prove"
 		fail=1
+	elif [[ -n ${negerr[$neg]:-} ]]; then
+		first=$(grep -m1 '^error' "$tmp/neg")
+		if [[ $first != *"${negerr[$neg]}"* ]]; then
+			echo "test-subjects: $neg failed, but not as the kernel's rejection of its declaration: $first"
+			fail=1
+		fi
 	fi
 done
 
