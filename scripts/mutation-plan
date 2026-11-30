@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # mutation-plan N: split the mutation scope into shards for .github/workflows/mutation.yml
 # (user ruling: updates run sharded over GitHub-hosted runners). Prints {"indices": [0..M-1],
-# "total": t, "shards": [{"files", "decls", "slice", "mutants"}…]}: N packed shards, then one
-# shard per slice of each declaration holding more than 1.8 × the per-shard target (`slice` =
-# "K/S", fvamut `--slice`: one runner + one worker would exceed the 6 h job limit on a whole one,
-# Ref.instrStep: 378 mutants); S = ⌈3 × count ÷ target⌉, since such a declaration's mutants
-# rebuild more downstream proofs (instrStep 137 s, atInstr 177 s per mutant vs ≈ 60 s typical);
-# packed shards carry `slice` null.
+# "total": t, "seconds": s, "shards": [{"files", "decls", "slice", "mutants", "seconds"}…]}:
+# N packed shards, then one shard per slice of each declaration costing more than the per-shard
+# target (`slice` = "K/S", fvamut `--slice`; S = ⌈cost ÷ target⌉ ≥ 2); packed shards carry `slice`
+# null. Against run 46325636068's costs, N = 60: 87 shards, the costliest 2.4 h predicted (2.8 h
+# at a 1.2 × target threshold, 4.0 h at the earlier 1.8 ×).
+# Cost = predicted runner seconds, from FVATest/Mutate/costs.tsv (scripts/mutation-ci collect
+# writes it from the shards' logs: per declaration the seconds per mutant, per file `(probe)` =
+# its baseline run, paid once per file per shard): a declaration without a row costs its file's
+# mean, a file without rows the scope's mean (60 s without any). Packing by mutant count left
+# FVA/Spec/Wasi/Call.lean's mutants (239 s each vs a 49 s median: 40 % of the scope's 131 h on
+# 801 of 6,151 mutants) on five shards past the 345-min step limit (run 46325636068).
 # A shard runs `scripts/test-mutation update --files F… --decls D… [--slice K/S]`: an ad-hoc run
 # writes its executions to the content-keyed cache (.cache/mutate/exec), never results.tsv; a
 # later full `--update` over the merged caches writes the table (scripts/mutation-ci). Units =
-# whole files (one probe each per shard), a file above the per-shard target split by declaration;
-# packing = largest unit first into the least-loaded shard. Counts = every listed mutant (a landing
-# re-keys nearly every row; current rows cost a shard nothing). rc 0 ok, 2 usage or setup.
+# whole files, a file above the per-shard target split by declaration; packing = costliest unit
+# first into the cheapest shard. Counts = every listed mutant (a landing re-keys nearly every row;
+# current rows cost a shard nothing). rc 0 ok, 2 usage or setup.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 [[ ${1:-} =~ ^[1-9][0-9]*$ && $# == 1 ]] || {
@@ -20,36 +25,59 @@ cd "$(dirname "$0")/.." || exit 2
 	exit 2
 }
 n=$1
+costs=FVATest/Mutate/costs.tsv
 list=$(mktemp) && trap 'rm -f "$list"' EXIT
 scripts/test-mutation list >"$list" 2>&1 || {
 	tail -5 "$list" >&2
 	exit 2
 }
+# costs: [{file, decl, seconds, mutants}] (decl "(probe)" = the file's baseline run)
+if [[ -f $costs ]]; then
+	cost_json=$(grep -v '^#' "$costs" | jq -R -s -c '[split("\n")[] | select(length > 0) |
+		split("\t") | {file: .[0], decl: .[1], seconds: (.[2] | tonumber), mutants: (.[3] | tonumber)}]') ||
+		exit 2
+else cost_json='[]'; fi
 # id = file:decl:OP:k (Lean names hold no ':' in this scope)
 grep -P '\tline [0-9]+\t' "$list" | cut -f1 | awk -F: '
 	{ decl = $2; for (i = 3; i <= NF - 2; i++) decl = decl ":" $i; c[$1 "\t" decl]++ }
 	END { for (k in c) print c[k] "\t" k }' |
-	jq -R -s --argjson n "$n" '
-	[split("\n")[] | select(length > 0) | split("\t") | {count: (.[0] | tonumber), file: .[1], decl: .[2]}] as $rows |
+	jq -R -s --argjson n "$n" --argjson costs "$cost_json" '
+	def ceil_div($a; $b): (($a + $b - 1) / $b | floor);
+	($costs | map(select(.decl != "(probe)"))) as $measured |
+	(if ($measured | length) > 0
+	 then ($measured | map(.seconds * .mutants) | add) / ($measured | map(.mutants) | add)
+	 else 60 end) as $mean |
+	($measured | group_by(.file) | map({key: .[0].file,
+		value: ((map(.seconds * .mutants) | add) / (map(.mutants) | add))}) | from_entries) as $fileMean |
+	($measured | map({key: (.file + "\t" + .decl), value: .seconds}) | from_entries) as $declSec |
+	($costs | map(select(.decl == "(probe)")) | map({key: .file, value: .seconds}) | from_entries) as $probe |
+	(([$probe[]] | if length > 0 then add / length else 5 * $mean end)) as $probeMean |
+	[split("\n")[] | select(length > 0) | split("\t") |
+		{count: (.[0] | tonumber), file: .[1], decl: .[2]} |
+		.seconds = .count * ($declSec[.file + "\t" + .decl] // $fileMean[.file] // $mean)] as $rows |
 	($rows | map(.count) | add) as $total |
-	(($total + $n - 1) / $n | floor) as $target |
-	($rows | map(select(.count > 1.8 * $target))) as $big |
-	($rows | map(select(.count <= 1.8 * $target))) as $rows |
-	[$big[] | (((3 * .count + $target - 1) / $target) | floor) as $s | . as $d | range($s) as $k |
+	($rows | map(.file) | unique | map($probe[.] // $probeMean)) as $probes |
+	((($rows | map(.seconds) | add) + ($probes | add)) / $n) as $target |
+	($rows | map(select(.seconds > $target))) as $big |
+	($rows | map(select(.seconds <= $target))) as $rows |
+	[$big[] | ([1, (.seconds / $target | ceil)] | max) as $s | . as $d | range($s) as $k |
 		{files: [$d.file], decls: [$d.decl], slice: "\($k)/\($s)",
-		 mutants: (((($d.count - $k) + $s - 1) / $s) | floor)}] as $slices |
+		 mutants: ceil_div($d.count - $k; $s),
+		 seconds: ($d.seconds / $s + ($probe[$d.file] // $probeMean))}] as $slices |
 	[$rows | group_by(.file)[] |
-		(map(.count) | add) as $c |
-		if $c <= $target then {files: [.[0].file], decls: map(.decl), mutants: $c}
+		(map(.seconds) | add) as $c |
+		if $c <= $target then {files: [.[0].file], decls: map(.decl), mutants: (map(.count) | add), seconds: $c}
 		else
-			(sort_by(-.count) | reduce .[] as $d ([];
-				if length > 0 and (.[-1].mutants + $d.count) <= $target
-				then .[-1].decls += [$d.decl] | .[-1].mutants += $d.count
-				else . + [{files: [$d.file], decls: [$d.decl], mutants: $d.count}] end))[]
+			(sort_by(-.seconds) | reduce .[] as $d ([];
+				if length > 0 and (.[-1].seconds + $d.seconds) <= $target
+				then .[-1].decls += [$d.decl] | .[-1].mutants += $d.count | .[-1].seconds += $d.seconds
+				else . + [{files: [$d.file], decls: [$d.decl], mutants: $d.count, seconds: $d.seconds}] end))[]
 		end] |
-	sort_by(-.mutants) |
-	reduce .[] as $u ([range($n)] | map({files: [], decls: [], slice: null, mutants: 0});
-		(to_entries | min_by(.value.mutants) | .key) as $i |
+	sort_by(-.seconds) |
+	reduce .[] as $u ([range($n)] | map({files: [], decls: [], slice: null, mutants: 0, seconds: 0});
+		(to_entries | min_by(.value.seconds) | .key) as $i |
+		(if (.[$i].files | index($u.files[0])) then 0 else ($probe[$u.files[0]] // $probeMean) end) as $p |
 		.[$i].files = (.[$i].files + $u.files | unique) |
-		.[$i].decls += $u.decls | .[$i].mutants += $u.mutants) |
-	(. + $slices) | {indices: [range(length)], total: $total, shards: .}' || exit 2
+		.[$i].decls += $u.decls | .[$i].mutants += $u.mutants | .[$i].seconds += $u.seconds + $p) |
+	map(select(.mutants > 0)) | (. + $slices) | map(.seconds |= round) |
+	{indices: [range(length)], total: $total, seconds: (map(.seconds) | add), shards: .}' || exit 2
