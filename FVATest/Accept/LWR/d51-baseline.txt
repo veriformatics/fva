@@ -1,0 +1,136 @@
+# Baseline: pre-U31 P′ binaries, read-only, build source revision unconfirmed.
+# FVA_ACCEPT_FVATEST=<pre-U31 fvatest> FVA_ACCEPT_FVA=<pre-U31 fva> FVA_ACCEPT_NO_FETCH=1 FVA_ACCEPT_GC_CORPUS=<frozen corpus> scripts/test-accept-lwr --group D51
+# sha256 fvatest 6fccad455860f4c66747fe105c9b9bc2823979fd9354b91a82c3978415cfbcab
+# sha256 fva 48ac4fe0b3ae8c31263cc4811c401d04559e5b9c835bb69ac0293dc0f964a9d2
+FAIL D51.java-all-input: missing FVATest/Subjects/JavaReverse/r1.wasm (scripts/fetch-subjects)
+# D51.gc-conformance: array ref 0 0 54 rc=0 (expected 54 0 0)
+# D51.gc-conformance: array machine 0 0 54 rc=0 (expected 54 0 0)
+# D51.gc-conformance: array_copy ref 0 0 35 rc=0 (expected 35 0 0)
+# D51.gc-conformance: array_copy machine 0 0 35 rc=0 (expected 35 0 0)
+# D51.gc-conformance: array_fill ref 0 0 30 rc=0 (expected 30 0 0)
+# D51.gc-conformance: array_fill machine 0 0 30 rc=0 (expected 30 0 0)
+# D51.gc-conformance: array_init_data ref 0 0 46 rc=0 (expected 46 0 0)
+# D51.gc-conformance: array_init_data machine 0 0 46 rc=0 (expected 46 0 0)
+# D51.gc-conformance: array_init_elem ref 0 0 36 rc=0 (expected 36 0 0)
+# D51.gc-conformance: array_init_elem machine 0 0 36 rc=0 (expected 36 0 0)
+# D51.gc-conformance: array_new_data ref 0 0 28 rc=0 (expected 28 0 0)
+# D51.gc-conformance: array_new_data machine 0 0 28 rc=0 (expected 28 0 0)
+# D51.gc-conformance: array_new_elem ref 0 0 24 rc=0 (expected 24 0 0)
+# D51.gc-conformance: array_new_elem machine 0 0 24 rc=0 (expected 24 0 0)
+# D51.gc-conformance: binary-gc ref 0 0 1 rc=0 (expected 1 0 0)
+# D51.gc-conformance: binary-gc machine 0 0 1 rc=0 (expected 1 0 0)
+# D51.gc-conformance: br_on_cast ref 0 0 37 rc=0 (expected 37 0 0)
+# D51.gc-conformance: br_on_cast machine 0 0 37 rc=0 (expected 37 0 0)
+# D51.gc-conformance: br_on_cast_fail ref 0 0 37 rc=0 (expected 37 0 0)
+# D51.gc-conformance: br_on_cast_fail machine 0 0 37 rc=0 (expected 37 0 0)
+# D51.gc-conformance: cast ref 0 0 5 rc=0 (expected 5 0 0)
+# D51.gc-conformance: cast machine 0 0 5 rc=0 (expected 5 0 0)
+# D51.gc-conformance: extern ref 0 0 18 rc=0 (expected 18 0 0)
+# D51.gc-conformance: extern machine 0 0 18 rc=0 (expected 18 0 0)
+# D51.gc-conformance: i31 ref 2 0 71 rc=0 (expected 73 0 0)
+# D51.gc-conformance: i31 machine 2 0 71 rc=0 (expected 73 0 0)
+# D51.gc-conformance: ref_cast ref 0 0 45 rc=0 (expected 45 0 0)
+# D51.gc-conformance: ref_cast machine 0 0 45 rc=0 (expected 45 0 0)
+# D51.gc-conformance: ref_eq ref 0 0 89 rc=0 (expected 89 0 0)
+# D51.gc-conformance: ref_eq machine 0 0 89 rc=0 (expected 89 0 0)
+# D51.gc-conformance: ref_null ref 0 0 34 rc=0 (expected 34 0 0)
+# D51.gc-conformance: ref_null machine 0 0 34 rc=0 (expected 34 0 0)
+# D51.gc-conformance: ref_test ref 0 0 71 rc=0 (expected 71 0 0)
+# D51.gc-conformance: ref_test machine 0 0 71 rc=0 (expected 71 0 0)
+# D51.gc-conformance: struct ref 0 0 30 rc=0 (expected 29 0 1)
+# D51.gc-conformance: struct machine 0 0 30 rc=0 (expected 29 0 1)
+# D51.gc-conformance: table_init ref 790 0 2 rc=0 (expected 792 0 0)
+# D51.gc-conformance: table_init machine 790 0 2 rc=0 (expected 792 0 0)
+# D51.gc-conformance: type-rec ref 6 0 21 rc=0 (expected 27 0 0)
+# D51.gc-conformance: type-rec machine 6 0 21 rc=0 (expected 27 0 0)
+# D51.gc-conformance: type-subtyping ref 0 0 131 rc=0 (expected 131 0 0)
+# D51.gc-conformance: type-subtyping machine 0 0 131 rc=0 (expected 131 0 0)
+FAIL D51.gc-conformance: 0/21 scripts met their per-engine pins and agreed command by command
+test-accept-lwr: 2 checks; 0 ok; 2 FAIL; 0 pending
+D51 baseline rc=1
+# both traces combined: 1596 pass / 0 fail / 1690 skip
+
+# Wasmtime 50.0.0, wasm-tools 1.262.0: 21/21 frozen official WAST scripts, 1643 commands, all rc 0.
+
+# wasmtime wast -C cache=n -W gc=y,function-references=y,exceptions=y,tail-call=y --ignore-error-messages CORPUS/SCRIPT.wast
+oracle array commands=54 rc=0
+oracle array_copy commands=35 rc=0
+oracle array_fill commands=30 rc=0
+oracle array_init_data commands=46 rc=0
+oracle array_init_elem commands=36 rc=0
+oracle array_new_data commands=28 rc=0
+oracle array_new_elem commands=24 rc=0
+oracle binary-gc commands=1 rc=0
+oracle br_on_cast commands=37 rc=0
+oracle br_on_cast_fail commands=37 rc=0
+oracle cast commands=5 rc=0
+oracle extern commands=18 rc=0
+oracle i31 commands=73 rc=0
+oracle ref_cast commands=45 rc=0
+oracle ref_eq commands=89 rc=0
+oracle ref_null commands=34 rc=0
+oracle ref_test commands=71 rc=0
+oracle struct commands=30 rc=0
+oracle table_init commands=792 rc=0
+oracle type-rec commands=27 rc=0
+oracle type-subtyping commands=131 rc=0
+oracle files=21/21 commands=1643
+
+# Java artifact present alone (isolated copy of D51 driver): same 72 wasmtime invocations; no proof or Lake build.
+# D51.java-all-input: wasmtime agreed on 72 fresh instances
+FAIL D51.java-all-input: missing FVATest/Subjects/JavaReverse/Spec.lean
+FAIL D51.gc-conformance: missing array.wast array_copy.wast array_fill.wast array_init_data.wast array_init_elem.wast array_new_data.wast array_new_elem.wast binary-gc.wast br_on_cast.wast br_on_cast_fail.wast cast.wast extern.wast i31.wast ref_cast.wast ref_eq.wast ref_null.wast ref_test.wast struct.wast table_init.wast type-rec.wast type-subtyping.wast
+test-accept-lwr: 2 checks; 0 ok; 2 FAIL; 0 pending
+isolated artifact control: 72 oracle rc 0; D51 rc=1 (missing proof and corpus)
+# fva lift FVATest/Subjects/JavaReverse/r1.wasm <tmp>/JavaLifted.lean --ns Subjects.JavaReverse.Lifted (same pinned artifact)
+fva lift: FVA.Wasm.Decode.DecodeError.unsupported 13 "gc-types: sub, struct or array type"
+pre-U31 lift rc=1
+
+# U25 regression: identical status lines, same P′ runner; original default setup used inert stubs, overrides used poison stubs.
+U25 default: rc=0
+U25 override: rc=0
+ok U25.function-false
+ok U25.function-true
+ok U25.global-false
+ok U25.global-true
+ok U25.memory-false
+ok U25.memory-true
+ok U25.table-false
+ok U25.table-true
+ok U25.malformed-false
+ok U25.malformed-true
+ok U25.module-false
+ok U25.module-true
+ok U25.malformed-invalid
+ok U25.outcome-protocol
+test-accept-lwr: 14 checks; 14 ok; 0 FAIL; 0 pending
+
+# D51 driver controls, not FVA product results: real Wasmtime samples and corpus conversion; synthetic FVA outputs and inert Lake wrapper.
+D51 driver clean rc=0
+# D51.java-all-input: wasmtime agreed on 72 fresh instances
+ok D51.java-all-input
+ok D51.gc-conformance
+test-accept-lwr: 2 checks; 2 ok; 0 FAIL; 0 pending
+lift
+build
+trust-default
+trust-paranoid
+D51 driver trace rc=1
+# D51.java-all-input: wasmtime agreed on 72 fresh instances
+ok D51.java-all-input
+# D51.gc-conformance: cast engines differ per command
+FAIL D51.gc-conformance: 20/21 scripts met their per-engine pins and agreed command by command
+test-accept-lwr: 2 checks; 1 ok; 1 FAIL; 0 pending
+lift
+build
+trust-default
+trust-paranoid
+D51 driver trust rc=1
+# D51.java-all-input: wasmtime agreed on 72 fresh instances
+FAIL D51.java-all-input: trust: paranoid rc=1
+ok D51.gc-conformance
+test-accept-lwr: 2 checks; 1 ok; 1 FAIL; 0 pending
+lift
+build
+trust-default
+trust-paranoid

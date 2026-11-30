@@ -262,9 +262,35 @@ random calls, stdin and both output streams.
 
 ### D51 / U30–U31
 
-`D51.java-all-input` = pending: the route pick must fix the public unchanged-function subject,
-all-input claim and trust command. `D51.gc-conformance` = pending: the selected route must fix
-the official WasmGC conformance selector. This suite invents neither API.
+`D51.java-all-input` checks the SHA-256 pin of `FVATest/Subjects/JavaReverse/r1.wasm`.
+It compares Wasmtime's `--invoke reverse` result with independent bit reversal on 72 fresh
+instances: `0`, all 32 single-bit inputs, `2^32−1`, six bit patterns and 32 values from the
+fixed seed `0x443531`. The sample does not replace the proof. The check lifts the pinned artifact,
+builds `FVATest.Subjects.JavaReverse.Proof`, and requires `fva trust` to pass in both modes:
+
+```sh
+fva trust . --spec-module FVATest.Subjects.JavaReverse.Spec \
+  --root-module FVATest.Subjects.JavaReverse.Proof --subject FVATest.Subjects.JavaReverse.Lifted
+# Run the same command with --paranoid.
+```
+
+`D51.gc-conformance` runs each of the 21 pinned GC scripts from `.cache/corpus/testsuite/` under
+`fvatest spec --engine ref` and `--engine machine`. Both engines must meet each script's
+counts and agree on every command. Each engine must report 1,642 passes, zero failures and
+one skip: the text-format `assert_malformed` in `struct.wast` (JSON line 16). Put the pinned
+inputs in place with `scripts/fetch-subjects` and `scripts/fetch-corpus`; fetch the trust
+canaries with `scripts/fetch-canaries`. A missing Java artifact, proof source, or GC script
+fails its check by name.
+
+For a replay with prebuilt binaries, set both `FVA_ACCEPT_FVATEST` and `FVA_ACCEPT_FVA` to
+executable paths. This skips the shared build of the two executables. Add `FVA_ACCEPT_NO_FETCH=1`
+if the inputs are already placed. `FVA_ACCEPT_GC_CORPUS` selects a directory holding the same
+pinned GC files. Prebuilt mode does not skip a subject's proof-root build.
+
+`d51-baseline.txt` records the pre-U31 run: both D51 checks fail, rc 1. On the frozen artifact,
+Wasmtime matched all 72 samples; the P′ lifter rejected its GC types. Wasmtime also passed all
+21 official files with diagnostics ignored. The pre-U31 FVA engines each gave 798 passes,
+zero failures and 845 skips. No Java proof build or trust run was possible on that revision.
 
 ## Whole-suite baseline and final committed run
 
