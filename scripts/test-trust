@@ -300,6 +300,15 @@ if (($(rc json.Clean) != 0)) || [[ $clean != none ]] || (($(rc json.MetaCmd) != 
 		'pinned rc 0 none, rc 1 [["run_cmd at line 7"]]'
 	fail=1
 fi
+# Phase close (Decisions): the reviewed-once specs the spec module imports, counted apart from the
+# surface — plain (Clean PASS = cheat.1) + --json agree on the line count, FVA.Spec.* modules alone
+once=$(jq -r '.reviewedOnce | select(.codeLines > 0 and (.modules | length) > 0 and
+	all(.modules[]; .module | startswith("FVA.Spec.")) and .codeLines == ([.modules[].codeLines] | add)) |
+	.codeLines' "$tmp/json.Clean.log" 2>/dev/null)
+if [[ -z $once ]] || ! grep -q "^Reviewed once: $once code lines in " "$tmp/cheat.1.log"; then
+	echo "test-trust: Clean → reviewed-once count '${once:-none}' missing from --json or the report"
+	fail=1
+fi
 # U37 C2/C3: a rejected candidate never counts; one accepted candidate suffices per claim.
 if (($(rc json.WitnessOther) != 1)) || ! jq -e '
 	# the expected propositions come from C1 + the fixture (W(needed) = ∃ n : Nat, n = Clean.Lifted.len,
