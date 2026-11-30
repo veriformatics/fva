@@ -118,19 +118,22 @@ theorem runU_join (fits : Bool) {a b c : Nat} (s t u : MState) {r : Bool} (e : a
   subst e
   exact (runU_add fits a b h).trans k
 
-/-- `instantiateU` from its parts: the initializer candidates, their agreement, the allocation,
-the initialization run stopping in a state that returned nothing. -/
+/-- `instantiateU` from its parts: the preparation + allocation, the initialization run stopping
+in a state that returned nothing. -/
 theorem instantiateU_of_run {fuel : Nat} {s : MStore} {m : Module} {imports : List ExternVal}
-    {gvals : List Val} {trefs : List Ref} {erefs : List (List Ref)} {s₁ : MStore}
-    {inst : ModuleInst} {mf : MState}
-    (hc : Ref.initCandidates fuel s.abs m imports = some (gvals, trefs, erefs))
-    (ha : Ref.initAgrees fuel s.abs m imports gvals trefs erefs = true)
-    (hal : s.alloc m imports gvals trefs erefs = (s₁, inst))
+    {s₁ : MStore} {inst : ModuleInst} {mf : MState}
+    (hal : (Ref.prepareVals fuel s.abs m imports).map
+      (fun p => s.alloc p.1 m imports p.2.1 p.2.2.1 p.2.2.2) = some (s₁, inst))
     (hr : MState.runU false fuel
       { store := s₁, frame := ⟨[], inst⟩, stack := [], code := (initCode m).map .plain,
         ctl := [] } = (mf, false))
     (he : mf.ending = .returned []) :
     instantiateU fuel s m imports = some (mf.store, mf.frame.inst) := by
-  simp [instantiateU, hc, ha, hal, hr, he]
+  cases hp : Ref.prepareVals fuel s.abs m imports with
+  | none => simp [hp] at hal
+  | some p =>
+    obtain ⟨s₃, g, t, e⟩ := p
+    simp only [hp, Option.map_some, Option.some.injEq] at hal
+    simp [instantiateU, hp, hal, hr, he]
 
 end FVA.Wasm.Exec.Machine

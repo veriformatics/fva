@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# U31 I4/E4/E8: wasmtime checks guest observations; both FVA engines check exact command pins.
+set -euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P) || exit 2
+suite=$root/FVATest/Gc
+bin=${FVA_GCEXEC_BIN:-$root/.lake/build/bin/fvatest}
+export PATH="$root/.tools/bin:$PATH" LC_ALL=C
+flags=(-W 'gc=y,function-references=y,exceptions=y,tail-call=y')
+setup() {
+	printf 'gcexec: setup: %s\n' "$*" >&2
+	exit 2
+}
+if [[ $# == 1 && $1 == --self-test ]]; then exec "$suite/check-driver"; fi
+(($# == 0)) || setup 'usage: scripts/test-gcexec [--self-test]'
+for tool in wasmtime wasm-tools jq awk cmp cut diff mktemp timeout; do
+	command -v "$tool" >/dev/null || setup "missing $tool"
+done
+[[ -x $bin ]] || setup "missing runner $bin"
+[[ -s $suite/commands.tsv ]] || setup 'missing command pins'
+work=$(mktemp -d) || setup 'mktemp failed'
+trap 'rm -rf -- "$work"' EXIT
+rc=0
+"$suite/make-commands" "$work" >"$work/inventory" || rc=$?
+((rc != 3)) || exit 3
+((rc == 0)) || setup "command extraction rc=$rc"
+if ! cmp -s "$suite/commands.tsv" "$work/inventory"; then
+	diff -u "$suite/commands.tsv" "$work/inventory" || true
+	echo 'gcexec: missing, extra, or changed command pin'
+	exit 1
+fi
+
+status=0 scripts=0 commands=0 oracle_ok=0
+shopt -s nullglob
+for file in "$suite"/*.wast; do
+	name=${file##*/}
+	stem=${name%.wast}
+	dir=$work/$stem
+	awk -F '\t' -v name="$name" '$1 == name {print $2 "\t" $3 "\t" $4 "\t" $5}' "$suite/commands.tsv" >"$dir/pins"
+	n=$(wc -l <"$dir/pins")
+	scripts=$((scripts + 1)) commands=$((commands + n))
+	rc=0
+	timeout "${FVA_GCEXEC_TIMEOUT:-60}s" wasmtime wast -C cache=n "${flags[@]}" "$file" >"$dir/oracle.log" 2>&1 || rc=$?
+	printf 'gcexec: oracle %s commands=%s rc=%s\n' "$name" "$n" "$rc"
+	if ((rc)); then
+		cat "$dir/oracle.log" >&2
+		if ((rc == 124 || rc >= 128)); then exit 3; fi
+		((rc == 1)) || setup "$name oracle rc=$rc"
+		status=1
+		continue
+	fi
+	oracle_ok=$((oracle_ok + 1))
+	for engine in ref machine; do
+		out=$dir/$engine.tsv
+		: >"$out"
+		rc=0
+		FVA_SPEC_VALIDATE_ONLY=0 FVA_SPEC_OUTCOMES="$out" timeout "${FVA_GCEXEC_TIMEOUT:-60}s" \
+			"$bin" spec --engine "$engine" "$dir/$stem.json" >"$dir/$engine.log" 2>&1 || rc=$?
+		if ((rc == 3 || rc == 124 || rc >= 128)); then
+			cat "$dir/$engine.log" >&2
+			printf 'gcexec: %s %s runner crashed rc=%s\n' "$name" "$engine" "$rc" >&2
+			exit 3
+		fi
+		if ((rc != 0 && rc != 1)); then
+			cat "$dir/$engine.log" >&2
+			setup "$name $engine runner rc=$rc"
+		fi
+		printf 'gcexec: runner %s %s rc=%s\n' "$name" "$engine" "$rc"
+		if ((rc)); then status=1; fi
+		if ! awk -F '\t' -v scope="$name $engine" '
+      FILENAME == ARGV[1] { want[++n]=$1 "\t" $2 "\t" $3; id[n]=$4; next }
+      {
+        i=FNR
+        same=(i <= n && $0 == want[i]); matched += same
+        if ($3 == "pass") p++
+        else if ($3 ~ /^fail: /) f++
+        else if ($3 ~ /^skip: /) s++
+        else malformed++
+        label=(i <= n ? id[i] : "extra-" i)
+        if (ENVIRON["FVA_GCEXEC_VERBOSE"] == "1" || (!same && ++printed == 1))
+          printf "gcexec: %s %s got [%s]%s\n", scope,label,$0, (same ? "" : " expected [" want[i] "]")
+      }
+      END {
+        if (i < n) printf "gcexec: %s missing %d outcomes (first: %s)\n",scope,n-i,id[i+1]
+        printf "gcexec: %s matched=%d/%d; pass=%d fail=%d skip=%d malformed=%d rows=%d\n",
+          scope,matched,n,p,f,s,malformed,i
+        exit ((i + 0 != n) || matched != n)
+      }
+    ' "$dir/pins" "$out"; then
+			status=1
+		fi
+	done
+	if ! cmp -s "$dir/ref.tsv" "$dir/machine.tsv"; then
+		printf 'gcexec: %s engines differ per command\n' "$name"
+		status=1
+	fi
+done
+printf 'gcexec: %d scripts; %d commands/engine; %d oracle passes; rc=%d\n' "$scripts" "$commands" "$oracle_ok" "$status"
+exit "$status"

@@ -129,8 +129,8 @@ def Linked (s : Store) (inst : ModuleInst) (alloc free : Nat) : Prop :=
       Lifted.func86) ∧
     s.funcs[a207]? = some (.wasm (Lifted.module.defTypes.getD Lifted.func133.type ⟨[], 0⟩) inst
       Lifted.func133) ∧
-    s.funcs[a12]? = some (.host ⟨[⟨[.num .i32, .num .i32], [.num .i32]⟩], 0⟩ alloc) ∧
-    s.funcs[a13]? = some (.host ⟨[⟨[.num .i32], []⟩], 0⟩ free)
+    s.funcs[a12]? = some (.host ⟨[.ofFunc ⟨[.num .i32, .num .i32], [.num .i32]⟩], 0⟩ alloc) ∧
+    s.funcs[a13]? = some (.host ⟨[.ofFunc ⟨[.num .i32], []⟩], 0⟩ free)
 
 /-- A loader-prepared call with the linked code, caller data, two guaranteed scratch allocations,
 protected input/output bytes and non-wrapping addresses. Caller buffers may be live heap

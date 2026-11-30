@@ -1,0 +1,459 @@
+# wasm-tools 1.262.0 (e22db44da 2026-10-13); features=wasm2,-simd,exceptions,tail-call,function-references,gc,multi-memory,memory64
+# wasmtime 50.0.0 (ebe5e8df1 2026-10-20); link flags=-W gc=y,function-references=y,exceptions=y,tail-call=y
+# sha256 constants.wast 2eb680069804ec8a0ebce407b2a0e18a7acf4c8a35e8c9841774242685144e09
+# sha256 heaps.wast 2720ccc17f06d96d5c5a56af06455b94d8fc43403c15ede24491410029565a44
+# sha256 instructions.wast 5e0026490ba4a7fa973b97d7d429998a95d4084883315acef4c70ec42d8a6753
+# sha256 locals.wast e18e0b38dd4c11de16be96faf0325ad733191b7824f632490bba05958aa0dabf
+# sha256 types.wast 11cc6fee98d5234b285057fc7085f039b7d3abbe708b0ff5e39f82693ced5278
+# sha256 links.wast 742d66bb53defbcb42ffbbe277b357afe3f193475945b722fc683195563aeb58
+# links.wast: every command passed wasmtime (rc 0)
+# file	line	type	case	covers	wasm-tools verdict	diagnostic
+constants.wast	2	module	const-i31	C4	valid	-
+constants.wast	4	module	const-struct-new	C4	valid	-
+constants.wast	7	module	const-struct-default	C4	valid	-
+constants.wast	9	module	const-array-new	C4	valid	-
+constants.wast	11	module	const-array-default	C4	valid	-
+constants.wast	13	module	const-array-fixed	C4	valid	-
+constants.wast	15	module	const-extern-convert	C4	valid	-
+constants.wast	17	module	const-any-convert	C4	valid	-
+constants.wast	20	module	const-prefix	C4	valid	-
+constants.wast	26	assert_invalid	const-self	C4	invalid	error: unknown global 0: global index out of bounds (at offset 0xd)
+constants.wast	28	assert_invalid	const-later	C4	invalid	error: unknown global 1: global index out of bounds (at offset 0xd)
+constants.wast	30	assert_invalid	const-var-defined	C4	invalid	error: constant expression required: global.get of mutable global (at offset 0x13)
+constants.wast	32	assert_invalid	const-var-imported	C4	invalid	error: constant expression required: global.get of mutable global (at offset 0x19)
+constants.wast	34	module	const-table-import	C4	valid	-
+constants.wast	36	assert_invalid	const-table-defined	C4	invalid	error: unknown global 0: global index out of bounds (at offset 0x11)
+constants.wast	38	module	const-table-own-alloc	C4	valid	-
+constants.wast	40	assert_invalid	const-table-wrong-result	C4	invalid	error: type mismatch: expected (ref i31), found i31ref (at offset 0x13)
+constants.wast	42	module	const-elem-prefix	C4	valid	-
+constants.wast	47	assert_invalid	const-elem-type	C4	invalid	error: type mismatch: expected (ref i31), found i31ref (at offset 0x11)
+constants.wast	49	assert_invalid	const-data-offset	C4	invalid	error: type mismatch: expected i32, found (ref i31) (at offset 0x15)
+constants.wast	51	assert_invalid	const-stack-extra	C4	invalid	error: type mismatch: values remaining on stack at end of block (at offset 0x14)
+constants.wast	53	assert_invalid	const-arithmetic	C4	invalid	error: constant expression required: non-constant operator: i32.add (at offset 0x12)
+constants.wast	56	assert_invalid	const-no-struct-get	C4	invalid	error: constant expression required: non-constant operator: visit_struct_get (at offset 0x17)
+constants.wast	58	assert_invalid	const-no-struct-get-s	C4	invalid	error: constant expression required: non-constant operator: visit_struct_get_s (at offset 0x17)
+constants.wast	60	assert_invalid	const-no-struct-get-u	C4	invalid	error: constant expression required: non-constant operator: visit_struct_get_u (at offset 0x17)
+constants.wast	62	assert_invalid	const-no-struct-set	C4	invalid	error: constant expression required: non-constant operator: visit_struct_set (at offset 0x19)
+constants.wast	65	assert_invalid	const-no-array-new-data	C4	invalid	error: constant expression required: non-constant operator: visit_array_new_data (at offset 0x18)
+constants.wast	68	assert_invalid	const-no-array-new-elem	C4	invalid	error: constant expression required: non-constant operator: visit_array_new_elem (at offset 0x18)
+constants.wast	71	assert_invalid	const-no-array-get	C4	invalid	error: constant expression required: non-constant operator: visit_array_get (at offset 0x1a)
+constants.wast	74	assert_invalid	const-no-array-get-s	C4	invalid	error: constant expression required: non-constant operator: visit_array_get_s (at offset 0x1a)
+constants.wast	77	assert_invalid	const-no-array-get-u	C4	invalid	error: constant expression required: non-constant operator: visit_array_get_u (at offset 0x1a)
+constants.wast	80	assert_invalid	const-no-array-set	C4	invalid	error: constant expression required: non-constant operator: visit_array_set (at offset 0x1c)
+constants.wast	83	assert_invalid	const-no-array-len	C4	invalid	error: constant expression required: non-constant operator: visit_array_len (at offset 0x17)
+constants.wast	86	assert_invalid	const-no-array-fill	C4	invalid	error: constant expression required: non-constant operator: visit_array_fill (at offset 0x1e)
+constants.wast	89	assert_invalid	const-no-array-copy	C4	invalid	error: constant expression required: non-constant operator: visit_array_copy (at offset 0x23)
+constants.wast	93	assert_invalid	const-no-array-init-data	C4	invalid	error: constant expression required: non-constant operator: visit_array_init_data (at offset 0x1e)
+constants.wast	97	assert_invalid	const-no-array-init-elem	C4	invalid	error: constant expression required: non-constant operator: visit_array_init_elem (at offset 0x1e)
+constants.wast	101	assert_invalid	const-no-i31-get-s	C4	invalid	error: constant expression required: non-constant operator: visit_i31_get_s (at offset 0x11)
+constants.wast	103	assert_invalid	const-no-i31-get-u	C4	invalid	error: constant expression required: non-constant operator: visit_i31_get_u (at offset 0x11)
+constants.wast	105	assert_invalid	const-no-eq	C4	invalid	error: constant expression required: non-constant operator: visit_ref_eq (at offset 0x11)
+constants.wast	107	assert_invalid	const-no-test	C4	invalid	error: constant expression required: non-constant operator: visit_ref_test_non_null (at offset 0x11)
+constants.wast	109	assert_invalid	const-no-test-null	C4	invalid	error: constant expression required: non-constant operator: visit_ref_test_nullable (at offset 0xf)
+constants.wast	111	assert_invalid	const-no-cast	C4	invalid	error: constant expression required: non-constant operator: visit_ref_cast_non_null (at offset 0x12)
+constants.wast	113	assert_invalid	const-no-cast-null	C4	invalid	error: constant expression required: non-constant operator: visit_ref_cast_nullable (at offset 0xf)
+constants.wast	115	assert_invalid	const-no-branch	C4	invalid	error: constant expression required: non-constant operator: visit_br_on_cast (at offset 0xf)
+constants.wast	117	assert_invalid	const-no-branch-fail	C4	invalid	error: constant expression required: non-constant operator: visit_br_on_cast_fail (at offset 0xf)
+heaps.wast	4	module	heap-any-any	C2	valid	-
+heaps.wast	7	assert_invalid	heap-any-eq	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected eqref, found anyref (at offset 0x23)
+heaps.wast	10	assert_invalid	heap-any-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found anyref (at offset 0x23)
+heaps.wast	13	assert_invalid	heap-any-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found anyref (at offset 0x23)
+heaps.wast	16	assert_invalid	heap-any-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found anyref (at offset 0x23)
+heaps.wast	19	assert_invalid	heap-any-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found anyref (at offset 0x23)
+heaps.wast	22	assert_invalid	heap-any-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found anyref (at offset 0x23)
+heaps.wast	25	assert_invalid	heap-any-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found anyref (at offset 0x23)
+heaps.wast	28	assert_invalid	heap-any-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found anyref (at offset 0x23)
+heaps.wast	31	assert_invalid	heap-any-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found anyref (at offset 0x23)
+heaps.wast	34	assert_invalid	heap-any-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found anyref (at offset 0x23)
+heaps.wast	37	assert_invalid	heap-any-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found anyref (at offset 0x23)
+heaps.wast	40	assert_invalid	heap-any-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found anyref (at offset 0x24)
+heaps.wast	43	assert_invalid	heap-any-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found anyref (at offset 0x24)
+heaps.wast	46	assert_invalid	heap-any-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found anyref (at offset 0x24)
+heaps.wast	49	module	heap-eq-any	C2	valid	-
+heaps.wast	52	module	heap-eq-eq	C2	valid	-
+heaps.wast	55	assert_invalid	heap-eq-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found eqref (at offset 0x23)
+heaps.wast	58	assert_invalid	heap-eq-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found eqref (at offset 0x23)
+heaps.wast	61	assert_invalid	heap-eq-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found eqref (at offset 0x23)
+heaps.wast	64	assert_invalid	heap-eq-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found eqref (at offset 0x23)
+heaps.wast	67	assert_invalid	heap-eq-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found eqref (at offset 0x23)
+heaps.wast	70	assert_invalid	heap-eq-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found eqref (at offset 0x23)
+heaps.wast	73	assert_invalid	heap-eq-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found eqref (at offset 0x23)
+heaps.wast	76	assert_invalid	heap-eq-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found eqref (at offset 0x23)
+heaps.wast	79	assert_invalid	heap-eq-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found eqref (at offset 0x23)
+heaps.wast	82	assert_invalid	heap-eq-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found eqref (at offset 0x23)
+heaps.wast	85	assert_invalid	heap-eq-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found eqref (at offset 0x24)
+heaps.wast	88	assert_invalid	heap-eq-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found eqref (at offset 0x24)
+heaps.wast	91	assert_invalid	heap-eq-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found eqref (at offset 0x24)
+heaps.wast	94	module	heap-i31-any	C2	valid	-
+heaps.wast	97	module	heap-i31-eq	C2	valid	-
+heaps.wast	100	module	heap-i31-i31	C2	valid	-
+heaps.wast	103	assert_invalid	heap-i31-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found i31ref (at offset 0x23)
+heaps.wast	106	assert_invalid	heap-i31-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found i31ref (at offset 0x23)
+heaps.wast	109	assert_invalid	heap-i31-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found i31ref (at offset 0x23)
+heaps.wast	112	assert_invalid	heap-i31-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found i31ref (at offset 0x23)
+heaps.wast	115	assert_invalid	heap-i31-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found i31ref (at offset 0x23)
+heaps.wast	118	assert_invalid	heap-i31-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found i31ref (at offset 0x23)
+heaps.wast	121	assert_invalid	heap-i31-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found i31ref (at offset 0x23)
+heaps.wast	124	assert_invalid	heap-i31-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found i31ref (at offset 0x23)
+heaps.wast	127	assert_invalid	heap-i31-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found i31ref (at offset 0x23)
+heaps.wast	130	assert_invalid	heap-i31-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found i31ref (at offset 0x24)
+heaps.wast	133	assert_invalid	heap-i31-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found i31ref (at offset 0x24)
+heaps.wast	136	assert_invalid	heap-i31-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found i31ref (at offset 0x24)
+heaps.wast	139	module	heap-struct-any	C2	valid	-
+heaps.wast	142	module	heap-struct-eq	C2	valid	-
+heaps.wast	145	assert_invalid	heap-struct-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found structref (at offset 0x23)
+heaps.wast	148	module	heap-struct-struct	C2	valid	-
+heaps.wast	151	assert_invalid	heap-struct-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found structref (at offset 0x23)
+heaps.wast	154	assert_invalid	heap-struct-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found structref (at offset 0x23)
+heaps.wast	157	assert_invalid	heap-struct-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found structref (at offset 0x23)
+heaps.wast	160	assert_invalid	heap-struct-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found structref (at offset 0x23)
+heaps.wast	163	assert_invalid	heap-struct-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found structref (at offset 0x23)
+heaps.wast	166	assert_invalid	heap-struct-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found structref (at offset 0x23)
+heaps.wast	169	assert_invalid	heap-struct-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found structref (at offset 0x23)
+heaps.wast	172	assert_invalid	heap-struct-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found structref (at offset 0x23)
+heaps.wast	175	assert_invalid	heap-struct-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found structref (at offset 0x24)
+heaps.wast	178	assert_invalid	heap-struct-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found structref (at offset 0x24)
+heaps.wast	181	assert_invalid	heap-struct-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found structref (at offset 0x24)
+heaps.wast	184	module	heap-array-any	C2	valid	-
+heaps.wast	187	module	heap-array-eq	C2	valid	-
+heaps.wast	190	assert_invalid	heap-array-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found arrayref (at offset 0x23)
+heaps.wast	193	assert_invalid	heap-array-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found arrayref (at offset 0x23)
+heaps.wast	196	module	heap-array-array	C2	valid	-
+heaps.wast	199	assert_invalid	heap-array-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found arrayref (at offset 0x23)
+heaps.wast	202	assert_invalid	heap-array-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found arrayref (at offset 0x23)
+heaps.wast	205	assert_invalid	heap-array-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found arrayref (at offset 0x23)
+heaps.wast	208	assert_invalid	heap-array-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found arrayref (at offset 0x23)
+heaps.wast	211	assert_invalid	heap-array-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found arrayref (at offset 0x23)
+heaps.wast	214	assert_invalid	heap-array-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found arrayref (at offset 0x23)
+heaps.wast	217	assert_invalid	heap-array-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found arrayref (at offset 0x23)
+heaps.wast	220	assert_invalid	heap-array-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found arrayref (at offset 0x24)
+heaps.wast	223	assert_invalid	heap-array-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found arrayref (at offset 0x24)
+heaps.wast	226	assert_invalid	heap-array-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found arrayref (at offset 0x24)
+heaps.wast	229	module	heap-none-any	C2	valid	-
+heaps.wast	232	module	heap-none-eq	C2	valid	-
+heaps.wast	235	module	heap-none-i31	C2	valid	-
+heaps.wast	238	module	heap-none-struct	C2	valid	-
+heaps.wast	241	module	heap-none-array	C2	valid	-
+heaps.wast	244	module	heap-none-none	C2	valid	-
+heaps.wast	247	assert_invalid	heap-none-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found nullref (at offset 0x23)
+heaps.wast	250	assert_invalid	heap-none-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found nullref (at offset 0x23)
+heaps.wast	253	assert_invalid	heap-none-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found nullref (at offset 0x23)
+heaps.wast	256	assert_invalid	heap-none-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found nullref (at offset 0x23)
+heaps.wast	259	assert_invalid	heap-none-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found nullref (at offset 0x23)
+heaps.wast	262	assert_invalid	heap-none-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found nullref (at offset 0x23)
+heaps.wast	265	module	heap-none-st	C2	valid	-
+heaps.wast	268	module	heap-none-ar	C2	valid	-
+heaps.wast	271	assert_invalid	heap-none-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found nullref (at offset 0x24)
+heaps.wast	274	assert_invalid	heap-func-any	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected anyref, found funcref (at offset 0x23)
+heaps.wast	277	assert_invalid	heap-func-eq	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected eqref, found funcref (at offset 0x23)
+heaps.wast	280	assert_invalid	heap-func-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found funcref (at offset 0x23)
+heaps.wast	283	assert_invalid	heap-func-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found funcref (at offset 0x23)
+heaps.wast	286	assert_invalid	heap-func-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found funcref (at offset 0x23)
+heaps.wast	289	assert_invalid	heap-func-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found funcref (at offset 0x23)
+heaps.wast	292	module	heap-func-func	C2	valid	-
+heaps.wast	295	assert_invalid	heap-func-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found funcref (at offset 0x23)
+heaps.wast	298	assert_invalid	heap-func-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found funcref (at offset 0x23)
+heaps.wast	301	assert_invalid	heap-func-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found funcref (at offset 0x23)
+heaps.wast	304	assert_invalid	heap-func-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found funcref (at offset 0x23)
+heaps.wast	307	assert_invalid	heap-func-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found funcref (at offset 0x23)
+heaps.wast	310	assert_invalid	heap-func-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found funcref (at offset 0x24)
+heaps.wast	313	assert_invalid	heap-func-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found funcref (at offset 0x24)
+heaps.wast	316	assert_invalid	heap-func-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found funcref (at offset 0x24)
+heaps.wast	319	assert_invalid	heap-nofunc-any	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected anyref, found nullfuncref (at offset 0x23)
+heaps.wast	322	assert_invalid	heap-nofunc-eq	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected eqref, found nullfuncref (at offset 0x23)
+heaps.wast	325	assert_invalid	heap-nofunc-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found nullfuncref (at offset 0x23)
+heaps.wast	328	assert_invalid	heap-nofunc-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found nullfuncref (at offset 0x23)
+heaps.wast	331	assert_invalid	heap-nofunc-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found nullfuncref (at offset 0x23)
+heaps.wast	334	assert_invalid	heap-nofunc-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found nullfuncref (at offset 0x23)
+heaps.wast	337	module	heap-nofunc-func	C2	valid	-
+heaps.wast	340	module	heap-nofunc-nofunc	C2	valid	-
+heaps.wast	343	assert_invalid	heap-nofunc-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found nullfuncref (at offset 0x23)
+heaps.wast	346	assert_invalid	heap-nofunc-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found nullfuncref (at offset 0x23)
+heaps.wast	349	assert_invalid	heap-nofunc-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found nullfuncref (at offset 0x23)
+heaps.wast	352	assert_invalid	heap-nofunc-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found nullfuncref (at offset 0x23)
+heaps.wast	355	assert_invalid	heap-nofunc-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found nullfuncref (at offset 0x24)
+heaps.wast	358	assert_invalid	heap-nofunc-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found nullfuncref (at offset 0x24)
+heaps.wast	361	module	heap-nofunc-fn	C2	valid	-
+heaps.wast	364	assert_invalid	heap-extern-any	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected anyref, found externref (at offset 0x23)
+heaps.wast	367	assert_invalid	heap-extern-eq	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected eqref, found externref (at offset 0x23)
+heaps.wast	370	assert_invalid	heap-extern-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found externref (at offset 0x23)
+heaps.wast	373	assert_invalid	heap-extern-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found externref (at offset 0x23)
+heaps.wast	376	assert_invalid	heap-extern-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found externref (at offset 0x23)
+heaps.wast	379	assert_invalid	heap-extern-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found externref (at offset 0x23)
+heaps.wast	382	assert_invalid	heap-extern-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found externref (at offset 0x23)
+heaps.wast	385	assert_invalid	heap-extern-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found externref (at offset 0x23)
+heaps.wast	388	module	heap-extern-extern	C2	valid	-
+heaps.wast	391	assert_invalid	heap-extern-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found externref (at offset 0x23)
+heaps.wast	394	assert_invalid	heap-extern-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found externref (at offset 0x23)
+heaps.wast	397	assert_invalid	heap-extern-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found externref (at offset 0x23)
+heaps.wast	400	assert_invalid	heap-extern-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found externref (at offset 0x24)
+heaps.wast	403	assert_invalid	heap-extern-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found externref (at offset 0x24)
+heaps.wast	406	assert_invalid	heap-extern-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found externref (at offset 0x24)
+heaps.wast	409	assert_invalid	heap-noextern-any	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected anyref, found nullexternref (at offset 0x23)
+heaps.wast	412	assert_invalid	heap-noextern-eq	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected eqref, found nullexternref (at offset 0x23)
+heaps.wast	415	assert_invalid	heap-noextern-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found nullexternref (at offset 0x23)
+heaps.wast	418	assert_invalid	heap-noextern-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found nullexternref (at offset 0x23)
+heaps.wast	421	assert_invalid	heap-noextern-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found nullexternref (at offset 0x23)
+heaps.wast	424	assert_invalid	heap-noextern-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found nullexternref (at offset 0x23)
+heaps.wast	427	assert_invalid	heap-noextern-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found nullexternref (at offset 0x23)
+heaps.wast	430	assert_invalid	heap-noextern-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found nullexternref (at offset 0x23)
+heaps.wast	433	module	heap-noextern-extern	C2	valid	-
+heaps.wast	436	module	heap-noextern-noextern	C2	valid	-
+heaps.wast	439	assert_invalid	heap-noextern-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found nullexternref (at offset 0x23)
+heaps.wast	442	assert_invalid	heap-noextern-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found nullexternref (at offset 0x23)
+heaps.wast	445	assert_invalid	heap-noextern-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found nullexternref (at offset 0x24)
+heaps.wast	448	assert_invalid	heap-noextern-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found nullexternref (at offset 0x24)
+heaps.wast	451	assert_invalid	heap-noextern-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found nullexternref (at offset 0x24)
+heaps.wast	454	assert_invalid	heap-exn-any	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected anyref, found exnref (at offset 0x23)
+heaps.wast	457	assert_invalid	heap-exn-eq	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected eqref, found exnref (at offset 0x23)
+heaps.wast	460	assert_invalid	heap-exn-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found exnref (at offset 0x23)
+heaps.wast	463	assert_invalid	heap-exn-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found exnref (at offset 0x23)
+heaps.wast	466	assert_invalid	heap-exn-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found exnref (at offset 0x23)
+heaps.wast	469	assert_invalid	heap-exn-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found exnref (at offset 0x23)
+heaps.wast	472	assert_invalid	heap-exn-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found exnref (at offset 0x23)
+heaps.wast	475	assert_invalid	heap-exn-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found exnref (at offset 0x23)
+heaps.wast	478	assert_invalid	heap-exn-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found exnref (at offset 0x23)
+heaps.wast	481	assert_invalid	heap-exn-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found exnref (at offset 0x23)
+heaps.wast	484	module	heap-exn-exn	C2	valid	-
+heaps.wast	487	assert_invalid	heap-exn-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found exnref (at offset 0x23)
+heaps.wast	490	assert_invalid	heap-exn-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found exnref (at offset 0x24)
+heaps.wast	493	assert_invalid	heap-exn-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found exnref (at offset 0x24)
+heaps.wast	496	assert_invalid	heap-exn-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found exnref (at offset 0x24)
+heaps.wast	499	assert_invalid	heap-noexn-any	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected anyref, found nullexnref (at offset 0x23)
+heaps.wast	502	assert_invalid	heap-noexn-eq	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected eqref, found nullexnref (at offset 0x23)
+heaps.wast	505	assert_invalid	heap-noexn-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found nullexnref (at offset 0x23)
+heaps.wast	508	assert_invalid	heap-noexn-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found nullexnref (at offset 0x23)
+heaps.wast	511	assert_invalid	heap-noexn-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found nullexnref (at offset 0x23)
+heaps.wast	514	assert_invalid	heap-noexn-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found nullexnref (at offset 0x23)
+heaps.wast	517	assert_invalid	heap-noexn-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found nullexnref (at offset 0x23)
+heaps.wast	520	assert_invalid	heap-noexn-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found nullexnref (at offset 0x23)
+heaps.wast	523	assert_invalid	heap-noexn-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found nullexnref (at offset 0x23)
+heaps.wast	526	assert_invalid	heap-noexn-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found nullexnref (at offset 0x23)
+heaps.wast	529	module	heap-noexn-exn	C2	valid	-
+heaps.wast	532	module	heap-noexn-noexn	C2	valid	-
+heaps.wast	535	assert_invalid	heap-noexn-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found nullexnref (at offset 0x24)
+heaps.wast	538	assert_invalid	heap-noexn-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found nullexnref (at offset 0x24)
+heaps.wast	541	assert_invalid	heap-noexn-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found nullexnref (at offset 0x24)
+heaps.wast	544	module	heap-st-any	C2	valid	-
+heaps.wast	547	module	heap-st-eq	C2	valid	-
+heaps.wast	550	assert_invalid	heap-st-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found (ref null $type) (at offset 0x24)
+heaps.wast	553	module	heap-st-struct	C2	valid	-
+heaps.wast	556	assert_invalid	heap-st-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found (ref null $type) (at offset 0x24)
+heaps.wast	559	assert_invalid	heap-st-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found (ref null $type) (at offset 0x24)
+heaps.wast	562	assert_invalid	heap-st-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found (ref null $type) (at offset 0x24)
+heaps.wast	565	assert_invalid	heap-st-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found (ref null $type) (at offset 0x24)
+heaps.wast	568	assert_invalid	heap-st-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found (ref null $type) (at offset 0x24)
+heaps.wast	571	assert_invalid	heap-st-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found (ref null $type) (at offset 0x24)
+heaps.wast	574	assert_invalid	heap-st-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found (ref null $type) (at offset 0x24)
+heaps.wast	577	assert_invalid	heap-st-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found (ref null $type) (at offset 0x24)
+heaps.wast	580	module	heap-st-st	C2	valid	-
+heaps.wast	583	assert_invalid	heap-st-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found (ref null $type) (at offset 0x25)
+heaps.wast	586	assert_invalid	heap-st-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found (ref null $type) (at offset 0x25)
+heaps.wast	589	module	heap-ar-any	C2	valid	-
+heaps.wast	592	module	heap-ar-eq	C2	valid	-
+heaps.wast	595	assert_invalid	heap-ar-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found (ref null $type) (at offset 0x24)
+heaps.wast	598	assert_invalid	heap-ar-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found (ref null $type) (at offset 0x24)
+heaps.wast	601	module	heap-ar-array	C2	valid	-
+heaps.wast	604	assert_invalid	heap-ar-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found (ref null $type) (at offset 0x24)
+heaps.wast	607	assert_invalid	heap-ar-func	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found (ref null $type) (at offset 0x24)
+heaps.wast	610	assert_invalid	heap-ar-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found (ref null $type) (at offset 0x24)
+heaps.wast	613	assert_invalid	heap-ar-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found (ref null $type) (at offset 0x24)
+heaps.wast	616	assert_invalid	heap-ar-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found (ref null $type) (at offset 0x24)
+heaps.wast	619	assert_invalid	heap-ar-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found (ref null $type) (at offset 0x24)
+heaps.wast	622	assert_invalid	heap-ar-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found (ref null $type) (at offset 0x24)
+heaps.wast	625	assert_invalid	heap-ar-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found (ref null $type) (at offset 0x25)
+heaps.wast	628	module	heap-ar-ar	C2	valid	-
+heaps.wast	631	assert_invalid	heap-ar-fn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found (ref null $type) (at offset 0x25)
+heaps.wast	634	assert_invalid	heap-fn-any	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected anyref, found (ref null $type) (at offset 0x24)
+heaps.wast	637	assert_invalid	heap-fn-eq	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected eqref, found (ref null $type) (at offset 0x24)
+heaps.wast	640	assert_invalid	heap-fn-i31	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found (ref null $type) (at offset 0x24)
+heaps.wast	643	assert_invalid	heap-fn-struct	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected structref, found (ref null $type) (at offset 0x24)
+heaps.wast	646	assert_invalid	heap-fn-array	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected arrayref, found (ref null $type) (at offset 0x24)
+heaps.wast	649	assert_invalid	heap-fn-none	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullref, found (ref null $type) (at offset 0x24)
+heaps.wast	652	module	heap-fn-func	C2	valid	-
+heaps.wast	655	assert_invalid	heap-fn-nofunc	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullfuncref, found (ref null $type) (at offset 0x24)
+heaps.wast	658	assert_invalid	heap-fn-extern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected externref, found (ref null $type) (at offset 0x24)
+heaps.wast	661	assert_invalid	heap-fn-noextern	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexternref, found (ref null $type) (at offset 0x24)
+heaps.wast	664	assert_invalid	heap-fn-exn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected exnref, found (ref null $type) (at offset 0x24)
+heaps.wast	667	assert_invalid	heap-fn-noexn	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected nullexnref, found (ref null $type) (at offset 0x24)
+heaps.wast	670	assert_invalid	heap-fn-st	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found (ref null $type) (at offset 0x25)
+heaps.wast	673	assert_invalid	heap-fn-ar	C2	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref null $type), found (ref null $type) (at offset 0x25)
+heaps.wast	676	module	heap-fn-fn	C2	valid	-
+instructions.wast	2	module	ins-struct-valid	C3	valid	-
+instructions.wast	9	assert_invalid	ins-struct-wrong-kind	C3	invalid	error: func 0 failed to validate  Caused by: 0: expected struct type at index 0, found (array i32) (at offset 0x1b)
+instructions.wast	11	assert_invalid	ins-struct-type-index	C3	invalid	error: func 0 failed to validate  Caused by: 0: expected struct type at index 0, found (func) (at offset 0x18)
+instructions.wast	13	assert_invalid	ins-struct-field-index	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown field: field index out of bounds (at offset 0x1c)
+instructions.wast	15	assert_invalid	ins-struct-parent-prefix	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown field: field index out of bounds (at offset 0x26)
+instructions.wast	18	assert_invalid	ins-struct-arity	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x1f)
+instructions.wast	20	assert_invalid	ins-struct-pack-operand	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i32, found i64 (at offset 0x1d)
+instructions.wast	22	module	ins-struct-default-null	C3	valid	-
+instructions.wast	24	assert_invalid	ins-struct-default-nonnull	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid `struct.new_default`: (ref eq) field is not defaultable (at offset 0x1d)
+instructions.wast	26	assert_invalid	ins-struct-get-packed	C3	invalid	error: func 0 failed to validate  Caused by: 0: can only use struct `get` with non-packed storage types (at offset 0x1c)
+instructions.wast	28	assert_invalid	ins-struct-gets-unpacked	C3	invalid	error: func 0 failed to validate  Caused by: 0: cannot use struct.get_s with non-packed storage types (at offset 0x1c)
+instructions.wast	30	assert_invalid	ins-struct-getu-unpacked	C3	invalid	error: func 0 failed to validate  Caused by: 0: cannot use struct.get_u with non-packed storage types (at offset 0x1c)
+instructions.wast	32	assert_invalid	ins-struct-set-constant	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid struct modification: struct field is immutable (at offset 0x1c)
+instructions.wast	34	assert_invalid	ins-struct-set-value	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i32, found i64 (at offset 0x21)
+instructions.wast	36	assert_invalid	ins-struct-set-order	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i32, found (ref $type) (at offset 0x21)
+instructions.wast	38	assert_invalid	ins-function-kind	C3	invalid	error: func 0 failed to validate  Caused by: 0: expected func type at index 0, found (struct) (at offset 0x1a)
+instructions.wast	41	module	ins-array-valid	C3	valid	-
+instructions.wast	46	assert_invalid	ins-array-wrong-kind	C3	invalid	error: func 0 failed to validate  Caused by: 0: expected array type at index 0, found (func) (at offset 0x18)
+instructions.wast	48	assert_invalid	ins-array-index	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i32, found i64 (at offset 0x20)
+instructions.wast	50	module	ins-array-packed-gets	C3	valid	-
+instructions.wast	53	assert_invalid	ins-array-get-packed	C3	invalid	error: func 0 failed to validate  Caused by: 0: cannot use array.get with packed storage types (at offset 0x1b)
+instructions.wast	55	assert_invalid	ins-array-gets-unpacked	C3	invalid	error: func 0 failed to validate  Caused by: 0: cannot use array.get_s with non-packed storage types (at offset 0x1b)
+instructions.wast	57	assert_invalid	ins-array-getu-unpacked	C3	invalid	error: func 0 failed to validate  Caused by: 0: cannot use array.get_u with non-packed storage types (at offset 0x1b)
+instructions.wast	59	assert_invalid	ins-array-set-constant	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid array modification: array is immutable (at offset 0x1b)
+instructions.wast	61	assert_invalid	ins-array-len-struct	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected subtype of arrayref, found (ref (id 0)) (at offset 0x1d)
+instructions.wast	63	module	ins-array-default	C3	valid	-
+instructions.wast	65	assert_invalid	ins-array-default-nonnull	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid `array.new_default`: (ref i31) field is not defaultable (at offset 0x1c)
+instructions.wast	67	module	ins-array-fixed-typed	C3	valid	-
+instructions.wast	70	assert_invalid	ins-array-fixed-underflow	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i32 but nothing on stack (at offset 0x1c)
+instructions.wast	72	assert_invalid	ins-array-fixed-extra	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: values remaining on stack at end of block (at offset 0x21)
+instructions.wast	74	assert_invalid	ins-array-fixed-kind	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i32, found i64 (at offset 0x1c)
+instructions.wast	76	module	ins-array-fixed-bot-max	C3	valid	-
+instructions.wast	78	assert_invalid	ins-array-fixed-bot-typed	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i32, found i64 (at offset 0x1d)
+instructions.wast	80	module	ins-array-fill-valid	C3	valid	-
+instructions.wast	82	assert_invalid	ins-array-fill-constant	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid array modification: array is immutable (at offset 0x1b)
+instructions.wast	84	module	ins-array-copy-valid	C3	valid	-
+instructions.wast	87	assert_invalid	ins-array-copy-reversed	C3	invalid	error: func 0 failed to validate  Caused by: 0: array types do not match: expected (ref i31), found eqref (at offset 0x1f)
+instructions.wast	90	assert_invalid	ins-array-copy-constant	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid array modification: array is immutable (at offset 0x1e)
+instructions.wast	92	assert_invalid	ins-array-copy-pack	C3	invalid	error: func 0 failed to validate  Caused by: 0: array types do not match: expected i16, found i8 (at offset 0x1e)
+instructions.wast	95	module	ins-array-data-passive	C3	valid	-
+instructions.wast	100	module	ins-array-data-active	C3	valid	-
+instructions.wast	105	assert_invalid	ins-array-data-ref	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: array.new_data can only create arrays with numeric and vector elements (at offset 0x1e)
+instructions.wast	107	assert_invalid	ins-array-data-index	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown data segment 1 (at offset 0x1e)
+instructions.wast	109	assert_invalid	ins-array-init-data-index	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown data segment 1 (at offset 0x1e)
+instructions.wast	111	assert_invalid	ins-array-init-data-constant	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid array modification: array is immutable (at offset 0x1e)
+instructions.wast	113	assert_invalid	ins-array-init-data-ref	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid array.init_data: array type is not numeric or vector (at offset 0x1e)
+instructions.wast	115	module	ins-array-elem-passive	C3	valid	-
+instructions.wast	119	module	ins-array-elem-active	C3	valid	-
+instructions.wast	123	module	ins-array-elem-declare	C3	valid	-
+instructions.wast	127	assert_invalid	ins-array-elem-type	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid array.new_elem instruction: element segment 0 type mismatch: expected i31ref, found eqref (at offset 0x21)
+instructions.wast	129	assert_invalid	ins-array-init-elem-type	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid array.init_elem instruction: element segment 0 type mismatch: expected i31ref, found eqref (at offset 0x24)
+instructions.wast	131	assert_invalid	ins-array-elem-count	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown elem segment 1: segment index out of bounds (at offset 0x21)
+instructions.wast	133	assert_invalid	ins-array-init-elem-count	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown elem segment 1: segment index out of bounds (at offset 0x21)
+instructions.wast	135	assert_invalid	ins-array-init-elem-constant	C3	invalid	error: func 0 failed to validate  Caused by: 0: invalid array modification: array is immutable (at offset 0x21)
+instructions.wast	137	assert_invalid	ins-array-elem-numeric	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: array.new_elem can only create arrays with reference elements (at offset 0x21)
+instructions.wast	140	module	ins-i31-type	C3	valid	-
+instructions.wast	142	assert_invalid	ins-i31-not-i64	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i32, found i64 (at offset 0x1a)
+instructions.wast	144	assert_invalid	ins-i31-get-ref	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected subtype of i31ref, found anyref (at offset 0x1b)
+instructions.wast	146	module	ins-eq-null	C3	valid	-
+instructions.wast	148	assert_invalid	ins-eq-not-any	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected subtype of eqref, found anyref (at offset 0x1d)
+instructions.wast	150	assert_invalid	ins-eq-not-func	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected subtype of eqref, found nullfuncref (at offset 0x1c)
+instructions.wast	152	module	ins-conv-nonnull	C3	valid	-
+instructions.wast	155	assert_invalid	ins-conv-nullable-extern	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref extern), found externref (at offset 0x1e)
+instructions.wast	157	assert_invalid	ins-conv-nullable-any	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref any), found anyref (at offset 0x1e)
+instructions.wast	159	assert_invalid	ins-conv-func	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected subtype of anyref, found funcref (at offset 0x1b)
+instructions.wast	161	assert_invalid	ins-conv-exn	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected subtype of anyref, found exnref (at offset 0x1b)
+instructions.wast	163	assert_invalid	ins-conv-other	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected subtype of externref, found eqref (at offset 0x1b)
+instructions.wast	165	module	ins-conv-bot	C3	valid	-
+instructions.wast	169	module	ins-cast-anytop	C3	valid	-
+instructions.wast	171	module	ins-cast-functop	C3	valid	-
+instructions.wast	173	module	ins-cast-exntop	C3	valid	-
+instructions.wast	175	module	ins-cast-externtop	C3	valid	-
+instructions.wast	177	assert_invalid	ins-test-cross	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found anyref (at offset 0x1b)
+instructions.wast	179	assert_invalid	ins-cast-cross	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected anyref, found externref (at offset 0x1b)
+instructions.wast	181	assert_invalid	ins-test-missing-type	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown type 42: type index out of bounds (at offset 0x18)
+instructions.wast	183	assert_invalid	ins-cast-missing-type	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown type 42: type index out of bounds (at offset 0x18)
+instructions.wast	185	module	ins-branch-diff	C3	valid	-
+instructions.wast	188	assert_invalid	ins-branch-no-diff	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref any), found anyref (at offset 0x24)
+instructions.wast	191	module	ins-branch-fail-diff	C3	valid	-
+instructions.wast	194	assert_invalid	ins-branch-fail-no-diff	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected label result type (ref any), found anyref (at offset 0x1f)
+instructions.wast	197	module	ins-branch-fail-fallthrough	C3	valid	-
+instructions.wast	200	assert_invalid	ins-branch-fail-fallthrough-null	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref i31), found i31ref (at offset 0x24)
+instructions.wast	203	assert_invalid	ins-branch-annotations-wide	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i31ref, found anyref (at offset 0x1b)
+instructions.wast	205	assert_invalid	ins-branch-annotations-null	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref any), found i31ref (at offset 0x1d)
+instructions.wast	207	module	ins-branch-annotations-nonnull	C3	valid	-
+instructions.wast	209	assert_invalid	ins-branch-label-type	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: casting to type i31ref, but it does not match label result type structref (at offset 0x1b)
+instructions.wast	211	assert_invalid	ins-branch-label-empty	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected a reference type, found nothing (at offset 0x18)
+instructions.wast	213	assert_invalid	ins-branch-label-depth	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown label: branch depth too large (at offset 0x19)
+instructions.wast	215	module	ins-branch-prefix	C3	valid	-
+instructions.wast	217	assert_invalid	ins-branch-prefix-wrong	C3	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i64, found i32 (at offset 0x1e)
+instructions.wast	220	assert_invalid	ins-branch-source-missing	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown type 42: type index out of bounds (at offset 0x19)
+instructions.wast	222	assert_invalid	ins-branch-target-missing	C3	invalid	error: func 0 failed to validate  Caused by: 0: unknown type 42: type index out of bounds (at offset 0x19)
+locals.wast	2	module	local-gc-nonnull-set	C5	valid	-
+locals.wast	8	assert_invalid	local-gc-unset	C5	invalid	error: func 0 failed to validate  Caused by: 0: uninitialized local: 0 (at offset 0x1c)
+locals.wast	10	assert_invalid	local-gc-unset-unreachable	C5	invalid	error: func 0 failed to validate  Caused by: 0: uninitialized local: 0 (at offset 0x1d)
+locals.wast	13	assert_invalid	local-gc-block-set	C5	invalid	error: func 0 failed to validate  Caused by: 0: uninitialized local: 0 (at offset 0x24)
+locals.wast	17	assert_invalid	local-gc-arm-scope	C5	invalid	error: func 0 failed to validate  Caused by: 0: uninitialized local: 1 (at offset 0x27)
+locals.wast	20	module	local-gc-defaults	C5	valid	-
+locals.wast	23	module	local-gc-bottom	C5	valid	-
+locals.wast	25	assert_invalid	local-gc-bottom-number	C5	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected i32, found heap type (at offset 0x1a)
+locals.wast	27	assert_invalid	local-gc-none	C5	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected funcref, found (ref none) (at offset 0x1c)
+locals.wast	29	module	local-gc-none-i31	C5	valid	-
+locals.wast	31	module	local-gc-ref-bottom-i31	C5	valid	-
+locals.wast	33	assert_invalid	local-gc-real-operands	C5	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected ref but found i64 (at offset 0x1b)
+locals.wast	35	module	local-gc-br-bot	C5	valid	-
+locals.wast	38	assert_invalid	local-gc-br-none	C5	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref func), found (ref none) (at offset 0x22)
+types.wast	2	module	struct-prefix-depth	C1	valid	-
+types.wast	7	module	struct-empty-prefix	C1	valid	-
+types.wast	9	assert_invalid	struct-width-reverse	C1	invalid	error: sub type must match super type (at offset 0x13)
+types.wast	11	assert_invalid	struct-prefix-order	C1	invalid	error: sub type must match super type (at offset 0x13)
+types.wast	13	assert_invalid	struct-depth-reverse	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	15	module	struct-mutable-exact	C1	valid	-
+types.wast	17	assert_invalid	struct-mutable-narrow	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	19	assert_invalid	struct-mutable-wide	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	21	assert_invalid	struct-mutability-lost	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	23	assert_invalid	struct-mutability-added	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	25	module	struct-pack-exact	C1	valid	-
+types.wast	27	assert_invalid	struct-pack-width	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	29	assert_invalid	struct-pack-val	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	31	module	array-depth	C1	valid	-
+types.wast	33	assert_invalid	array-depth-reverse	C1	invalid	error: sub type must match super type (at offset 0x10)
+types.wast	35	module	array-mutable-exact	C1	valid	-
+types.wast	37	assert_invalid	array-mutable-narrow	C1	invalid	error: sub type must match super type (at offset 0x10)
+types.wast	39	assert_invalid	array-mutable-wide	C1	invalid	error: sub type must match super type (at offset 0x10)
+types.wast	41	assert_invalid	array-mutability	C1	invalid	error: sub type must match super type (at offset 0x10)
+types.wast	43	assert_invalid	array-pack	C1	invalid	error: sub type must match super type (at offset 0x10)
+types.wast	45	module	func-variance	C1	valid	-
+types.wast	49	assert_invalid	func-param-covariance	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	51	assert_invalid	func-result-contravariance	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	53	assert_invalid	func-param-arity	C1	invalid	error: sub type must match super type (at offset 0x12)
+types.wast	55	assert_invalid	func-result-arity	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	57	assert_invalid	func-param-order	C1	invalid	error: sub type must match super type (at offset 0x12)
+types.wast	59	assert_invalid	different-kind	C1	invalid	error: sub type must match super type (at offset 0x11)
+types.wast	61	assert_invalid	func-not-empty-struct	C1	invalid	error: sub type must match super type (at offset 0xf)
+types.wast	63	assert_invalid	super-final-explicit	C1	invalid	error: sub type cannot have a final super type (at offset 0xe)
+types.wast	65	assert_invalid	super-final-bare	C1	invalid	error: sub type cannot have a final super type (at offset 0xd)
+types.wast	67	assert_invalid	super-sibling-two	C1	invalid	error: multiple supertypes (at offset 0x15)
+types.wast	69	assert_invalid	super-self	C1	invalid	error: supertypes must be defined before subtypes (at offset 0xb)
+types.wast	71	assert_invalid	super-forward-same-rec	C1	invalid	error: supertypes must be defined before subtypes (at offset 0xb)
+types.wast	73	assert_invalid	super-forward-other-rec	C1	invalid	error: supertypes must be defined before subtypes (at offset 0xb)
+types.wast	75	assert_invalid	super-index-out	C1	invalid	error: type index greater than implementation limits (at offset 0x16)
+types.wast	77	module	rec-provisional	C1	valid	-
+types.wast	82	module	rec-provisional-array	C1	valid	-
+types.wast	88	assert_invalid	rec-provisional-mutable	C1	invalid	error: sub type must match super type (at offset 0xb)
+types.wast	92	module	rec-forward-layout	C1	valid	-
+types.wast	94	assert_invalid	rec-no-forward-layout	C1	invalid	error: unknown type 1: type index out of bounds (at offset 0xb)
+types.wast	96	module	rec-empty	C1	valid	-
+types.wast	98	module	rec-canonical	C1	valid	-
+types.wast	105	assert_invalid	rec-projection	C1	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref $type), found (ref $type) (at offset 0x23)
+types.wast	109	assert_invalid	rec-group-context	C1	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref $type), found (ref $type) (at offset 0x2b)
+types.wast	114	module	bare-explicit-final	C1	valid	-
+types.wast	117	assert_invalid	no-structural-edge	C1	invalid	error: func 0 failed to validate  Caused by: 0: type mismatch: expected (ref $type), found (ref $type) (at offset 0x27)
+links.wast	2	module	link-provider	B9,C6	valid	-
+links.wast	22	register	link-register	B9,C6	na	-
+links.wast	25	module	link-fn-forward	B9,C6	valid	-
+links.wast	31	assert_return	link-fn-call	B9,C6	na	-
+links.wast	34	assert_unlinkable	link-fn-reversed	B9,C6	valid	-
+links.wast	41	assert_unlinkable	link-fn-sibling	B9,C6	valid	-
+links.wast	47	module	link-tag-exact	B9,C6	valid	-
+links.wast	53	assert_unlinkable	link-tag-not-covariant	B9,C6	valid	-
+links.wast	59	assert_unlinkable	link-tag-not-contravariant	B9,C6	valid	-
+links.wast	65	module	link-global-covariant	B9,C6	valid	-
+links.wast	67	assert_unlinkable	link-global-reversed	B9,C6	valid	-
+links.wast	69	module	link-global-mut-exact	B9,C6	valid	-
+links.wast	71	assert_unlinkable	link-global-mut-widen	B9,C6	valid	-
+links.wast	73	assert_unlinkable	link-global-mut-narrow	B9,C6	valid	-
+links.wast	75	assert_unlinkable	link-global-mutability	B9,C6	valid	-
+links.wast	77	module	link-table-limits	B9,C6	valid	-
+links.wast	79	assert_unlinkable	link-table-widen	B9,C6	valid	-
+links.wast	81	assert_unlinkable	link-table-narrow	B9,C6	valid	-
+links.wast	83	assert_unlinkable	link-table-min	B9,C6	valid	-
+links.wast	85	assert_unlinkable	link-table-max	B9,C6	valid	-
+links.wast	87	module	link-memory-limits	B9,C6	valid	-
+links.wast	89	assert_unlinkable	link-memory-min	B9,C6	valid	-
+links.wast	91	assert_unlinkable	link-memory-max	B9,C6	valid	-
+links.wast	93	assert_unlinkable	link-wrong-kind	B9,C6	valid	-
+links.wast	95	assert_return	link-memory-grow	B9,C6	na	-
+links.wast	97	module	link-memory-current-min	B9,C6	valid	-

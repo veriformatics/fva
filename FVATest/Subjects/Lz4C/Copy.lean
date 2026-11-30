@@ -27,7 +27,7 @@ def move (mem : MemInst) (d s n : Nat) : MemInst :=
   { mem with byte := fun a => if d ≤ a ∧ a < d + n then mem.byte (s + (a - d)) else mem.byte a }
 
 /-- The defined type of `memcpy` and `memmove`: `(i32, i32, i32) → i32`, a one-member group. -/
-def copyType : DefType := ⟨[⟨[.num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
+def copyType : DefType := ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
 
 /-- Byte `x` of memory `m` lies in `[p, p + n)` of memory `ma`. -/
 def Span (ma p n : Nat) (m x : Nat) : Prop := m = ma ∧ p ≤ x ∧ x < p + n

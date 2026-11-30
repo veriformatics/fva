@@ -163,26 +163,32 @@ theorem numTypeB_byte {t : NumType} {bs : List UInt8} (h : NumTypeB t bs) :
 
 theorem absHeapOf_some {k : Nat} {a : AbsHeapType} (h : absHeapOf k = some a) :
     (k.toUInt8, a) ∈ absHeapOps := by
-  simp only [absHeapOf, Bool.cond_eq_ite, Nat.beq_eq] at h
-  repeat' split at h
-  all_goals (cases h <;> subst_vars <;> decide)
+  simp only [absHeapOf, Bool.cond_eq_ite, Bool.and_eq_true, Nat.ble_eq] at h
+  split at h
+  · rename_i hk
+    have hall : ∀ j, j < 12 → ∀ a, nth absHeapTable j = some a →
+        ((0x69 + j).toUInt8, a) ∈ absHeapOps := by
+      intro j hj a ha
+      match j, hj, ha with
+      | 0, _, ha | 1, _, ha | 2, _, ha | 3, _, ha | 4, _, ha | 5, _, ha | 6, _, ha | 7, _, ha
+      | 8, _, ha | 9, _, ha | 10, _, ha | 11, _, ha =>
+        simp only [nth, absHeapTable, Option.some.injEq] at ha; subst ha; decide
+    have hj := hall (k - 0x69) (by omega) a h
+    simpa [show 0x69 + (k - 0x69) = k by omega] using hj
+  · cases h
 
-theorem absHeapOf_none {k : Nat} (h : k < 0x69 ∨ 0x70 < k) : absHeapOf k = none := by
-  simp only [absHeapOf, Bool.cond_eq_ite, Nat.beq_eq]
-  repeat' split
-  all_goals first | rfl | omega
+theorem absHeapOf_none {k : Nat} (h : k < 0x69 ∨ 0x74 < k) : absHeapOf k = none := by
+  simp only [absHeapOf, Bool.cond_eq_ite, Bool.and_eq_true, Nat.ble_eq]
+  split
+  · omega
+  · rfl
 
-theorem absHeapExcluded_none {k : Nat} (h : k < 0x6A ∨ 0x74 < k) : absHeapExcluded k = none := by
-  simp only [absHeapExcluded, Bool.cond_eq_ite, Bool.and_eq_true, Bool.or_eq_true, Nat.ble_eq,
-    Nat.beq_eq]
-  repeat' split
-  all_goals first | rfl | omega
-
-/-- A P′ abstract heap type's byte is decoded as that type and is no excluded one. -/
+/-- An abstract heap type's byte is decoded as that type and lies in `0x69`–`0x74`. -/
 theorem absHeapOps_byte {b : UInt8} {a : AbsHeapType} (h : (b, a) ∈ absHeapOps) :
-    absHeapOf b.toNat = some a ∧ 0x69 ≤ b.toNat ∧ b.toNat ≤ 0x70 := by
-  simp only [absHeapOps, List.mem_cons, Prod.mk.injEq, List.mem_nil_iff, or_false] at h
-  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> exact ⟨rfl, by decide, by decide⟩
+    absHeapOf b.toNat = some a ∧ 0x69 ≤ b.toNat ∧ b.toNat ≤ 0x74 := by
+  have hall : ∀ p ∈ absHeapOps,
+      absHeapOf p.1.toNat = some p.2 ∧ 0x69 ≤ p.1.toNat ∧ p.1.toNat ≤ 0x74 := by decide
+  exact hall _ h
 
 theorem heapType_parses : Parses heapType HeapTypeB := by
   constructor
@@ -196,16 +202,14 @@ theorem heapType_parses : Parses heapType HeapTypeB := by
         simp only [Res.ok.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
         exact ⟨[b], bs, rfl, ⟨b, by simpa using absHeapOf_some ha, rfl⟩, rfl, rfl⟩
-      · split at h
-        · simp at h
-        · obtain ⟨x, v', n', hs, hk⟩ := Res.bind_eq_ok.1 h
-          cases hx : Nat.blt x (2 ^ 32)
-          · simp [hx] at hk
-          · simp only [hx, Bool.cond_true, Res.ok.injEq] at hk
-            obtain ⟨rfl, rfl, rfl⟩ := hk
-            obtain ⟨pre, rest, hpre, hS, rfl, rfl⟩ :=
-              s33_sound (bs := b :: bs) (by simpa using hs) hx
-            exact ⟨pre, rest, hpre, hS, rfl, rfl⟩
+      · obtain ⟨x, v', n', hs, hk⟩ := Res.bind_eq_ok.1 h
+        cases hx : Nat.blt x (2 ^ 32)
+        · simp [hx] at hk
+        · simp only [hx, Bool.cond_true, Res.ok.injEq] at hk
+          obtain ⟨rfl, rfl, rfl⟩ := hk
+          obtain ⟨pre, rest, hpre, hS, rfl, rfl⟩ :=
+            s33_sound (bs := b :: bs) (by simpa using hs) hx
+          exact ⟨pre, rest, hpre, hS, rfl, rfl⟩
   · intro ht pre rest h
     cases ht with
     | abs a =>
@@ -213,19 +217,20 @@ theorem heapType_parses : Parses heapType HeapTypeB := by
       obtain ⟨hb, -, -⟩ := absHeapOps_byte hm
       simp only [heapType, List.cons_append, List.nil_append, List.length_cons, land_pack_cons,
         shiftRight_pack_cons, hb]
-    | idx x =>
-      have h' : SLeb 33 (x : Int) pre := h
-      cases pre with
-      | nil => exact absurd rfl h'.ne_nil
-      | cons b pre =>
-        have hb := s33_head h'
-        obtain ⟨hs, hx⟩ := s33_complete h' rest
-        simp only [heapType, List.cons_append, List.length_cons, land_pack_cons,
-          absHeapOf_none (show b.toNat < 0x69 ∨ 0x70 < b.toNat by omega),
-          absHeapExcluded_none (show b.toNat < 0x6A ∨ 0x74 < b.toNat by omega)]
-        simp only [List.cons_append, List.length_cons] at hs
-        rw [hs, Res.bind_ok, hx]; rfl
-    | def_ _ | rec_ _ => exact h.elim
+    | use u =>
+      cases u with
+      | idx x =>
+        have h' : SLeb 33 (x : Int) pre := h
+        cases pre with
+        | nil => exact absurd rfl h'.ne_nil
+        | cons b pre =>
+          have hb := s33_head h'
+          obtain ⟨hs, hx⟩ := s33_complete h' rest
+          simp only [heapType, List.cons_append, List.length_cons, land_pack_cons,
+            absHeapOf_none (show b.toNat < 0x69 ∨ 0x74 < b.toNat by omega)]
+          simp only [List.cons_append, List.length_cons] at hs
+          rw [hs, Res.bind_ok, hx]; rfl
+      | def_ _ | rec_ _ => exact h.elim
 
 theorem refType_parses : Parses refType RefTypeB := by
   constructor
@@ -241,7 +246,7 @@ theorem refType_parses : Parses refType RefTypeB := by
           simp only [Res.ok.injEq] at hk
           obtain ⟨rfl, rfl, rfl⟩ := hk
           exact ⟨[b], rest, rfl, .short (by simpa using absHeapOf_some ha), rfl, rfl⟩
-        · split at hk <;> simp at hk
+        · simp at hk
       · simp only [h2, Bool.cond_true] at hk
         obtain ⟨ht, imm, rest', rfl, hH, rfl, rfl, rfl⟩ := heapType_parses.map_sound hk
         obtain rfl : b = 0x64 := UInt8.toNat_inj.1 (beq_true.1 h2)
@@ -269,9 +274,9 @@ theorem refType_parses : Parses refType RefTypeB := by
         beq_false.2 (show b.toNat ≠ 0x63 by omega), beq_false.2 (show b.toNat ≠ 0x64 by omega),
         Bool.cond_false, hb]
 
-/-- The first byte of a reference type: `0x63`, `0x64` or a P′ abstract heap type's. -/
+/-- The first byte of a reference type: `0x63`, `0x64` or an abstract heap type's. -/
 theorem refTypeB_head {t : RefType} {bs : List UInt8} (h : RefTypeB t bs) :
-    ∃ b rest, bs = b :: rest ∧ 0x63 ≤ b.toNat ∧ b.toNat ≤ 0x70 ∧
+    ∃ b rest, bs = b :: rest ∧ 0x63 ≤ b.toNat ∧ b.toNat ≤ 0x74 ∧
       (Nat.beq b.toNat 0x63 || Nat.beq b.toNat 0x64 || (absHeapOf b.toNat).isSome) = true := by
   cases h with
   | null => exact ⟨0x63, _, rfl, by decide, by decide, rfl⟩
@@ -311,10 +316,8 @@ theorem valType_parses : Parses valType ValTypeB := by
       obtain ⟨b, pre', rfl, h1, h2, hs⟩ := refTypeB_head h'
       have hc := refType_parses.complete rest h'
       simp only [List.cons_append, List.length_cons] at hc
-      have hstart : (Nat.beq b.toNat 0x63 || Nat.beq b.toNat 0x64 || (absHeapOf b.toNat).isSome ||
-          (absHeapExcluded b.toNat).isSome) = true := by
-        simp only [Bool.or_eq_true] at hs ⊢
-        rcases hs with (h | h) | h <;> simp [h]
+      have hstart : (Nat.beq b.toNat 0x63 || Nat.beq b.toNat 0x64 ||
+          (absHeapOf b.toNat).isSome) = true := hs
       simp only [valType, List.cons_append, List.length_cons, land_pack_cons,
         numTypeOf_none (show b.toNat < 0x7C ∨ 0x7F < b.toNat by omega),
         beq_false.2 (show b.toNat ≠ 0x7B by omega), Bool.cond_false, hstart, Bool.cond_true]
@@ -322,8 +325,7 @@ theorem valType_parses : Parses valType ValTypeB := by
 
 theorem valTypeStart_false {k : Nat} (h : k < 0x63 ∨ 0x7F < k) : valTypeStart k = false := by
   simp only [valTypeStart, numTypeOf_none (show k < 0x7C ∨ 0x7F < k by omega),
-    absHeapOf_none (show k < 0x69 ∨ 0x70 < k by omega),
-    absHeapExcluded_none (show k < 0x6A ∨ 0x74 < k by omega), Option.isSome_none,
+    absHeapOf_none (show k < 0x69 ∨ 0x74 < k by omega), Option.isSome_none,
     Bool.or_false, Bool.false_or, Bool.or_eq_false_iff, beq_false]
   omega
 
@@ -522,7 +524,7 @@ def memOpAt (op : Nat) : Option (MemArg → Instr) :=
   bif Nat.blt op 0x36 then nth loadOps (op - 0x28) else nth storeOps (op - 0x36)
 
 theorem numOp_table : (List.range 128).map (fun k => (UInt8.ofNat (0x45 + k), numOp (0x45 + k))) =
-    (plainOps.drop 8).map (fun p => (p.1, some p.2)) := by rfl
+    (plainOps.drop 9).map (fun p => (p.1, some p.2)) := by rfl
 
 theorem memOp_table : (List.range 23).map (fun k => (UInt8.ofNat (0x28 + k), memOpAt (0x28 + k))) =
     memOps.map (fun p => (p.1, some p.2)) := by rfl
@@ -532,8 +534,8 @@ theorem varOp_table :
     (idxOps.drop 10).map (fun p => (p.1, some p.2)) := by rfl
 
 theorem plainOps_eq : plainOps = [(0x00, .unreachable), (0x01, .nop), (0x0A, .throwRef),
-    (0x0F, .return_), (0x1A, .drop), (0x1B, .select none), (0xD1, .refIsNull),
-    (0xD4, .refAsNonNull)] ++ plainOps.drop 8 := rfl
+    (0x0F, .return_), (0x1A, .drop), (0x1B, .select none), (0xD1, .refIsNull), (0xD3, .refEq),
+    (0xD4, .refAsNonNull)] ++ plainOps.drop 9 := rfl
 
 theorem idxOps_eq : idxOps = [(0x08, .throw), (0x0C, .br), (0x0D, .brIf), (0x10, .call),
     (0x12, .returnCall), (0x14, .callRef), (0x15, .returnCallRef), (0xD2, .refFunc),
@@ -584,6 +586,16 @@ theorem withIdx_parses (mk : Nat → Instr) :
       exact ⟨x, rfl, by simpa using hu⟩
     · rintro ⟨x, rfl, hu⟩
       exact ⟨x, bs, [], hu, ⟨rfl, rfl⟩, by simp⟩
+
+theorem withIdx2_parses (mk : Nat → Nat → Instr) :
+    Parses (withIdx2 mk) (fun i bs => ∃ x y b₁ b₂, i = mk x y ∧ ULeb 32 x b₁ ∧ ULeb 32 y b₂ ∧
+      bs = b₁ ++ b₂) :=
+  (u32_parses.bind fun x => u32_parses.bind fun y => pure_parses (mk x y)).congr fun i bs => by
+    constructor
+    · rintro ⟨x, b₁, _, hx, ⟨y, b₂, _, hy, ⟨rfl, rfl⟩, rfl⟩, rfl⟩
+      exact ⟨x, y, b₁, b₂, rfl, hx, hy, by simp⟩
+    · rintro ⟨x, y, b₁, b₂, rfl, hx, hy, rfl⟩
+      exact ⟨x, b₁, b₂, hx, ⟨y, b₂, [], hy, ⟨rfl, rfl⟩, by simp⟩, rfl⟩
 
 theorem sound_plain {op : UInt8} {i₀ i : Instr} {bs : List UInt8} {v n : Nat}
     (hm : (op, i₀) ∈ plainOps) (h : Res.ok i₀ (pack bs) bs.length = .ok i v n) :
@@ -692,6 +704,66 @@ theorem fcInstr_sound {bs : List UInt8} {i : Instr} {v n : Nat}
          | exact ⟨b₁ ++ b₂ ++ b₃, rest, by simp, by simpa using InstrB.tableCopy hu hy hx,
              rfl, rfl⟩)
 
+theorem castByte_of_le {c : UInt8} (h : c.toNat ≤ 3) :
+    castByte (Nat.beq (c.toNat % 2) 1) (Nat.beq (c.toNat / 2) 1) = c := by
+  have : c.toNat = (0 : UInt8).toNat ∨ c.toNat = (1 : UInt8).toNat ∨
+      c.toNat = (2 : UInt8).toNat ∨ c.toNat = (3 : UInt8).toNat := by simp; omega
+  rcases this with h | h | h | h <;> (rw [UInt8.toNat_inj.1 h]; decide)
+
+theorem fbInstr_sound {bs : List UInt8} {i : Instr} {v n : Nat}
+    (h : fbInstr (pack bs) bs.length = .ok i v n) : InstrOk 0xFB i bs v n := by
+  obtain ⟨k, v', n', h₁, hk⟩ := Res.bind_eq_ok.1 h
+  obtain ⟨b₁, rest₁, rfl, hu, rfl, rfl⟩ := u32_parses.sound h₁
+  simp only [Bool.cond_eq_ite, Nat.blt_eq, Nat.beq_eq] at hk
+  rcases Nat.lt_or_ge k 31 with hlt | hge
+  · obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+        rfl | rfl | rfl | rfl | rfl :
+        k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨
+        k = 11 ∨ k = 12 ∨ k = 13 ∨ k = 14 ∨ k = 15 ∨ k = 16 ∨ k = 17 ∨ k = 18 ∨ k = 19 ∨
+        k = 20 ∨ k = 21 ∨ k = 22 ∨ k = 23 ∨ k = 24 ∨ k = 25 ∨ k = 26 ∨ k = 27 ∨
+        k = 28 ∨ k = 29 ∨ k = 30 := by omega
+    all_goals simp only [Nat.reduceLT, Nat.reduceEqDiff, ↓reduceIte] at hk
+    all_goals first
+    | (simp at hk; done)
+    | (simp only [Res.ok.injEq] at hk
+       obtain ⟨rfl, rfl, rfl⟩ := hk
+       exact ⟨b₁, rest₁, rfl, .fbPlain (by simp [fbPlainOps]) hu, rfl, rfl⟩)
+    | (obtain ⟨imm, rest, rfl, ⟨x, rfl, hx⟩, rfl, rfl⟩ := (withIdx_parses _).sound hk
+       exact ⟨b₁ ++ imm, rest, by simp, by simpa using InstrB.fbIdx (by simp [fbIdxOps]) hu hx,
+         rfl, rfl⟩)
+    | (obtain ⟨imm, rest, rfl, ⟨x, y, b₂, b₃, rfl, hx, hy, rfl⟩, rfl, rfl⟩ :=
+         (withIdx2_parses _).sound hk
+       exact ⟨b₁ ++ (b₂ ++ b₃), rest, by simp,
+         by simpa using InstrB.fbIdx2 (by simp [fbIdx2Ops]) hu hx hy, rfl, rfl⟩)
+    | (obtain ⟨ht, imm, rest, rfl, hH, rfl, rfl, rfl⟩ := heapType_parses.map_sound hk
+       exact ⟨b₁ ++ imm, rest, by simp,
+         by first | exact InstrB.refTest hu hH | exact InstrB.refCast hu hH, rfl, rfl⟩)
+    | (obtain ⟨f, v₂, n₂, hb, h₂⟩ := Res.bind_eq_ok.1 hk
+       obtain ⟨_, rest₂, rfl, ⟨c, rfl, rfl⟩, rfl, rfl⟩ := byte_parses.sound hb
+       split at h₂
+       · cases h₂
+       · rename_i hc
+         obtain ⟨l, v₃, n₃, hl, h₃⟩ := Res.bind_eq_ok.1 h₂
+         obtain ⟨b₂, rest₃, rfl, hl', rfl, rfl⟩ := u32_parses.sound hl
+         obtain ⟨t₁, v₄, n₄, hh₁, h₄⟩ := Res.bind_eq_ok.1 h₃
+         obtain ⟨b₃, rest₄, rfl, hH₁, rfl, rfl⟩ := heapType_parses.sound hh₁
+         obtain ⟨t₂, b₄, rest, rfl, hH₂, rfl, rfl, rfl⟩ := heapType_parses.map_sound h₄
+         have key := castByte_of_le (c := c) (by omega)
+         refine ⟨b₁ ++ [c] ++ b₂ ++ b₃ ++ b₄, rest, by simp, ?_, rfl, rfl⟩
+         first
+           | (have hi := InstrB.brOnCast (l := l) (n₁ := Nat.beq (c.toNat % 2) 1)
+                (n₂ := Nat.beq (c.toNat / 2) 1) (h₁ := t₁) (h₂ := t₂) hu hl' hH₁ hH₂
+              rw [key] at hi; simpa using hi)
+           | (have hi := InstrB.brOnCastFail (l := l) (n₁ := Nat.beq (c.toNat % 2) 1)
+                (n₂ := Nat.beq (c.toNat / 2) 1) (h₁ := t₁) (h₂ := t₂) hu hl' hH₁ hH₂
+              rw [key] at hi; simpa using hi))
+  · simp only [show ¬ k < 6 by omega, show ¬ k < 16 by omega, show ¬ k < 20 by omega,
+      show ¬ k < 24 by omega, show ¬ k < 26 by omega, show ¬ k = 26 by omega,
+      show ¬ k = 27 by omega, show ¬ k = 28 by omega, show ¬ k = 29 by omega,
+      show ¬ k = 30 by omega, ↓reduceIte] at hk
+    cases hk
+
 @[simp] theorem leBytes_length (k n : Nat) : (leBytes k n).length = k := by
   induction k generalizing n with
   | zero => rfl
@@ -731,6 +803,7 @@ theorem highInstr_sound {k : Nat} {bs : List UInt8} {i : Instr} {v n r : Nat}
     | (refine sound_plain ?_ h; simp [plainOps]; done)
     | (refine sound_idx ?_ h; simp [idxOps]; done)
     | exact fcInstr_sound h
+    | exact fbInstr_sound h
     | (obtain ⟨t, imm, rest, rfl, ht, rfl, rfl, rfl⟩ := heapType_parses.map_sound h
        exact ⟨imm, rest, rfl, .refNull ht, rfl, rfl⟩)
 
@@ -849,7 +922,7 @@ theorem dec_plain {i : Instr} {op : UInt8} (hm : (op, i) ∈ plainOps) :
   rcases hm with hm | hm
   · simp only [List.mem_cons, Prod.mk.injEq, List.mem_nil_iff, or_false] at hm
     rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
-      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> exact ⟨by decide, fun _ _ => rfl⟩
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> exact ⟨by decide, fun _ _ => rfl⟩
   · obtain ⟨h₁, h₂, hf⟩ := table_of_mem numOp_table (by decide) (List.mem_of_mem_drop hm)
     refine ⟨by omega, fun rest r => ?_⟩
     rw [instr_num h₁ h₂, hf]; rfl
@@ -900,6 +973,86 @@ theorem dec_fcIdx {mk : Nat → Instr} {n x : Nat} {b₁ b₂ : List UInt8} (hm 
   simp only [fcIdxOps, List.mem_cons, Prod.mk.injEq, List.mem_nil_iff, or_false] at hm
   rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
     exact (withIdx_parses _).complete rest ⟨_, rfl, hx⟩
+
+theorem dec_fbPlain {i : Instr} {n : Nat} {b : List UInt8} (hm : (n, i) ∈ fbPlainOps)
+    (hn : ULeb 32 n b) :
+    InstrDec i (0xFB :: b) := by
+  refine ⟨0xFB, _, rfl, by decide, fun rest r => ?_⟩
+  show fbInstr _ _ = _
+  simp only [fbInstr]
+  rw [u32_parses.complete rest hn, Res.bind_ok]
+  simp only [fbPlainOps, List.mem_cons, Prod.mk.injEq, List.mem_nil_iff, or_false] at hm
+  rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
+
+theorem dec_fbIdx {mk : Nat → Instr} {n x : Nat} {b₁ b₂ : List UInt8} (hm : (n, mk) ∈ fbIdxOps)
+    (hn : ULeb 32 n b₁) (hx : ULeb 32 x b₂) :
+    InstrDec (mk x) (0xFB :: b₁ ++ b₂) := by
+  refine ⟨0xFB, _, rfl, by decide, fun rest r => ?_⟩
+  show fbInstr _ _ = _
+  simp only [fbInstr, List.append_eq, List.append_assoc]
+  rw [u32_parses.complete _ hn, Res.bind_ok]
+  simp only [fbIdxOps, List.mem_cons, Prod.mk.injEq, List.mem_nil_iff, or_false] at hm
+  rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+    exact (withIdx_parses _).complete rest ⟨_, rfl, hx⟩
+
+theorem dec_fbIdx2 {mk : Nat → Nat → Instr} {n x y : Nat} {b₁ b₂ b₃ : List UInt8}
+    (hm : (n, mk) ∈ fbIdx2Ops) (hn : ULeb 32 n b₁) (hx : ULeb 32 x b₂) (hy : ULeb 32 y b₃) :
+    InstrDec (mk x y) (0xFB :: b₁ ++ b₂ ++ b₃) := by
+  refine ⟨0xFB, _, rfl, by decide, fun rest r => ?_⟩
+  have e : b₁ ++ b₂ ++ b₃ ++ rest = b₁ ++ ((b₂ ++ b₃) ++ rest) := by simp
+  simp only [List.append_eq]
+  rw [e]
+  show fbInstr _ _ = _
+  simp only [fbInstr]
+  rw [u32_parses.complete _ hn, Res.bind_ok]
+  simp only [fbIdx2Ops, List.mem_cons, Prod.mk.injEq, List.mem_nil_iff, or_false] at hm
+  rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+    exact (withIdx2_parses _).complete rest ⟨_, _, _, _, rfl, hx, hy, rfl⟩
+
+theorem dec_refTest {null : Bool} {ht : HeapType} {b₁ b₂ : List UInt8}
+    (hn : ULeb 32 (if null then 21 else 20) b₁) (h : HeapTypeB ht b₂) :
+    InstrDec (.refTest ⟨null, ht⟩) (0xFB :: b₁ ++ b₂) := by
+  refine ⟨0xFB, _, rfl, by decide, fun rest r => ?_⟩
+  show fbInstr _ _ = _
+  simp only [fbInstr, List.append_eq, List.append_assoc]
+  rw [u32_parses.complete _ hn, Res.bind_ok, heapType_parses.complete rest h, Res.bind_ok]
+  cases null <;> rfl
+
+theorem dec_refCast {null : Bool} {ht : HeapType} {b₁ b₂ : List UInt8}
+    (hn : ULeb 32 (if null then 23 else 22) b₁) (h : HeapTypeB ht b₂) :
+    InstrDec (.refCast ⟨null, ht⟩) (0xFB :: b₁ ++ b₂) := by
+  refine ⟨0xFB, _, rfl, by decide, fun rest r => ?_⟩
+  show fbInstr _ _ = _
+  simp only [fbInstr, List.append_eq, List.append_assoc]
+  rw [u32_parses.complete _ hn, Res.bind_ok, heapType_parses.complete rest h, Res.bind_ok]
+  cases null <;> rfl
+
+theorem dec_brOnCast {l : Nat} {n₁ n₂ : Bool} {h₁ h₂ : HeapType} {b₁ b₂ b₃ b₄ : List UInt8}
+    (hn : ULeb 32 24 b₁) (hl : ULeb 32 l b₂) (hh₁ : HeapTypeB h₁ b₃) (hh₂ : HeapTypeB h₂ b₄) :
+    InstrDec (.brOnCast l ⟨n₁, h₁⟩ ⟨n₂, h₂⟩)
+      (0xFB :: b₁ ++ [castByte n₁ n₂] ++ b₂ ++ b₃ ++ b₄) := by
+  refine ⟨0xFB, _, rfl, by decide, fun rest r => ?_⟩
+  show fbInstr _ _ = _
+  simp only [fbInstr, List.append_eq, List.append_assoc]
+  rw [u32_parses.complete _ hn, Res.bind_ok, byte_parses.complete _ ⟨_, rfl, rfl⟩, Res.bind_ok,
+    u32_parses.complete _ hl, Res.bind_ok, heapType_parses.complete _ hh₁, Res.bind_ok,
+    heapType_parses.complete _ hh₂, Res.bind_ok]
+  cases n₁ <;> cases n₂ <;> rfl
+
+theorem dec_brOnCastFail {l : Nat} {n₁ n₂ : Bool} {h₁ h₂ : HeapType}
+    {b₁ b₂ b₃ b₄ : List UInt8}
+    (hn : ULeb 32 25 b₁) (hl : ULeb 32 l b₂) (hh₁ : HeapTypeB h₁ b₃) (hh₂ : HeapTypeB h₂ b₄) :
+    InstrDec (.brOnCastFail l ⟨n₁, h₁⟩ ⟨n₂, h₂⟩)
+      (0xFB :: b₁ ++ [castByte n₁ n₂] ++ b₂ ++ b₃ ++ b₄) := by
+  refine ⟨0xFB, _, rfl, by decide, fun rest r => ?_⟩
+  show fbInstr _ _ = _
+  simp only [fbInstr, List.append_eq, List.append_assoc]
+  rw [u32_parses.complete _ hn, Res.bind_ok, byte_parses.complete _ ⟨_, rfl, rfl⟩, Res.bind_ok,
+    u32_parses.complete _ hl, Res.bind_ok, heapType_parses.complete _ hh₁, Res.bind_ok,
+    heapType_parses.complete _ hh₂, Res.bind_ok]
+  cases n₁ <;> cases n₂ <;> rfl
 
 theorem dec_brTable {ls : List Nat} {l : Nat} {b₁ b₂ : List UInt8} (hs : Vec (ULeb 32) ls b₁)
     (hl : ULeb 32 l b₂) :
@@ -1078,6 +1231,13 @@ theorem instr_complete {i : Instr} {bs : List UInt8} (h : InstrB i bs) :
   | @mem mk op m b hm hma => exact .inl (dec_mem hm hma)
   | @idx mk op x b hm hx => exact .inl (dec_idx hm hx)
   | fcIdx hm hn hx => exact .inl (dec_fcIdx hm hn hx)
+  | fbPlain hm hn => exact .inl (dec_fbPlain hm hn)
+  | fbIdx hm hn hx => exact .inl (dec_fbIdx hm hn hx)
+  | fbIdx2 hm hn hx hy => exact .inl (dec_fbIdx2 hm hn hx hy)
+  | refTest hn h => exact .inl (dec_refTest hn h)
+  | refCast hn h => exact .inl (dec_refCast hn h)
+  | brOnCast hn hl hh₁ hh₂ => exact .inl (dec_brOnCast hn hl hh₁ hh₂)
+  | brOnCastFail hn hl hh₁ hh₂ => exact .inl (dec_brOnCastFail hn hl hh₁ hh₂)
   | @brTable ls l b₁ b₂ hs hl => exact .inl (dec_brTable hs hl)
   | @callIndirect x y b₁ b₂ hy hx => exact .inl (dec_callIndirect hy hx)
   | selectT h => exact .inl (dec_selectT h)
@@ -1230,6 +1390,13 @@ theorem seqOk_of_instrsB {is : List Instr} {pre : List UInt8} (h : InstrsB is pr
     (mem := fun hm hma => step_of_dec (dec_mem hm hma))
     (idx := fun hm hx => step_of_dec (dec_idx hm hx))
     (fcIdx := fun hm hn hx => step_of_dec (dec_fcIdx hm hn hx))
+    (fbPlain := fun hm hn => step_of_dec (dec_fbPlain hm hn))
+    (fbIdx := fun hm hn hx => step_of_dec (dec_fbIdx hm hn hx))
+    (fbIdx2 := fun hm hn hx hy => step_of_dec (dec_fbIdx2 hm hn hx hy))
+    (refTest := fun hn h => step_of_dec (dec_refTest hn h))
+    (refCast := fun hn h => step_of_dec (dec_refCast hn h))
+    (brOnCast := fun hn hl hh₁ hh₂ => step_of_dec (dec_brOnCast hn hl hh₁ hh₂))
+    (brOnCastFail := fun hn hl hh₁ hh₂ => step_of_dec (dec_brOnCastFail hn hl hh₁ hh₂))
     (brTable := fun hs hl => step_of_dec (dec_brTable hs hl))
     (callIndirect := fun hy hx => step_of_dec (dec_callIndirect hy hx))
     (returnCallIndirect := fun hy hx => step_of_dec (dec_returnCallIndirect hy hx))

@@ -144,6 +144,8 @@ mutual
 inductive UsesData : Instr → Prop where
   | init (x : Nat) : UsesData (.memoryInit x)
   | drop (x : Nat) : UsesData (.dataDrop x)
+  | arrayNew (x y : Nat) : UsesData (.arrayNewData x y)
+  | arrayInit (x y : Nat) : UsesData (.arrayInitData x y)
   | block {bt : BlockType} {body : List Instr} (h : UsesDataS body) : UsesData (.block bt body)
   | loop {bt : BlockType} {body : List Instr} (h : UsesDataS body) : UsesData (.loop bt body)
   | thn {bt : BlockType} {thn els : List Instr} (h : UsesDataS thn) : UsesData (.if_ bt thn els)

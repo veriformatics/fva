@@ -19,10 +19,14 @@ theorem decode_version :
 theorem decode_tag_section :
     decode 0x0d000000016d736100 9 = .error (.malformed 9 "unexpected end") := rfl
 
-/-- A struct type in the type section: outside P′, the class first in the message. -/
+/-- A struct type in the type section (P″): one final struct type without fields. -/
 theorem decode_struct_type :
-    decode 0x5f010301000000016d736100 13 =
-      .error (.unsupported 11 "gc-types: sub, struct or array type") := rfl
+    decode 0x5f010301000000016d736100 13 = .ok { types := [[⟨true, [], .struct []⟩]] } := rfl
+
+/-- An array field's mutability byte 2: malformed at that byte (only `0x00`/`0x01` exist). -/
+theorem decode_field_mut :
+    decode 0x027f5e010401000000016d736100 14 = .error (.malformed 13 "malformed mutability") :=
+  rfl
 
 theorem byte_end : byte 0 0 = .bad 0 "unexpected end" := rfl
 

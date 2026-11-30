@@ -24,6 +24,24 @@ theorem limits_complete {k : Nat} {l : Limits} (h : l.Ok k) : limits k l = true 
   | none => rfl
   | some mx => simpa [Nat.ble_eq] using h.2 mx hx
 
+theorem useSrc_complete {k : Nat} {u : TypeUse} (h : u.Src k) : useSrc k u = true := by
+  cases u <;> simp_all [useSrc, TypeUse.Src, Nat.blt_eq]
+
+theorem storageSrc_complete {k : Nat} {s : StorageType} (h : s.Src k) : storageSrc k s = true := by
+  cases s with
+  | val t => exact valSrc_complete h
+  | pack _ => rfl
+
+theorem compSrc_complete {k : Nat} {c : CompType} (h : c.Src k) : compSrc k c = true := by
+  cases c with
+  | func f =>
+    simp only [compSrc, Bool.and_eq_true, List.all_eq_true]
+    exact ⟨fun t ht => valSrc_complete (h.1 t ht), fun t ht => valSrc_complete (h.2 t ht)⟩
+  | struct fs =>
+    simp only [compSrc, List.all_eq_true]
+    exact fun f hf => storageSrc_complete (h f hf)
+  | array f => exact storageSrc_complete h
+
 theorem typesSeq_complete {gs : List RecType} {x : Nat} (h : TypesSeq gs x) :
     typesSeq gs x = true := by
   induction gs generalizing x with
@@ -31,9 +49,9 @@ theorem typesSeq_complete {gs : List RecType} {x : Nat} (h : TypesSeq gs x) :
   | cons g gs ih =>
     obtain ⟨hg, hgs⟩ := h
     simp only [typesSeq, Bool.and_eq_true, List.all_eq_true]
-    refine ⟨fun f hf => ?_, ih hgs⟩
-    obtain ⟨hp, hr⟩ := hg f hf
-    exact ⟨fun t ht => valSrc_complete (hp t ht), fun t ht => valSrc_complete (hr t ht)⟩
+    refine ⟨fun st hst => ?_, ih hgs⟩
+    obtain ⟨hs, hc⟩ := hg st hst
+    exact ⟨fun u hu => useSrc_complete (hs u hu), compSrc_complete hc⟩
 
 theorem tagType_complete {C : Context} {x : Nat} (h : ∃ ts, C.typeAt x = some ⟨ts, []⟩) :
     tagType C x = true := by
@@ -111,7 +129,9 @@ end CompletenessProof
 theorem validate_complete {m : Module} (h : ModuleValid m) : validate m = true := by
   simp only [validate, Bool.and_eq_true, and_assoc, List.all_eq_true]
   refine ⟨CompletenessProof.typesSeq_complete h.types, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_⟩
+  · intro d hd
+    exact recGroupOk_iff.1 (h.groups d hd) d.idx
   · simpa [Nat.ble_eq] using h.oneMemory
   · intro im hi
     exact CompletenessProof.importDesc_complete (h.imports im hi)

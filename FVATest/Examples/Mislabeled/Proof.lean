@@ -13,7 +13,7 @@ theorem clamp_holds : clamp := by
   refine ⟨instantiable_alloc rfl rfl rfl rfl rfl rfl, ?_⟩
   intro H s inst h
   have ha := instance_alloc rfl rfl rfl rfl rfl h
-  have hf : s.funcs[0]? = some (.wasm ⟨[⟨[.num .i32, .num .i32, .num .i32], [.num .i32]⟩],
+  have hf : s.funcs[0]? = some (.wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32], [.num .i32]⟩],
       0⟩ inst Lifted.func0) := by
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj ha; rfl
   have he : inst.exportFunc "clamp" = some 0 := by

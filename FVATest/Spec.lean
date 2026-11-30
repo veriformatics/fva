@@ -34,7 +34,7 @@ def printTypes : List (String × List ValType) :=
 
 /-- The reference interpreter's `spectest` store (float constants are IEEE bit patterns). -/
 def spectestStore : Store :=
-  { funcs := printTypes.map fun (_, ps) => .wasm ⟨[⟨ps, []⟩], 0⟩ {} ⟨0, [], []⟩,
+  { funcs := printTypes.map fun (_, ps) => .wasm ⟨[.ofFunc ⟨ps, []⟩], 0⟩ {} ⟨0, [], []⟩,
     globals := [⟨⟨.const, .num .i32⟩, .i32 666⟩, ⟨⟨.const, .num .i64⟩, .i64 666⟩,
       ⟨⟨.const, .num .f32⟩, .f32 0x4426a666⟩, ⟨⟨.const, .num .f64⟩, .f64 0x4084d4cccccccccd⟩],
     tables := [⟨⟨⟨10, some 20⟩, .funcref⟩, List.replicate 10 .null⟩],
@@ -118,30 +118,50 @@ def toNumeric : Val → Option Numeric.Value
   | .i32 v => some (.i32 v) | .i64 v => some (.i64 v)
   | .f32 v => some (.f32 v) | .f64 v => some (.f64 v) | _ => none
 
-/-- Parse an action operand; function references in scripts name the current module's index. -/
+/-- The abstract heap type a reference literal's JSON type names (`funcref`, `nullref`, …). -/
+def litHeap : String → Option AbsHeapType
+  | "funcref" => some .func | "externref" => some .extern | "exnref" => some .exn
+  | "anyref" => some .any | "eqref" => some .eq | "i31ref" => some .i31
+  | "structref" => some .struct | "arrayref" => some .array | "nullref" => some .none
+  | "nullfuncref" => some .nofunc | "nullexternref" => some .noextern
+  | "nullexnref" => some .noexn
+  | _ => none
+
+/-- Parse an action operand; function references in scripts name the current module's index; a
+host token `N` is `extern (host N)` as an `externref` and `any (host N)` as an `anyref`
+(3.0 reference interpreter: `ref.extern N` + `ref.host N`). -/
 def parseValue (inst : ModuleInst) (j : Json) : Except String (Option Val) := do
   let ty ← j.getObjValAs? String "type"
   let v ← j.getObjValAs? String "value"
   match ty, v with
-  | "funcref", "null" | "externref", "null" | "exnref", "null" => return some (.ref .null)
+  | t, "null" => return if (litHeap t).isSome then some (.ref .null) else none
   | "funcref", n => return (n.toNat? >>= fun i => inst.funcs[i]?).map (.ref ∘ .func)
-  | "externref", n => return n.toNat?.map (.ref ∘ .extern)
+  | "externref", n => return n.toNat?.map fun a => .ref (.extern (.host a))
+  | "anyref", n => return n.toNat?.map fun a => .ref (.any (.host a))
   | _, _ => return (← Numeric.parseValue j).map fromNumeric
 
-/-- The JSON value type of a non-null value (a null carries no type: `meets` matches it
-first). -/
-def valueType : Val → String
-  | .i32 _ => "i32" | .i64 _ => "i64" | .f32 _ => "f32" | .f64 _ => "f64"
-  | .ref (.func _) => "funcref" | .ref (.extern _) => "externref" | .ref (.exn _) => "exnref"
-  | .ref .null => "null"
+/-- Whether a non-null value has the JSON expectation's type: a number at its own type, a
+reference within the named heap type (`eqref` = a struct, array or `i31`; a null carries no type:
+`meets` matches it first). -/
+def typeMeets (ty : String) : Val → Bool
+  | .i32 _ => ty == "i32" | .i64 _ => ty == "i64" | .f32 _ => ty == "f32" | .f64 _ => ty == "f64"
+  | .ref (.func _) => ty == "funcref"
+  | .ref (.extern _) => ty == "externref"
+  | .ref (.exn _) => ty == "exnref"
+  | .ref (.any v) => ty == "anyref" || match v with
+    | .struct _ => ty == "eqref" || ty == "structref"
+    | .array _ => ty == "eqref" || ty == "arrayref"
+    | .i31 _ => ty == "eqref" || ty == "i31ref"
+    | .host _ => false
+  | .ref .null => false
 
 /-- Equality of exact expected values, including reference identity. -/
 def sameValue : Val → Val → Bool
   | .i32 a, .i32 b => a == b | .i64 a, .i64 b => a == b
   | .f32 a, .f32 b => a == b | .f64 a, .f64 b => a == b
   | .ref .null, .ref .null => true
-  | .ref (.func a), .ref (.func b) | .ref (.extern a), .ref (.extern b)
-  | .ref (.exn a), .ref (.exn b) => a == b
+  | .ref (.func a), .ref (.func b) | .ref (.exn a), .ref (.exn b) => a == b
+  | .ref (.extern a), .ref (.extern b) | .ref (.any a), .ref (.any b) => decide (a = b)
   | _, _ => false
 
 /-- Match a JSON expectation: exact identity, typed NaN class, or a non-null reference. -/
@@ -149,25 +169,32 @@ def meets (inst : ModuleInst) (v : Val) (j : Json) : Except String Bool := do
   let ty ← j.getObjValAs? String "type"
   -- 3.0's one null value (`REF.NULL_ADDR`) meets every null expectation, as in the reference
   -- interpreter's script runner (runner.ml:476)
-  let nullExpected := ty == "refnull" || ty == "nullfuncref" || ty == "nullexternref" ||
+  let nullExpected := ty == "refnull" || ty == "nullref" || ty == "nullfuncref" ||
+    ty == "nullexternref" || ty == "nullexnref" ||
     (j.getObjValAs? String "value").toOption == some "null"
   if let .ref .null := v then return nullExpected
-  if nullExpected || ty != valueType v then return false
+  if nullExpected || !typeMeets ty v then return false
   if let some n := toNumeric v then
     let some e ← Numeric.parseExpect j | throw s!"unsupported expectation {j.compress}"
     return Numeric.meets n e
   match (j.getObjValAs? String "value").toOption with
-  | none => return match v with | .ref (.func _) | .ref (.extern _) => true | _ => false
+  | none => return match v with | .ref _ => true | _ => false
   | some _ =>
     let some e ← parseValue inst j | throw s!"unsupported expectation {j.compress}"
     return sameValue v e
+
+/-- An `any`-hierarchy payload: heap addresses, `i31` bits, host tokens. -/
+def showAny : AnyVal → String
+  | .struct a => s!"struct@{a}" | .array a => s!"array@{a}"
+  | .i31 v => s!"i31:{v.toNat}" | .host a => s!"host:{a}"
 
 /-- Compact value diagnostics retain float bits and reference addresses. -/
 def showValue : Val → String
   | .i32 b => s!"i32:{b.toNat}" | .i64 b => s!"i64:{b.toNat}"
   | .f32 b => s!"f32:{b.toNat}" | .f64 b => s!"f64:{b.toNat}"
   | .ref .null => "ref:null" | .ref (.func a) => s!"funcref:@{a}"
-  | .ref (.extern a) => s!"externref:{a}" | .ref (.exn a) => s!"exnref:@{a}"
+  | .ref (.extern v) => s!"externref:{showAny v}" | .ref (.any v) => s!"anyref:{showAny v}"
+  | .ref (.exn a) => s!"exnref:@{a}"
 
 /-- The action outcome; a missing/rejected module is explicitly outside this runner's reach. -/
 inductive Result where
@@ -258,19 +285,17 @@ def runRef : Nat → Config → Config × Result
       | _ => .stuck)
 
 /-- Whether a script literal fits parameter type `t` (upstream `runner.ml:411–416`:
-`Match.match_valtype` on the literal's type): a number at its own type; an abstract reference
-literal at a reference type of that heap type, a null one only where `t` is nullable. The
-corpus' action arguments are numbers, `externref` values + nulls and `funcref` nulls. -/
+`Match.match_valtype` on the literal's type): a number at its own type; a reference literal of
+type `(ref null? h)` — a null at its named heap type, a host token at `any` or `extern`, a
+function at `func` — wherever that type is below `t`. -/
 def litFits (j : Json) (t : ValType) : Bool :=
   let ty := (j.getObjValAs? String "type").toOption.getD ""
   let null := (j.getObjValAs? String "value").toOption == some "null"
-  match t with
-  | .num .i32 => ty == "i32" | .num .i64 => ty == "i64"
-  | .num .f32 => ty == "f32" | .num .f64 => ty == "f64"
-  | .ref ⟨nullable, .abs a⟩ =>
-    (nullable || !null) && match a with
-      | .func => ty == "funcref" | .extern => ty == "externref" | .exn => ty == "exnref"
-  | .ref _ => false
+  match ty, litHeap ty with
+  | "i32", _ => t == .num .i32 | "i64", _ => t == .num .i64
+  | "f32", _ => t == .num .f32 | "f64", _ => t == .num .f64
+  | _, some h => Valid.Check.subType (.ref ⟨null, .abs h⟩) t
+  | _, none => false
 
 /-- Execute an invocation or read an exported global on the engine; traps and uncaught
 exceptions retain their preceding effects. The arguments must match the export's parameter
@@ -380,9 +405,9 @@ def checkAction (engine : Engine) (fuel : Nat) (s : State) (ty : String) (c : Js
     | .error why => return (s', .ok (some why))
   | _, _ => return (s', .error label)
 
-/-- Allocation + initialization on the engine (§4.5.4, U28e I2): U28c's shared candidates
-(`Ref.initCandidates` + the final-allocation recheck `Ref.initAgrees`), then the
-initialization code; the reached store (it survives a trap or an uncaught exception), the
+/-- Allocation + initialization on the engine (§4.5.4, U28e I2; P″ = 3.0 `$instantiate`):
+the shared preparation (`Ref.prepareVals`: one store threaded through every initializer), then
+the initialization code; the reached store (it survives a trap or an uncaught exception), the
 instance and the ending; `none` = an initializer failed. -/
 def initRun (engine : Engine) (fuel : Nat) (s : Machine.MStore) (m : FVA.Wasm.Module)
     (imports : List ExternVal) : Option (Machine.MStore × ModuleInst × Result) := do
@@ -391,9 +416,7 @@ def initRun (engine : Engine) (fuel : Nat) (s : Machine.MStore) (m : FVA.Wasm.Mo
     let (m', exhausted) ← Machine.initRun fuel s m imports
     pure (m'.store, m'.frame.inst, if exhausted then .exhausted else endResult m')
   | .ref =>
-    let (gvals, trefs, erefs) ← Ref.initCandidates fuel s.abs m imports
-    guard (Ref.initAgrees fuel s.abs m imports gvals trefs erefs)
-    let (s₁, inst) := allocModule s.abs m imports gvals trefs erefs
+    let (s₁, inst) ← Ref.prepare fuel s.abs m imports
     let (c, r) := runRef fuel ⟨s₁, ⟨[], inst⟩, (initCode m).map .plain⟩
     pure (Machine.MStore.ofStore c.store, inst, r)
 

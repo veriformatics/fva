@@ -52,3 +52,8 @@ FVATest/Subjects/Bustools/Anchor/*.lean
 FVATest/Subjects/WasiGc/Run/*.lean
 # scripts/test-checks' fva checkpoint case writes WasiGc's run here and removes it
 FVATest/Subjects/WasiGc/CkptCheck/
+FVATest/Gc/HeapCkpt/
+
+# U31: the Java subject r1.wasm (fetched; built by FVATest/Subjects/JavaReverse/build at S6) + its lift
+FVATest/Subjects/JavaReverse/r1.wasm
+FVATest/Subjects/JavaReverse/Lifted.lean

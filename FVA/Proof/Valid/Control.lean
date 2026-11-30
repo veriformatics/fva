@@ -153,29 +153,31 @@ theorem ASeqT.brTable {s : Store} {C : Context} {ls : List Nat} {l : Nat} {v : B
       exact ⟨_, rfl, (ASeqT.single (.plain (.br ht))).input ((Matches.refl _).append hm)⟩
 
 theorem ASeqT.call {s : Store} {f : Frame} {C : Context} {x addr : Nat}
-    {a b : List OpType} (hf : FrameCtx s f C)
+    {a b : List OpType} (hok : StoreOK s) (hf : FrameCtx s f C)
     (h : ASeqT s C [.plain (.call x)] ⟨a, b⟩) (ha : f.inst.funcs[x]? = some addr) :
     ASeqT s C [.invoke addr] ⟨a, b⟩ := by
   obtain ⟨p, x, y, z, hin, hout, hm, hi⟩ := ASeqT.single_iff.mp h
   cases hi with | plain hi =>
     cases hi with | call hx =>
-      obtain ⟨addr', fi, ha', hfi, ht⟩ := hf.funcType hx
+      obtain ⟨addr', fi, dt, ha', hfi, hsub, he⟩ := hf.funcType hx
       have heq := Option.some.inj (ha'.symm.trans ha)
       subst addr'
+      obtain ⟨ft', hi', hy, hz⟩ := AInstrT.invoke_sub (C := C) hok hfi hsub he
       apply ASeqT.single_iff.mpr
-      exact ⟨p, x, _, _, hin, hout, hm, AInstrT.invoke (C := C) hfi ht⟩
+      exact ⟨p, x, _, _, hin, ((Matches.refl p).append hz).trans hout, hm.trans hy, hi'⟩
 
 theorem ASeqT.callIndirect {s : Store} {f : Frame} {C : Context} {x y addr : Nat}
-    {v : BitVec 32} {a b : List OpType} (hf : FrameCtx s f C)
+    {v : BitVec 32} {a b : List OpType} (hok : StoreOK s) (hf : FrameCtx s f C)
     (h : ASeqT s C [(Val.i32 v).instr, .plain (.callIndirect x y)] ⟨a, b⟩)
     (htarget : CallTarget s f x y v addr) : ASeqT s C [.invoke addr] ⟨a, b⟩ := by
   apply h.drop_selector
   intro ins out hi
   cases hi with | plain hi =>
     cases hi with | callIndirect _ _ hy =>
-      obtain ⟨ta, ti, fi, dt, _, _, _, hfi, hdt, he⟩ := htarget
+      obtain ⟨ta, ti, fi, dt, _, _, _, hfi, hdt, hsub⟩ := htarget
       have hb := hy
       rw [Context.typeAt, hf.types, hdt, Option.bind_some] at hb
-      exact ⟨_, rfl, .single (AInstrT.invoke (C := C) hfi (by rw [he]; exact hb))⟩
+      obtain ⟨ft', hi', hy', hz⟩ := AInstrT.invoke_sub (C := C) hok hfi hsub hb
+      exact ⟨_, rfl, ASeqT.single_sub hi' hy' hz⟩
 
 end FVA.Wasm.Valid

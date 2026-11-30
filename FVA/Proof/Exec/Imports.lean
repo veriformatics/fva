@@ -1,4 +1,5 @@
 import FVA.Impl.Exec.Imports
+import FVA.Proof.Valid.Sub
 
 /-!
 # Import matching decides `ImportsMatch`
@@ -13,20 +14,7 @@ theorem limitsMatch_iff (l₁ l₂ : Limits) : limitsMatch l₁ l₂ = true ↔ 
   rcases l₂ with ⟨min₂, max₂⟩
   cases max₂ <;> cases max₁ <;> simp [limitsMatch, Limits.Matches]
 
-theorem defBelowFunc_iff (h₁ h₂ : HeapType) :
-    defBelowFunc h₁ h₂ = true ↔ ∃ d, h₁ = .def_ d ∧ h₂ = .abs .func := by
-  cases h₁ <;> cases h₂ <;> simp [defBelowFunc]
-  rename_i a; cases a <;> simp
-
-theorem valSub_iff (a b : ValType) : valSub a b = true ↔ a.Sub b := by
-  cases a with
-  | num x => cases b <;> simp [valSub, ValType.Sub]
-  | ref t₁ => cases b with
-    | num _ => simp [valSub, ValType.Sub]
-    | ref t₂ =>
-      rcases t₁ with ⟨n₁, h₁⟩
-      rcases t₂ with ⟨n₂, h₂⟩
-      cases n₁ <;> cases n₂ <;> simp [valSub, ValType.Sub, defBelowFunc_iff]
+theorem valSub_iff (a b : ValType) : valSub a b = true ↔ a.Sub b := Valid.Check.subType_iff
 
 theorem globalSub_iff (g₁ g₂ : GlobalType) : globalSub g₁ g₂ = true ↔ g₁.Sub g₂ := by
   rcases g₂ with ⟨mu, v⟩
@@ -38,7 +26,7 @@ theorem externMatch_iff (s : Store) (dts : List DefType) (ev : ExternVal) (d : I
   | func a => cases d with
     | func x =>
       simp only [externMatch, ExternVal.Matches]
-      cases h₁ : s.funcs[a]? <;> cases h₂ : dts[x]? <;> simp
+      cases h₁ : s.funcs[a]? <;> cases h₂ : dts[x]? <;> simp [Valid.Check.defSub_iff]
     | _ => simp [externMatch, ExternVal.Matches]
   | table a => cases d with
     | table tt =>

@@ -33,13 +33,28 @@ def numType : NumType → String
 /-- Abstract heap types. -/
 def absHeapType : AbsHeapType → String
   | .func => "AbsHeapType.func" | .extern => "AbsHeapType.extern" | .exn => "AbsHeapType.exn"
+  | .any => "AbsHeapType.any" | .eq => "AbsHeapType.eq" | .i31 => "AbsHeapType.i31"
+  | .struct => "AbsHeapType.struct" | .array => "AbsHeapType.array"
+  | .none => "AbsHeapType.none" | .nofunc => "AbsHeapType.nofunc"
+  | .noextern => "AbsHeapType.noextern" | .noexn => "AbsHeapType.noexn"
+/-- Packed types. -/
+def packType : PackType → String | .i8 => "PackType.i8" | .i16 => "PackType.i16"
 mutual
-/-- Heap types (a decoded module never holds a closed form; printed for totality). -/
+/-- Type uses (a decoded module holds `idx` alone; the closed forms print for totality). -/
+def typeUse : TypeUse → String
+  | .idx x => app "TypeUse.idx" [toString x]
+  | .rec_ i => app "TypeUse.rec_" [toString i]
+  | .def_ d => app "TypeUse.def_" [defType d]
+  termination_by structural u => u
+/-- Type uses, one rendered entry each. -/
+def typeUses : List TypeUse → List String
+  | [] => []
+  | u :: us => typeUse u :: typeUses us
+  termination_by structural us => us
+/-- Heap types. -/
 def heapType : HeapType → String
   | .abs a => app "HeapType.abs" [absHeapType a]
-  | .idx x => app "HeapType.idx" [toString x]
-  | .def_ d => app "HeapType.def_" [defType d]
-  | .rec_ i => app "HeapType.rec_" [toString i]
+  | .use u => app "HeapType.use" [typeUse u]
   termination_by structural h => h
 /-- Reference types (the 2.0 abbreviations where one applies). -/
 def refType : RefType → String
@@ -58,18 +73,43 @@ def valTypes : List ValType → List String
   | [] => []
   | t :: ts => valType t :: valTypes ts
   termination_by structural ts => ts
+/-- Storage types. -/
+def storageType : StorageType → String
+  | .val t => app "StorageType.val" [valType t]
+  | .pack p => app "StorageType.pack" [packType p]
+  termination_by structural t => t
+/-- Field types. -/
+def fieldType : FieldType → String
+  | ⟨m, st⟩ => app "FieldType.mk" [toString m, storageType st]
+  termination_by structural f => f
+/-- Field types, one rendered entry each. -/
+def fieldTypes : List FieldType → List String
+  | [] => []
+  | f :: fs => fieldType f :: fieldTypes fs
+  termination_by structural fs => fs
 /-- Function types. -/
 def funcType : FuncType → String
   | ⟨ps, rs⟩ => app "FuncType.mk" [list (valTypes ps), list (valTypes rs)]
   termination_by structural f => f
-/-- Function types, one rendered entry each. -/
-def funcTypes : List FuncType → List String
+/-- Composite types. -/
+def compType : CompType → String
+  | .func f => app "CompType.func" [funcType f]
+  | .struct fs => app "CompType.struct" [list (fieldTypes fs)]
+  | .array f => app "CompType.array" [fieldType f]
+  termination_by structural c => c
+/-- Sub types: P′'s form (final, no supertype, a function) through `SubType.ofFunc`. -/
+def subType : SubType → String
+  | ⟨true, [], .func f⟩ => app "SubType.ofFunc" [funcType f]
+  | ⟨b, us, c⟩ => app "SubType.mk" [toString b, list (typeUses us), compType c]
+  termination_by structural st => st
+/-- Sub types, one rendered entry each. -/
+def subTypes : List SubType → List String
   | [] => []
-  | f :: fs => funcType f :: funcTypes fs
-  termination_by structural fs => fs
+  | st :: sts => subType st :: subTypes sts
+  termination_by structural sts => sts
 /-- Defined types. -/
 def defType : DefType → String
-  | ⟨g, i⟩ => app "DefType.mk" [list (funcTypes g), toString i]
+  | ⟨g, i⟩ => app "DefType.mk" [list (subTypes g), toString i]
   termination_by structural d => d
 end
 /-- Block types. -/
@@ -178,6 +218,30 @@ def instr : Instr → String
   | .brOnNull l => ins "brOnNull" [toString l] | .brOnNonNull l => ins "brOnNonNull" [toString l]
   | .throw x => ins "throw" [toString x] | .throwRef => ins "throwRef" []
   | .tryTable bt cs b => ins "tryTable" [blockType bt, list (cs.map catch_), list (instrList b)]
+  | .refEq => ins "refEq" []
+  | .refTest t => ins "refTest" [refType t] | .refCast t => ins "refCast" [refType t]
+  | .brOnCast l t₁ t₂ => ins "brOnCast" [toString l, refType t₁, refType t₂]
+  | .brOnCastFail l t₁ t₂ => ins "brOnCastFail" [toString l, refType t₁, refType t₂]
+  | .structNew x => ins "structNew" [toString x]
+  | .structNewDefault x => ins "structNewDefault" [toString x]
+  | .structGet none x i => ins "structGet" ["none", toString x, toString i]
+  | .structGet (some y) x i => ins "structGet" [app "some" [sx y], toString x, toString i]
+  | .structSet x i => ins "structSet" [toString x, toString i]
+  | .arrayNew x => ins "arrayNew" [toString x]
+  | .arrayNewDefault x => ins "arrayNewDefault" [toString x]
+  | .arrayNewFixed x n => ins "arrayNewFixed" [toString x, toString n]
+  | .arrayNewData x y => ins "arrayNewData" [toString x, toString y]
+  | .arrayNewElem x y => ins "arrayNewElem" [toString x, toString y]
+  | .arrayGet none x => ins "arrayGet" ["none", toString x]
+  | .arrayGet (some y) x => ins "arrayGet" [app "some" [sx y], toString x]
+  | .arraySet x => ins "arraySet" [toString x] | .arrayLen => ins "arrayLen" []
+  | .arrayFill x => ins "arrayFill" [toString x]
+  | .arrayCopy x y => ins "arrayCopy" [toString x, toString y]
+  | .arrayInitData x y => ins "arrayInitData" [toString x, toString y]
+  | .arrayInitElem x y => ins "arrayInitElem" [toString x, toString y]
+  | .refI31 => ins "refI31" [] | .i31Get y => ins "i31Get" [sx y]
+  | .anyConvertExtern => ins "anyConvertExtern" []
+  | .externConvertAny => ins "externConvertAny" []
 /-- Rendered instructions of a sequence. -/
 def instrList : List Instr → List String
   | [] => []
@@ -451,7 +515,7 @@ def file (ns : String) (bytes : ByteArray) (m : Module) (source : String := "")
       s!"    body := {instrs f.body} }\n\n"
   let funcs := list ((List.range m.funcs.length).map fun i => s!"func{i}")
   out := out ++ "/-- The decoded module. -/\nnoncomputable def module : Module :=\n" ++
-    s!"  \{ types := {list (m.types.map fun g => list (g.map funcType))},\n" ++
+    s!"  \{ types := {list (m.types.map fun g => list (g.map subType))},\n" ++
     s!"    funcs := {funcs},\n" ++
     s!"    tables := {list (m.tables.map fun t =>
       app "Table.mk" [tableType t.type, instrs t.init])},\n" ++

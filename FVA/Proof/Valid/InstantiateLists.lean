@@ -106,7 +106,9 @@ theorem alloc_extends (s : Store) (m : Module) (imports : List ExternVal) (gvals
     extends_append _ _ (fun _ => ⟨rfl, .inl rfl⟩),
     extends_append _ _ (fun _ => .inl rfl),
     extends_append _ _ (fun _ => rfl),
-    fun _ x hx => ⟨x, hx, rfl⟩⟩
+    fun _ x hx => ⟨x, hx, rfl⟩,
+    fun _ x hx => ⟨x, hx, rfl, rfl, fun _ _ _ _ _ _ => rfl⟩,
+    fun _ x hx => ⟨x, hx, rfl, rfl, fun _ _ _ => rfl⟩⟩
 
 /-- Each member of a typed sequence is typed in the context after the locals its prefix
 initialized. -/

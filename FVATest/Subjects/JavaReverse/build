@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# D51/U31: build r1.wasm = J2Wasm (google/j2cl@3472ba92, Bazel 8.3.1, the optimized
+# j2wasm_application) of java.lang.Integer.reverse behind FVA's forwarding wrapper u30/R1.java,
+# offline, from the frozen dependency closure v5 (SHA256SUMS = 17,891 pinned files: the module
+# lockfile, the vendored repositories, Zulu 21.0.6+7, the J2CL sources, the u30 wiring, the symlink
+# list SYMLINKS.tsv); the emitted bytes must be the pinned ones. The closure = fva-artifacts
+# j2wasm-closure-v5 (everything but its GPL parts) + its GPL parts from their publishers (user
+# ruling: FVA republishes no GPL binary): Zulu 21 + 25 (Azul), Bazel's java_tools v16.0 (GitHub),
+# checker-compat-qual 2.5.5 (Maven Central), each sha256-pinned.
+# Usage: build [OUT.wasm] (default: the placed r1.wasm). J2WASM_CLOSURE = a closure directory to use
+# as is (default: .cache/j2wasm/closure-v5, assembled here); J2WASM_BAZEL = a Bazel 8.3.1 binary
+# (default: .tools/bazel-8.3.1, fetched); J2WASM_WORK = the parent of the per-build work tree
+# (default .cache; not below /tmp). Exit: 0 built, the pinned bytes; 1 other bytes; 2 setup (a
+# fetch, a pin or the build failed).
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../../.." && pwd)
+out=${1:-$here/r1.wasm}
+want=414c14fe9977f7944ad5c1c8803426c95862424a361ba274afa3d0f697283ca9
+sums=b96207fe7bd316d08d3304d8b191e4ea5af6ed579e995268db1bfbcdc49f838a
+bazel_sha=17247e8a84245f59d3bc633d0cfe0a840992a7760a11af1a30012d03da31604c
+bazel_url=https://github.com/bazelbuild/bazel/releases/download/8.3.1/bazel-8.3.1-linux-x86_64
+archive_url=https://github.com/veriformatics/fva-artifacts/releases/download/j2wasm-closure-v5/j2wasm-closure-v5.tar.zst
+archive_sha=afff96764d4dd3f35f0ab1c45483bcbe71e9f53d2bc904bbf9d07f2d065a35d5
+# the GPL parts: kind url sha256 destination… (closure-relative)
+mvn=vendor/rules_jvm_external++maven+maven/v1/https/repo1.maven.org/maven2
+parts=(
+	"tgz https://cdn.azul.com/zulu/bin/zulu21.40.17-ca-jdk21.0.6-linux_x64.tar.gz 5daff61d307d18305a4022c56013cbaa8987a7dd103e310ebbeb75e0f3091a03 jdk21 vendor/rules_java++toolchains+remotejdk21_linux"
+	"tgz https://cdn.azul.com/zulu/bin/zulu25.28.85-ca-jdk25.0.0-linux_x64.tar.gz 164d901e5a240b8c18516f5ab55bc11fc9689ab6e829045aea8467356dcdb340 vendor/rules_java++toolchains+remotejdk25_linux"
+	"zip https://github.com/bazelbuild/java_tools/releases/download/java_v16.0/java_tools-v16.0.zip d8b126078705e91677db67b05f7b25ad6fa8865949e2dd38ff85e0553bfb0be2 vendor/rules_java++toolchains+remote_java_tools"
+	"zip https://github.com/bazelbuild/java_tools/releases/download/java_v16.0/java_tools_linux-v16.0.zip 7c360c60da9b9079e31f18de198f23a22555dfb7b6e91e3c6a7103127b1a8538 vendor/rules_java++toolchains+remote_java_tools_linux"
+	"file https://repo1.maven.org/maven2/org/checkerframework/checker-compat-qual/2.5.5/checker-compat-qual-2.5.5.jar 11d134b245e9cacc474514d2d66b5b8618f8039a1465cdc55bbc0b34e0008b7a $mvn/org/checkerframework/checker-compat-qual/2.5.5/checker-compat-qual-2.5.5.jar"
+)
+die() {
+	echo "build: $*" >&2
+	exit 2
+}
+# fetch URL SHA256: the cached file holding those bytes (fetched once)
+fetch() {
+	local url=$1 sha=$2 f=$root/.cache/j2wasm/dl/$2
+	if [[ ! -f $f || $(sha256sum <"$f" | cut -c1-64) != "$sha" ]]; then
+		mkdir -p "${f%/*}" || return 1
+		curl -fsSL --retry 3 -o "$f.tmp" "$url" || {
+			rm -f "$f.tmp"
+			return 1
+		}
+		if [[ $(sha256sum <"$f.tmp" | cut -c1-64) != "$sha" ]]; then
+			rm -f "$f.tmp"
+			echo "build: $url is not its pinned bytes" >&2
+			return 1
+		fi
+		mv -f "$f.tmp" "$f" || return 1
+	fi
+	printf '%s\n' "$f"
+}
+# check DIR: the pinned closure = exactly the files of SHA256SUMS, the links of SYMLINKS.tsv
+check() {
+	[[ -f $1/SHA256SUMS && $(sha256sum <"$1/SHA256SUMS" | cut -c1-64) == "$sums" ]] || return 1
+	(cd "$1" && sha256sum --quiet --strict -c SHA256SUMS) >&2 || return 1
+	cmp -s <(cd "$1" && find . -type l -printf '%p\t%l\n' | LC_ALL=C sort) "$1/SYMLINKS.tsv" || {
+		echo "build: the closure's links differ from SYMLINKS.tsv" >&2
+		return 1
+	}
+	cmp -s <(cd "$1" && find . -type f ! -path ./SHA256SUMS | LC_ALL=C sort) \
+		<(cut -c67- "$1/SHA256SUMS" | LC_ALL=C sort) || {
+		echo "build: the closure holds files outside SHA256SUMS" >&2
+		return 1
+	}
+}
+
+closure=${J2WASM_CLOSURE:-}
+if [[ -z $closure ]]; then
+	closure=$root/.cache/j2wasm/closure-v5
+	if ! check "$closure" 2>/dev/null; then
+		chmod -R u+w "$closure" "$closure.new" 2>/dev/null
+		rm -rf "$closure" "$closure.new"
+		a=$(fetch "$archive_url" "$archive_sha") || die "fetching the closure failed"
+		mkdir -p "$closure.new" || die "unpacking the closure failed"
+		zstd -dc "$a" | tar -xf - -C "$closure.new" || die "unpacking the closure failed"
+		for p in "${parts[@]}"; do
+			read -r kind url sha dests <<<"$p"
+			f=$(fetch "$url" "$sha") || die "fetching $url failed"
+			for d in $dests; do
+				case $kind in
+				tgz) mkdir -p "$closure.new/$d" && tar -xzf "$f" --strip-components=1 -C "$closure.new/$d" ;;
+				zip) mkdir -p "$closure.new/$d" && unzip -q -o "$f" -d "$closure.new/$d" ;;
+				file) mkdir -p "$(dirname "$closure.new/$d")" && cp "$f" "$closure.new/$d" ;;
+				esac || die "placing $url failed"
+			done
+		done
+		mv "$closure.new" "$closure" || die "placing the closure failed"
+	fi
+fi
+[[ -d $closure ]] || die "no closure directory $closure"
+closure=$(cd "$closure" && pwd) || die "closure directory unreadable"
+check "$closure" || die "$closure is not the pinned closure"
+
+bazel=${J2WASM_BAZEL:-$root/.tools/bazel-8.3.1}
+if [[ ! -x $bazel && -z ${J2WASM_BAZEL:-} ]]; then
+	mkdir -p "${bazel%/*}" || die "no .tools directory"
+	tmp=$(mktemp "$bazel.XXXXXX") || die "no temp file"
+	if ! curl -fsSL --retry 3 -o "$tmp" "$bazel_url"; then
+		rm -f "$tmp"
+		die "fetching Bazel 8.3.1 failed"
+	fi
+	chmod 755 "$tmp" || die "placing Bazel failed"
+	mv -f "$tmp" "$bazel" || die "placing Bazel failed"
+fi
+[[ -x $bazel && $(sha256sum <"$bazel" | cut -c1-64) == "$bazel_sha" ]] ||
+	die "$bazel is not the pinned Bazel 8.3.1"
+
+# the work tree sits outside /tmp: the sandbox mounts its own tmp there
+base=${J2WASM_WORK:-$root/.cache}
+mkdir -p "$base" || die "no work directory in $base"
+work=$(mktemp -d "$base/j2wasm.XXXXXX") || die "no work directory in $base"
+trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
+mkdir -p "$work"/{j2cl,home,tmp,user-root,output-base/external,download-cache,repo-contents,vendor} ||
+	die "work tree setup failed"
+# the vendored repositories stay the read-only closure's; Bazel's per-build lock + alias state is ours
+shopt -s dotglob nullglob
+for entry in "$closure/vendor/"*; do
+	name=${entry##*/}
+	[[ $name == bazel-external ]] && continue
+	if [[ -L $entry ]]; then
+		ln -s "$(readlink "$entry")" "$work/vendor/$name"
+	elif [[ -d $entry ]]; then
+		ln -s "$entry" "$work/vendor/$name"
+	else
+		cp -a "$entry" "$work/vendor/$name"
+	fi || die "vendor link $name failed"
+done
+shopt -u dotglob nullglob
+# two marker records name the freezing host, not the vendored bytes (SHA256SUMS pins those): the
+# maven hub's JAVA_HOME (= the closure's pinned JDK) and rules_python's /usr/bin/chmod (extraction
+# permissions); the copied markers name this host's, so Bazel keeps the vendored repositories
+m="$work/vendor/@rules_jvm_external++maven+maven.marker"
+if [[ ! -f $m || -L $m ]] || ! grep -q '^ENV:JAVA_HOME ' "$m"; then
+	die "maven marker without its JAVA_HOME record"
+fi
+sed -i "s|^ENV:JAVA_HOME .*|ENV:JAVA_HOME $closure/jdk21|" "$m" || die "maven marker rewrite failed"
+m="$work/vendor/@rules_python++python+python_3_11_x86_64-unknown-linux-gnu.marker"
+if [[ ! -f $m || -L $m ]] || ! grep -q '^FILE:/usr/bin/chmod ' "$m"; then
+	die "python marker without its chmod record"
+fi
+chmod_sha=$(sha256sum </usr/bin/chmod | cut -c1-64) || die "no /usr/bin/chmod"
+sed -i "s|^FILE:/usr/bin/chmod .*|FILE:/usr/bin/chmod $chmod_sha|" "$m" || die "python marker rewrite failed"
+if grep -l -E '^(ENV:JAVA_HOME|FILE:/)' "$work"/vendor/@*.marker | grep -v -E 'maven\+maven|python_3_11' >&2; then
+	die "a marker above records another host input"
+fi
+ln -s "$work/output-base/external" "$work/vendor/bazel-external" || die "vendor alias failed"
+tar -xf "$closure/j2cl-3472ba92.tar" -C "$work/j2cl" || die "J2CL sources unpack failed"
+cp -a "$closure/wiring/u30" "$work/j2cl/u30" || die "wiring copy failed"
+cp "$closure/MODULE.bazel.lock" "$work/j2cl/" || die "lockfile copy failed"
+
+# no network: Bazel downloads nothing (--repository_disable_download, a lockfile mismatch = error);
+# bwrap adds a network namespace where it can make one
+net=()
+case $work in /tmp/*) die "J2WASM_WORK must lie outside /tmp" ;; esac
+if command -v bwrap >/dev/null && bwrap --unshare-net --ro-bind / / true 2>/dev/null; then
+	net=(bwrap --unshare-net --die-with-parent --ro-bind / / --bind "$work" "$work"
+		--bind "$work/tmp" /tmp --proc /proc --dev /dev --chdir "$work/j2cl" --setenv TMPDIR /tmp --)
+fi
+(
+	cd "$work/j2cl" || exit 2
+	export HOME="$work/home" TMPDIR="$work/tmp" JAVA_HOME="$closure/jdk21"
+	export PATH="$closure/jdk21/bin:$PATH"
+	"${net[@]}" "$bazel" --output_user_root="$work/user-root" --output_base="$work/output-base" \
+		--batch --host_jvm_args=-Xmx2g build //u30:r1 --jobs=4 --local_resources=cpu=4 \
+		--local_resources=memory=10000 --worker_max_instances=2 --vendor_dir="$work/vendor" \
+		--repository_cache="$work/download-cache" --repo_contents_cache="$work/repo-contents" \
+		--repository_disable_download --lockfile_mode=error --color=no --curses=no \
+		--show_progress_rate_limit=60
+) >&2 || die "bazel build //u30:r1 failed"
+got=$work/j2cl/bazel-bin/u30/r1.wasm
+[[ -f $got ]] || die "the build emitted no r1.wasm"
+sha=$(sha256sum <"$got" | cut -c1-64)
+if [[ $sha != "$want" ]]; then
+	echo "build: emitted r1.wasm sha256 $sha, want $want" >&2
+	exit 1
+fi
+cmp -s "$got" "$out" || { cp "$got" "$out.tmp" && mv -f "$out.tmp" "$out"; } || die "writing $out failed"
+echo "build: r1.wasm = the pinned bytes ($want)"

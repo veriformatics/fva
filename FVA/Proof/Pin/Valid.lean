@@ -1,4 +1,4 @@
-import FVA.Impl.Exec.Ref
+import FVA.Impl.Exec.Prepare
 import FVA.Impl.Valid
 
 /-!
@@ -16,11 +16,11 @@ theorem catchOk_allRef_nonNull :
 
 private def glob (e : Expr) : Global := { type := ⟨.const, .num .i32⟩, init := e }
 
-/-- U28c V5 (R1 = B): a global's initializer reads an earlier defined global's value, the module's
-second global included. -/
-theorem initCandidates_earlier :
-    (Exec.Ref.initCandidates 8 {}
+/-- U31 C4 (3.0 `$evalglobals`): a global's initializer reads an earlier defined global's value,
+the module's second global included, the store threaded through them. -/
+theorem prepareVals_earlier :
+    (Exec.Ref.prepareVals 8 {}
       { globals := [glob [.iconst .w32 1], glob [.iconst .w32 2], glob [.globalGet 1]] }
-      []).map (·.1) = some [.i32 1, .i32 2, .i32 2] := rfl
+      []).map (·.2.1) = some [.i32 1, .i32 2, .i32 2] := rfl
 
 end FVA.Wasm.Pin

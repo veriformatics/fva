@@ -27,7 +27,7 @@ def mainT : FuncType := ⟨[], [.num .i32]⟩
 
 /-- Functions 0 (`thrower`), 1 (`main`), 2 (`uncaught`); tag 0. -/
 def inst : ModuleInst :=
-  { types := [⟨[i32T], 0⟩, ⟨[mainT], 0⟩], funcs := [0, 1, 2], tags := [0] }
+  { types := [⟨[.ofFunc i32T], 0⟩, ⟨[.ofFunc mainT], 0⟩], funcs := [0, 1, 2], tags := [0] }
 
 /-- `thrower x`: throws tag 0 with `x + 1` from inside two blocks. -/
 def throwerBody : Expr :=
@@ -47,10 +47,10 @@ def uncaughtBody : Expr := [.iconst .w32 7, .call 0, .iconst .w32 0]
 
 /-- Tag 0 of type `i32T`; the three functions. -/
 def store : Store :=
-  { tags := [⟨⟨[i32T], 0⟩⟩],
-    funcs := [.wasm ⟨[i32T], 0⟩ inst ⟨0, [], throwerBody⟩,
-      .wasm ⟨[mainT], 0⟩ inst ⟨1, [], mainBody⟩,
-      .wasm ⟨[mainT], 0⟩ inst ⟨1, [], uncaughtBody⟩] }
+  { tags := [⟨⟨[.ofFunc i32T], 0⟩⟩],
+    funcs := [.wasm ⟨[.ofFunc i32T], 0⟩ inst ⟨0, [], throwerBody⟩,
+      .wasm ⟨[.ofFunc mainT], 0⟩ inst ⟨1, [], mainBody⟩,
+      .wasm ⟨[.ofFunc mainT], 0⟩ inst ⟨1, [], uncaughtBody⟩] }
 
 /-- `store` with the exception of tag 0 and payload `v` appended. -/
 def thrown (v : BitVec 32) : Store := { store with exns := [⟨0, [.i32 v]⟩] }

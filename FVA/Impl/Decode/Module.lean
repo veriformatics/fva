@@ -31,22 +31,44 @@ def funcTypeBody (v n : Nat) : Res FuncType :=
   (vec valType v n).bind fun ps v n => (vec valType v n).bind fun rs v n =>
   .ok { params := ps, results := rs } v n
 
-/-- A P′ sub type: a bare function type, or `0x4F` with no supertypes and a function type
-(both final). Non-final sub types (`0x50`), declared supertypes and struct/array types
-(`0x5F`/`0x5E`) are GC. -/
-def subType (v n : Nat) : Res FuncType :=
+/-- A storage type: a packed type's byte (`0x78` i8, `0x77` i16) or a value type. -/
+def storageType (v n : Nat) : Res StorageType :=
+  match n with
+  | 0 => .bad 0 "unexpected end"
+  | n' + 1 =>
+    let b := Nat.land v 255
+    bif Nat.beq b 0x78 then .ok (.pack .i8) (Nat.shiftRight v 8) n'
+    else bif Nat.beq b 0x77 then .ok (.pack .i16) (Nat.shiftRight v 8) n'
+    else (valType v (n' + 1)).bind fun t v n => .ok (.val t) v n
+
+/-- A field type: the storage type, then the mutability byte (`0x00` or `0x01` alone). -/
+def fieldType (v n : Nat) : Res FieldType :=
+  (storageType v n).bind fun st v n => (byte v n).bind fun m v' n' =>
+  bif Nat.beq m 0 then .ok ⟨false, st⟩ v' n'
+  else bif Nat.beq m 1 then .ok ⟨true, st⟩ v' n'
+  else .bad n "malformed mutability"
+
+/-- A composite type: `0x5E fieldtype` (array), `0x5F vec(fieldtype)` (struct), `0x60` and a
+function type. -/
+def compType (v n : Nat) : Res CompType :=
   (byte v n).bind fun b v' n' =>
-  bif Nat.beq b 0x60 then funcTypeBody v' n'
-  else bif Nat.beq b 0x4F then
-    (vec u32 v' n').bind fun xs v n =>
-    bif !xs.isEmpty then excluded .gcTypes n "declared supertype" else
-    (byte v n).bind fun c v' n' =>
-    bif Nat.beq c 0x60 then funcTypeBody v' n'
-    else bif Nat.beq c 0x5E || Nat.beq c 0x5F then excluded .gcTypes n "struct or array type"
-    else .bad n "malformed composite type"
-  else bif Nat.beq b 0x50 || Nat.beq b 0x5E || Nat.beq b 0x5F then
-    excluded .gcTypes n "sub, struct or array type"
-  else .bad n "malformed sub type"
+  bif Nat.beq b 0x60 then (funcTypeBody v' n').bind fun ft v n => .ok (.func ft) v n
+  else bif Nat.beq b 0x5F then (vec fieldType v' n').bind fun fs v n => .ok (.struct fs) v n
+  else bif Nat.beq b 0x5E then (fieldType v' n').bind fun f v n => .ok (.array f) v n
+  else .bad n "malformed composite type"
+
+/-- A sub type: `0x4F vec(typeidx) comptype` (final), `0x50 vec(typeidx) comptype` (open), or a
+bare composite type (final, no supertype). Every syntactically valid supertype list is kept;
+validation admits at most one. -/
+def subType (v n : Nat) : Res SubType :=
+  match n with
+  | 0 => .bad 0 "unexpected end"
+  | n' + 1 =>
+    let b := Nat.land v 255
+    bif Nat.beq b 0x4F || Nat.beq b 0x50 then
+      (vec u32 (Nat.shiftRight v 8) n').bind fun xs v n =>
+      (compType v n).bind fun c v n => .ok ⟨Nat.beq b 0x4F, xs.map .idx, c⟩ v n
+    else (compType v (n' + 1)).bind fun c v n => .ok ⟨true, [], c⟩ v n
 
 /-- A recursive type: `0x4E vec(subtype)`, or one sub type alone. -/
 def recType (v n : Nat) : Res RecType :=
@@ -54,7 +76,7 @@ def recType (v n : Nat) : Res RecType :=
   | 0 => .bad 0 "unexpected end"
   | n' + 1 =>
     bif Nat.beq (Nat.land v 255) 0x4E then vec subType (Nat.shiftRight v 8) n'
-    else (subType v (n' + 1)).bind fun ft v n => .ok [ft] v n
+    else (subType v (n' + 1)).bind fun st v n => .ok [st] v n
 
 /-- Table types: `reftype limits`. -/
 def tableType (v n : Nat) : Res TableType :=
@@ -173,9 +195,10 @@ def code (v n : Nat) : Res (List (Nat × ValType) × Expr) :=
   (u32 v n).bind fun k v n => sub k codeBody v n
 
 mutual
-/-- Whether an instruction uses a data index (`memory.init`, `data.drop`), possibly nested. -/
+/-- Whether an instruction uses a data index (`memory.init`, `data.drop`, `array.new_data`,
+`array.init_data`), possibly nested. -/
 def usesData : Instr → Bool
-  | .memoryInit _ | .dataDrop _ => true
+  | .memoryInit _ | .dataDrop _ | .arrayNewData _ _ | .arrayInitData _ _ => true
   | .block _ b | .loop _ b => usesDataList b
   | .if_ _ t e => usesDataList t || usesDataList e
   | .tryTable _ _ b => usesDataList b

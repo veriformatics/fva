@@ -1,10 +1,11 @@
 /-!
 # Wasm abstract syntax (reviewed spec)
 
-Mirrors the Wasm 3.0 specification §2 (Structure; SpecTec `859d3232`) for FVA's profile P′
+Mirrors the Wasm 3.0 specification §2 (Structure; SpecTec `859d3232`) for FVA's profile P″
 (`FVA.Profile`): Wasm 2.0 without SIMD, plus exception handling, tail calls, function references
-and recursive groups of function types. Decoding yields this syntax; it carries no validity
-guarantee (index ranges, typing, memory count and constant-expression rules belong to
+and garbage collection (recursive groups of struct, array + function types with declared
+supertypes, the GC heap types, the GC instructions). Decoding yields this syntax; it carries no
+validity guarantee (index ranges, typing, memory count and constant-expression rules belong to
 validation). Indices are `Nat`; the binary grammar (`FVA.Spec.Binary`) bounds them by 2^32.
 Instruction sequences are `List Instr` nested in `Instr`; Lean derives neither `DecidableEq` nor
 `Repr` for that nesting, and nothing needs them: `decode_eq` is checked by kernel defeq.
@@ -17,21 +18,40 @@ inductive NumType where
   | i32 | i64 | f32 | f64
   deriving DecidableEq, Repr
 
-/-- Abstract heap types of the profile (3.0 `absheaptype`): functions, external references,
-exceptions. -/
+/-- Abstract heap types (3.0 `absheaptype`): the P′ three, the GC hierarchy (`any ⊒ eq ⊒ {i31,
+struct, array}`) and one bottom per hierarchy. Semantic BOT (validation's principal type of
+unreachable code) is no source heap type and stays out (U28c X4). -/
 inductive AbsHeapType where
   | func | extern | exn
+  | any | eq | i31 | struct | array
+  | none | nofunc | noextern | noexn
   deriving DecidableEq, Repr
 
+/-- Packed storage widths (3.0 `packtype`): field + array element storage alone, never memory's
+`PackSize`. -/
+inductive PackType where
+  | i8 | i16
+  deriving DecidableEq, Repr
+
+/-- A packed width in bits. -/
+def PackType.width : PackType → Nat
+  | .i8 => 8
+  | .i16 => 16
+
 mutual
-/-- Heap types (`heaptype`): abstract; a type index (source syntax); a closed defined type
-(`def_`: what closure puts in place of a type index for runtime and validation); the `i`-th type
-of the enclosing recursive group (`rec_`: only inside a rolled group, A2). -/
+/-- Type uses (3.0 `typeuse`): a type index (source syntax: module-relative, before closure); the
+`j`-th member of the enclosing recursive group (`rec_`: only inside a rolled group, A2); a closed
+defined type (`def_`: what closure puts in place of a type index). A declared supertype is a type
+use, never an abstract heap type. -/
+inductive TypeUse where
+  | idx (x : Nat)
+  | rec_ (j : Nat)
+  | def_ (d : DefType)
+
+/-- Heap types (`heaptype`): abstract or a type use. -/
 inductive HeapType where
   | abs (a : AbsHeapType)
-  | idx (x : Nat)
-  | def_ (d : DefType)
-  | rec_ (i : Nat)
+  | use (u : TypeUse)
 
 /-- Reference types (`reftype`): `ref null? ht`. -/
 structure RefType where
@@ -45,6 +65,18 @@ inductive ValType where
   | num (t : NumType)
   | ref (t : RefType)
 
+/-- Storage types (`storagetype`): a value type or a packed width (fields + array elements). -/
+inductive StorageType where
+  | val (t : ValType)
+  | pack (p : PackType)
+
+/-- Field types (`fieldtype`): mutability + storage. -/
+structure FieldType where
+  /-- Whether the field is mutable (`mut`). -/
+  mutable : Bool
+  /-- Storage type. -/
+  storage : StorageType
+
 /-- Function types: parameter and result value types. -/
 structure FuncType where
   /-- Parameter types. -/
@@ -52,15 +84,42 @@ structure FuncType where
   /-- Result types. -/
   results : List ValType
 
-/-- Defined types (3.0 `deftype` = `_DEF rectype n`): type `idx` of the rolled recursive group
+/-- Composite types (`comptype`): a function, a struct (fields in order), an array (one element
+field). -/
+inductive CompType where
+  | func (f : FuncType)
+  | struct (fields : List FieldType)
+  | array (field : FieldType)
+
+/-- Sub types (`subtype` = `sub final? typeuse* comptype`): the final flag, the declared
+supertypes (validation admits at most one; the decoder keeps every syntactically valid one), the
+composite type. A P′ type `(type (func …))` = `sub final ε (func …)`. -/
+structure SubType where
+  /-- `final`. -/
+  final : Bool
+  /-- Declared supertypes. -/
+  supers : List TypeUse
+  /-- The composite type. -/
+  comp : CompType
+
+/-- Defined types (3.0 `deftype` = `_DEF rectype n`): member `idx` of the rolled recursive group
 `group`, whose members refer to each other by `rec_` and to earlier types by `def_`. Two defined
-types are the same type exactly when they are equal terms (canonical group + projection). -/
+types are the same type exactly when they are equal terms (the whole ordered group — final flags,
+supertypes, mutabilities, fields, members — + the projection), never by module indices or an
+unrolled layout. -/
 structure DefType where
   /-- The rolled recursive group. -/
-  group : List FuncType
+  group : List SubType
   /-- The projection. -/
   idx : Nat
 end
+
+/-- `idx x` as a heap type (P′'s spelling; source syntax). -/
+@[match_pattern] abbrev HeapType.idx (x : Nat) : HeapType := .use (.idx x)
+/-- `rec_ j` as a heap type (P′'s spelling). -/
+@[match_pattern] abbrev HeapType.rec_ (j : Nat) : HeapType := .use (.rec_ j)
+/-- `def_ d` as a heap type (P′'s spelling). -/
+@[match_pattern] abbrev HeapType.def_ (d : DefType) : HeapType := .use (.def_ d)
 
 /-- `funcref` = `ref null func`. -/
 @[match_pattern] abbrev RefType.funcref : RefType := ⟨true, .abs .func⟩
@@ -72,10 +131,12 @@ end
 /-- The nullable reference type of the same heap type. -/
 def RefType.nullable (t : RefType) : RefType := { t with null := true }
 
-/-- Recursive types (`rectype`), in P′: function types defined together, each the final subtype of
-no declared supertype (`sub final ε (func ft)`); they refer to each other and to earlier types by
-type index. -/
-abbrev RecType := List FuncType
+/-- A function sub type of P′'s form: final, no declared supertype. -/
+@[match_pattern] abbrev SubType.ofFunc (f : FuncType) : SubType := ⟨true, [], .func f⟩
+
+/-- Recursive types (`rectype`): sub types defined together; they refer to each other and to
+earlier types by type index. -/
+abbrev RecType := List SubType
 
 /-- Limits of a memory (in pages) or a table (in elements). -/
 structure Limits where
@@ -320,6 +381,57 @@ inductive Instr where
   | throwRef
   /-- `try_table bt catches body end`. -/
   | tryTable (bt : BlockType) (catches : List Catch) (body : List Instr)
+  -- GC (3.0 `1.3`: aggregate, cast, conversion, scalar reference instructions)
+  /-- `ref.eq`. -/
+  | refEq
+  /-- `ref.test rt`. -/
+  | refTest (t : RefType)
+  /-- `ref.cast rt`. -/
+  | refCast (t : RefType)
+  /-- `br_on_cast l rt₁ rt₂`. -/
+  | brOnCast (l : Nat) (t₁ t₂ : RefType)
+  /-- `br_on_cast_fail l rt₁ rt₂`. -/
+  | brOnCastFail (l : Nat) (t₁ t₂ : RefType)
+  /-- `struct.new x`. -/
+  | structNew (x : Nat)
+  /-- `struct.new_default x`. -/
+  | structNewDefault (x : Nat)
+  /-- `struct.get sx? x i` (`sx` for a packed field: `get_s` / `get_u`). -/
+  | structGet (sx : Option Sx) (x i : Nat)
+  /-- `struct.set x i`. -/
+  | structSet (x i : Nat)
+  /-- `array.new x`. -/
+  | arrayNew (x : Nat)
+  /-- `array.new_default x`. -/
+  | arrayNewDefault (x : Nat)
+  /-- `array.new_fixed x n`. -/
+  | arrayNewFixed (x n : Nat)
+  /-- `array.new_data x y` (data segment `y`). -/
+  | arrayNewData (x y : Nat)
+  /-- `array.new_elem x y` (element segment `y`). -/
+  | arrayNewElem (x y : Nat)
+  /-- `array.get sx? x`. -/
+  | arrayGet (sx : Option Sx) (x : Nat)
+  /-- `array.set x`. -/
+  | arraySet (x : Nat)
+  /-- `array.len`. -/
+  | arrayLen
+  /-- `array.fill x`. -/
+  | arrayFill (x : Nat)
+  /-- `array.copy x y` (destination `x`, source `y`). -/
+  | arrayCopy (x y : Nat)
+  /-- `array.init_data x y`. -/
+  | arrayInitData (x y : Nat)
+  /-- `array.init_elem x y`. -/
+  | arrayInitElem (x y : Nat)
+  /-- `ref.i31`. -/
+  | refI31
+  /-- `i31.get_sx`. -/
+  | i31Get (sx : Sx)
+  /-- `any.convert_extern`. -/
+  | anyConvertExtern
+  /-- `extern.convert_any`. -/
+  | externConvertAny
 
 /-- Expressions: instruction sequences (the trailing `end` is implicit). -/
 abbrev Expr := List Instr
@@ -441,6 +553,6 @@ structure Module where
   exports : List Export := []
 
 /-- The type index space: every recursive group's members in definition order. -/
-def Module.typeList (m : Module) : List FuncType := m.types.flatten
+def Module.typeList (m : Module) : List SubType := m.types.flatten
 
 end FVA.Wasm

@@ -120,10 +120,9 @@ theorem wasm_frame_typed {s : Store} {C D : Context} {inst : ModuleInst} {code :
   obtain ⟨hty, ft', hft', hsrc, out, hbody, hm⟩ := hc
   have hfe : ft = ft' := Option.some.inj (hft.symm.trans hft')
   subst hfe
-  obtain ⟨f₀, hf₀, hcl⟩ := DefType.expand_closed hdt
-  have hf0 : ft = f₀ := Option.some.inj (hft.symm.trans hf₀)
-  subst hf0
-  have hd : ∀ d ∈ C.types, d.Closed := by rw [hi.types]; exact hi.typesOk
+  have hcl := DefType.expand_closed hdt hft
+  have hd : ∀ d ∈ C.types, d.Closed := by
+    rw [hi.types]; exact fun d h => (hi.typesOk d h).closed
   let L : List (Nat × LocalType) := ft.params.map (1, ⟨true, ·⟩) ++
     code.locals.map fun l => (l.1, ⟨l.2.defaultable, C.close l.2⟩)
   let FC : Context := { C with locals := (localTypes L).map (1, ·) }
@@ -154,7 +153,7 @@ theorem ASeqT.invoke {s : Store} {C : Context} {addr : Nat} {dt : DefType} {ft :
       [.label ft.results.length [] (code.body.map .plain)]] ⟨a, b⟩ := by
   obtain ⟨p, hp, hout, hvs⟩ := h.invoke_inv hfi hft hlen
   obtain ⟨hdt, D, hi, hc⟩ := hok.funcs _ (List.mem_of_getElem? hfi)
-  have hnew := ASeqT.single (wasm_frame_typed (D := C) hi hc hdt hft hvs)
+  have hnew := ASeqT.single (wasm_frame_typed (D := C) hi hc hdt.closed hft hvs)
   have framed := hnew.frame p
   simp only [List.append_nil] at framed
   exact .sub (framed.input hp) hout

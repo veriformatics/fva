@@ -4,32 +4,32 @@
    "text":
    "clamp(x, lo, hi) reads its arguments as signed integers. It returns lo when x < lo, else hi\nwhen x > hi, else x.",
    "reason":
-   "The statement uses signed comparisons and returns lo when x < lo, otherwise hi when x > hi, otherwise x, exactly as required. The examples also confirm signed interpretation, such as 4294967295 representing −1.",
+   "The statement uses signed comparisons and returns lo, then hi, then x in the order required, for every 32-bit input.",
    "id": "R1",
    "claims": ["Examples.Toy.clamp"]},
   {"verdict": "matches",
    "text":
    "gcd(a, b) reads its arguments as unsigned integers and returns their greatest common divisor,\nwith gcd(a, 0) = a.",
    "reason":
-   "The statement computes the unsigned greatest common divisor for every pair of inputs; in particular, gcd(a, 0) = a. The result fits in 32 bits, so reducing it modulo 2³² does not change it.",
+   "The statement computes the greatest common divisor of the inputs interpreted as unsigned integers; this includes gcd(a, 0) = a.",
    "id": "R2",
    "claims": ["Examples.Toy.gcd"]},
   {"verdict": "matches",
    "text":
    "sum_to(n) reads n as an unsigned integer and returns 0 + 1 + ... + (n - 1), wrapped to 32 bits.",
    "reason":
-   "The statement sums the unsigned values from 0 through n−1 and returns the result modulo 2³², including for every 32-bit input.",
+   "The statement sums the unsigned range from 0 through n − 1 and encodes the result as a 32-bit value, so it wraps to 32 bits as required.",
    "id": "R3",
    "claims": ["Examples.Toy.sumTo"]}],
  "model": "gpt-6-luna",
  "inputsSha":
- "a13769519b64ba55703360583155e123c1a8eed6367cbaa8debf42d664f414dd",
- "generated": "2026-11-07 08:08 UTC",
+ "30071a8688e0f76228e87e70e4bfe399f3c683af8577c87a14b12b7bf240324b",
+ "generated": "2026-11-30 10:37 UTC",
  "effort": "medium",
  "claims":
  [{"verdict": "",
    "summary":
-   "For every 32-bit input, sum_to returns the sum of the integers from zero up to but not including the input, modulo 32 bits.",
+   "For every 32-bit input, the exported sum function returns the sum of all nonnegative integers below its unsigned value, reduced to 32 bits.",
    "statement":
    "∀ (n : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Toy.Lifted.module \"sum_to\" [FVA.Wasm.Exec.Val.i32 n]\n    [FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 (List.range n.toNat).sum)]",
    "serves": ["R3"],
@@ -63,13 +63,15 @@
      "binary": [10],
      "args": [5]}],
    "details":
-   ["Covers every 32-bit input n, interpreted as an unsigned natural number from zero through the maximum 32-bit value.",
-    "The returned value is the sum of all integers from zero up to, but not including, n, reduced modulo 2 to the 32nd power.",
-    "Returns also guarantees the module is instantiable, and that every call in every fresh instance and host behavior terminates without trapping or throwing and returns exactly the specified result."],
-   "caveats": []},
+   ["The input is a 32-bit bit pattern interpreted as an unsigned number of terms, starting at zero and ending just before that number.",
+    "The sum is reduced modulo 2 to the power of 32 before it is returned.",
+    "Returns also guarantees that the module can be instantiated and that every call, under every host behavior, terminates without a trap and returns exactly the specified value."],
+   "caveats":
+   ["The guarantee includes every 32-bit input, including values whose unsigned interpretation makes the summation extremely large.",
+    "It specifies the returned value, not any other effects on memory or other state."]},
   {"verdict": "",
    "summary":
-   "For all 32-bit inputs, clamp returns the lower bound if the input is below it, the upper bound if the input is above it, and otherwise the input, using signed comparisons.",
+   "For every three 32-bit inputs, the exported clamp function returns one of them according to signed comparisons with the two bounds.",
    "statement":
    "∀ (x lo hi : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Toy.Lifted.module \"clamp\"\n    [FVA.Wasm.Exec.Val.i32 x, FVA.Wasm.Exec.Val.i32 lo, FVA.Wasm.Exec.Val.i32 hi]\n    [FVA.Wasm.Exec.Val.i32 (if x.slt lo = true then lo else if hi.slt x = true then hi else x)]",
    "serves": ["R1"],
@@ -101,10 +103,10 @@
      "binary": [1],
      "args": [2, 4294967295, 1]},
     {"status": "confirmed",
-     "spec": [1],
+     "spec": [2],
      "holds": null,
-     "binary": [1],
-     "args": [0, 1, 4294967295]},
+     "binary": [2],
+     "args": [0, 2, 4294967294]},
     {"status": "confirmed",
      "spec": [0],
      "holds": null,
@@ -116,14 +118,16 @@
      "binary": [1],
      "args": [1, 1, 1]}],
    "details":
-   ["Covers every combination of three 32-bit inputs: x, lo, and hi.",
-    "Comparisons interpret the inputs as signed two's-complement integers; the returned value is one of the original 32-bit inputs, without arithmetic wraparound.",
-    "Returns also guarantees the module is instantiable, and that every call in every fresh instance and host behavior terminates without trapping or throwing and returns exactly the specified result."],
+   ["The inputs are three 32-bit values, each compared as a signed integer.",
+    "The function returns the lower bound if the first input is below it; otherwise, it returns the upper bound if that bound is below the first input; otherwise, it returns the first input.",
+    "There is no arithmetic here that can wrap around; the selected input bit pattern is returned unchanged.",
+    "Returns also guarantees that the module can be instantiated and that every call, under every host behavior, terminates without a trap and returns exactly the specified value."],
    "caveats":
-   ["This is a signed comparison clamp, but the claim does not require the lower bound to be less than or equal to the upper bound; when they are reversed, the nested comparison still determines the returned value."]},
+   ["The bounds are not required to be ordered, so this need not behave like a conventional clamp when the lower bound exceeds the upper bound.",
+    "The claim concerns the returned value only; it says nothing about other effects on memory or state."]},
   {"verdict": "",
    "summary":
-   "For every pair of 32-bit inputs, gcd returns their unsigned greatest common divisor as a 32-bit value.",
+   "For every pair of 32-bit inputs, the exported greatest-common-divisor function returns their unsigned greatest common divisor.",
    "statement":
    "∀ (a b : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Toy.Lifted.module \"gcd\" [FVA.Wasm.Exec.Val.i32 a, FVA.Wasm.Exec.Val.i32 b]\n    [FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 (a.toNat.gcd b.toNat))]",
    "serves": ["R2"],
@@ -147,17 +151,24 @@
      "binary": [5],
      "args": [0, 5]},
     {"status": "confirmed",
-     "spec": [3],
+     "spec": [2],
      "holds": null,
-     "binary": [3],
-     "args": [6, 9]},
+     "binary": [2],
+     "args": [6, 4]},
+    {"status": "confirmed",
+     "spec": [1],
+     "holds": null,
+     "binary": [1],
+     "args": [1, 7]},
     {"status": "confirmed",
      "spec": [1],
      "holds": null,
      "binary": [1],
      "args": [1, 1]}],
    "details":
-   ["Covers every pair of 32-bit inputs a and b, interpreted as unsigned natural numbers for the greatest common divisor.",
-    "The returned greatest common divisor is reduced modulo 2 to the 32nd power; the claim specifies no signed interpretation or arithmetic wraparound during the gcd calculation itself.",
-    "Returns also guarantees the module is instantiable, and that every call in every fresh instance and host behavior terminates without trapping or throwing and returns exactly the specified result."],
-   "caveats": []}]}
+   ["The inputs are two 32-bit values interpreted as unsigned natural numbers.",
+    "The function returns their greatest common divisor, encoded in 32 bits; this result fits without wraparound.",
+    "Returns also guarantees that the module can be instantiated and that every call, under every host behavior, terminates without a trap and returns exactly the specified value."],
+   "caveats":
+   ["The inputs are interpreted as unsigned values, so negative-looking signed interpretations do not apply.",
+    "The claim does not establish any particular implementation or performance, and it says nothing about other effects on memory or state."]}]}

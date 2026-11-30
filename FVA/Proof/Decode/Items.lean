@@ -89,76 +89,205 @@ theorem vec_nil_iff {α : Type} {R : α → List UInt8 → Prop} {bs : List UInt
   · intro h
     exact ⟨bs, [], h, .nil, by simp⟩
 
-theorem subType_parses : Parses subType SubTypeB := by
-  have hvu := vec_parses u32_parses fun _ _ h => ULeb.ne_nil h
+/-- A value type's first byte is no packed type's (`0x77`, `0x78`). -/
+theorem valTypeB_not_pack {t : ValType} {bs : List UInt8} (h : ValTypeB t bs) :
+    ∃ b rest, bs = b :: rest ∧ b.toNat ≠ 0x77 ∧ b.toNat ≠ 0x78 := by
+  obtain ⟨b, rest, rfl, hs, -⟩ := valTypeB_head h
+  refine ⟨b, rest, rfl, ?_, ?_⟩ <;> intro hb <;> rw [hb] at hs <;> revert hs <;> decide
+
+theorem storageType_parses : Parses storageType StorageTypeB := by
   constructor
-  · intro bs ft v n h
+  · intro bs st v n h
+    cases bs with
+    | nil => simp [storageType] at h
+    | cons b bs =>
+      simp only [storageType, List.length_cons, land_pack_cons, shiftRight_pack_cons] at h
+      cases h₈ : Nat.beq b.toNat 0x78
+      · simp only [h₈, Bool.cond_false] at h
+        cases h₁₆ : Nat.beq b.toNat 0x77
+        · simp only [h₁₆, Bool.cond_false] at h
+          obtain ⟨t, imm, rest, hbs, ht, rfl, rfl, rfl⟩ :=
+            valType_parses.map_sound (bs := b :: bs) (by simpa using h)
+          exact ⟨imm, rest, hbs, ht, rfl, rfl⟩
+        · simp only [h₁₆, Bool.cond_true, Res.ok.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          obtain rfl : b = 0x77 := UInt8.toNat_inj.1 (beq_true.1 h₁₆)
+          exact ⟨[0x77], bs, rfl, rfl, rfl, rfl⟩
+      · simp only [h₈, Bool.cond_true, Res.ok.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        obtain rfl : b = 0x78 := UInt8.toNat_inj.1 (beq_true.1 h₈)
+        exact ⟨[0x78], bs, rfl, rfl, rfl, rfl⟩
+  · intro st pre rest h
+    cases st with
+    | pack p =>
+      cases p <;> (simp only [StorageTypeB, PackTypeB] at h; subst h
+                   simp only [storageType, List.cons_append, List.nil_append, List.length_cons,
+                     land_pack_cons, shiftRight_pack_cons]; rfl)
+    | val t =>
+      obtain ⟨b, pre', rfl, h7, h8⟩ := valTypeB_not_pack (show ValTypeB t pre from h)
+      have hc := valType_parses.complete rest (show ValTypeB t (b :: pre') from h)
+      simp only [List.cons_append, List.length_cons] at hc
+      simp only [storageType, List.cons_append, List.length_cons, land_pack_cons,
+        beq_false.2 h8, beq_false.2 h7, Bool.cond_false]
+      rw [hc, Res.bind_ok]
+
+theorem fieldType_parses : Parses fieldType FieldTypeB := by
+  constructor
+  · intro bs f v n h
+    obtain ⟨st, v₁, n₁, hs, hk⟩ := Res.bind_eq_ok.1 h
+    obtain ⟨b₁, rest₁, rfl, hst, rfl, rfl⟩ := storageType_parses.sound hs
+    obtain ⟨_, v₂, n₂, hb, hk⟩ := Res.bind_eq_ok.1 hk
+    obtain ⟨_, rest, rfl, ⟨m, rfl, rfl⟩, rfl, rfl⟩ := byte_parses.sound hb
+    cases h₀ : Nat.beq m.toNat 0
+    · simp only [h₀, Bool.cond_false] at hk
+      cases h₁ : Nat.beq m.toNat 1
+      · simp [h₁] at hk
+      · simp only [h₁, Bool.cond_true, Res.ok.injEq] at hk
+        obtain ⟨rfl, rfl, rfl⟩ := hk
+        obtain rfl : m = 1 := UInt8.toNat_inj.1 (beq_true.1 h₁)
+        exact ⟨b₁ ++ [1], rest, by simp, ⟨b₁, [1], hst, rfl, rfl⟩, rfl, rfl⟩
+    · simp only [h₀, Bool.cond_true, Res.ok.injEq] at hk
+      obtain ⟨rfl, rfl, rfl⟩ := hk
+      obtain rfl : m = 0 := UInt8.toNat_inj.1 (beq_true.1 h₀)
+      exact ⟨b₁ ++ [0], rest, by simp, ⟨b₁, [0], hst, rfl, rfl⟩, rfl, rfl⟩
+  · rintro ⟨mu, st⟩ _ rest ⟨b₁, b₂, hst, hm, rfl⟩
+    simp only [fieldType, List.append_assoc]
+    rw [storageType_parses.complete (b₂ ++ rest) hst, Res.bind_ok]
+    simp only [MutB] at hm
+    subst hm
+    cases mu <;> simp only [List.cons_append, List.nil_append, byte, List.length_cons,
+      land_pack_cons, shiftRight_pack_cons, Res.bind_ok, Bool.false_eq_true, ite_true,
+      ite_false] <;> rfl
+
+theorem FieldTypeB.ne_nil {f : FieldType} {bs : List UInt8} (h : FieldTypeB f bs) : bs ≠ [] := by
+  obtain ⟨b₁, b₂, -, hm, rfl⟩ := h
+  simp only [MutB] at hm
+  subst hm
+  simp
+
+theorem compType_parses : Parses compType CompTypeB := by
+  have hvf := vec_parses fieldType_parses fun _ _ h => FieldTypeB.ne_nil h
+  constructor
+  · intro bs c v n h
     obtain ⟨_, v₁, n₁, hb, hk⟩ := Res.bind_eq_ok.1 h
     obtain ⟨_, rest₁, rfl, ⟨b, rfl, rfl⟩, rfl, rfl⟩ := byte_parses.sound hb
     cases h₀ : Nat.beq b.toNat 0x60
     · simp only [h₀, Bool.cond_false] at hk
-      cases h₁ : Nat.beq b.toNat 0x4F
+      cases h₁ : Nat.beq b.toNat 0x5F
       · simp only [h₁, Bool.cond_false] at hk
-        simp only [Bool.cond_eq_ite] at hk
-        repeat' split at hk
-        all_goals cases hk
-      · have hb : b = 0x4F := UInt8.toNat_inj.1 (beq_true.1 h₁)
-        subst hb
-        simp only [h₁, Bool.cond_true] at hk
-        obtain ⟨xs, v₂, n₂, hx, hk⟩ := Res.bind_eq_ok.1 hk
+        cases h₂ : Nat.beq b.toNat 0x5E
+        · simp [h₂] at hk
+        · simp only [h₂, Bool.cond_true] at hk
+          obtain ⟨f, imm, rest, rfl, hf, rfl, rfl, rfl⟩ := fieldType_parses.map_sound hk
+          obtain rfl : b = 0x5E := UInt8.toNat_inj.1 (beq_true.1 h₂)
+          exact ⟨0x5E :: imm, rest, rfl, ⟨imm, hf, rfl⟩, rfl, rfl⟩
+      · simp only [h₁, Bool.cond_true] at hk
+        obtain ⟨fs, imm, rest, rfl, hfs, rfl, rfl, rfl⟩ := hvf.map_sound hk
+        obtain rfl : b = 0x5F := UInt8.toNat_inj.1 (beq_true.1 h₁)
+        exact ⟨0x5F :: imm, rest, rfl, ⟨imm, hfs, rfl⟩, rfl, rfl⟩
+    · simp only [h₀, Bool.cond_true] at hk
+      obtain ⟨ft, imm, rest, rfl, hft, rfl, rfl, rfl⟩ := funcTypeBody_parses.map_sound hk
+      obtain rfl : b = 0x60 := UInt8.toNat_inj.1 (beq_true.1 h₀)
+      obtain ⟨b₁, b₂, hp, hr, rfl⟩ := hft
+      exact ⟨0x60 :: (b₁ ++ b₂), rest, rfl, ⟨b₁, b₂, hp, hr, by simp⟩, rfl, rfl⟩
+  · intro c pre rest h
+    cases c with
+    | func ft =>
+      obtain ⟨b₁, b₂, hp, hr, rfl⟩ := h
+      simp only [List.append_assoc, List.cons_append, List.nil_append, compType, byte,
+        List.length_cons, land_pack_cons, shiftRight_pack_cons, Res.bind_ok,
+        show Nat.beq (UInt8.toNat 0x60) 0x60 = true from rfl, Bool.cond_true]
+      have := funcTypeBody_parses.complete rest ⟨b₁, b₂, hp, hr, rfl⟩
+      simp only [List.append_assoc] at this
+      rw [this, Res.bind_ok]
+    | struct fs =>
+      obtain ⟨b, hv, rfl⟩ := h
+      simp only [List.cons_append, compType, byte, List.length_cons, land_pack_cons,
+        shiftRight_pack_cons, Res.bind_ok, show Nat.beq (UInt8.toNat 0x5F) 0x60 = false from rfl,
+        show Nat.beq (UInt8.toNat 0x5F) 0x5F = true from rfl, Bool.cond_false, Bool.cond_true]
+      rw [hvf.complete rest hv, Res.bind_ok]
+    | array f =>
+      obtain ⟨b, hf, rfl⟩ := h
+      simp only [List.cons_append, compType, byte, List.length_cons, land_pack_cons,
+        shiftRight_pack_cons, Res.bind_ok, show Nat.beq (UInt8.toNat 0x5E) 0x60 = false from rfl,
+        show Nat.beq (UInt8.toNat 0x5E) 0x5F = false from rfl,
+        show Nat.beq (UInt8.toNat 0x5E) 0x5E = true from rfl, Bool.cond_false, Bool.cond_true]
+      rw [fieldType_parses.complete rest hf, Res.bind_ok]
+
+theorem CompTypeB.head {c : CompType} {bs : List UInt8} (h : CompTypeB c bs) :
+    ∃ b rest, bs = b :: rest ∧ (b.toNat = 0x60 ∨ b.toNat = 0x5F ∨ b.toNat = 0x5E) := by
+  cases c with
+  | func ft => obtain ⟨b₁, b₂, -, -, rfl⟩ := h; exact ⟨0x60, b₁ ++ b₂, by simp, .inl rfl⟩
+  | struct fs => obtain ⟨b, -, rfl⟩ := h; exact ⟨0x5F, _, rfl, .inr (.inl rfl)⟩
+  | array f => obtain ⟨b, -, rfl⟩ := h; exact ⟨0x5E, _, rfl, .inr (.inr rfl)⟩
+
+theorem subType_parses : Parses subType SubTypeB := by
+  have hvu := vec_parses u32_parses fun _ _ h => ULeb.ne_nil h
+  constructor
+  · intro bs st v n h
+    cases bs with
+    | nil => simp [subType] at h
+    | cons b bs =>
+      simp only [subType, List.length_cons, land_pack_cons, shiftRight_pack_cons] at h
+      cases hb : (Nat.beq b.toNat 0x4F || Nat.beq b.toNat 0x50)
+      · simp only [hb, Bool.cond_false] at h
+        obtain ⟨c, imm, rest, hbs, hc, rfl, rfl, rfl⟩ :=
+          compType_parses.map_sound (bs := b :: bs) (by simpa using h)
+        exact ⟨imm, rest, hbs, .inl ⟨rfl, rfl, hc⟩, rfl, rfl⟩
+      · simp only [hb, Bool.cond_true] at h
+        obtain ⟨xs, v₂, n₂, hx, hk⟩ := Res.bind_eq_ok.1 h
         obtain ⟨b₀, rest₂, rfl, hxs, rfl, rfl⟩ := hvu.sound hx
-        cases xs with
-        | cons x xs => simp at hk
-        | nil =>
-          simp only [List.isEmpty_nil, Bool.not_true, Bool.cond_false] at hk
-          obtain ⟨_, v₃, n₃, hc, hk⟩ := Res.bind_eq_ok.1 hk
-          obtain ⟨_, rest₃, rfl, ⟨c, rfl, rfl⟩, rfl, rfl⟩ := byte_parses.sound hc
-          cases h₂ : Nat.beq c.toNat 0x60
-          · simp only [h₂, Bool.cond_false] at hk
-            simp only [Bool.cond_eq_ite] at hk
-            repeat' split at hk
-            all_goals cases hk
-          · have hc : c = 0x60 := UInt8.toNat_inj.1 (beq_true.1 h₂)
-            subst hc
-            simp only [h₂, Bool.cond_true] at hk
-            obtain ⟨bf, rest, rfl, hf, rfl, rfl⟩ := funcTypeBody_parses.sound hk
-            obtain ⟨b₁, b₂, hp, hr, rfl⟩ := hf
-            exact ⟨0x4F :: (b₀ ++ (0x60 :: (b₁ ++ b₂))), rest, by simp,
-              .inr ⟨b₀, 0x60 :: (b₁ ++ b₂), vec_nil_iff.1 hxs, ⟨b₁, b₂, hp, hr, by simp⟩, rfl⟩,
-              rfl, rfl⟩
-    · have hb : b = 0x60 := UInt8.toNat_inj.1 (beq_true.1 h₀)
-      subst hb
-      simp only [h₀, Bool.cond_true] at hk
-      obtain ⟨bf, rest, rfl, hf, rfl, rfl⟩ := funcTypeBody_parses.sound hk
-      obtain ⟨b₁, b₂, hp, hr, rfl⟩ := hf
-      exact ⟨0x60 :: (b₁ ++ b₂), rest, by simp, .inl ⟨b₁, b₂, hp, hr, by simp⟩, rfl, rfl⟩
-  · intro ft pre rest h
-    rcases h with ⟨b₁, b₂, hp, hr, rfl⟩ | ⟨b₀, b, h0, ⟨b₁, b₂, hp, hr, rfl⟩, rfl⟩
-    · simp only [List.append_assoc, List.cons_append, List.nil_append, subType, byte,
-        List.length_cons, land_pack_cons, shiftRight_pack_cons, Res.bind_ok,
-        show Nat.beq (UInt8.toNat 0x60) 0x60 = true from rfl, Bool.cond_true]
-      have := funcTypeBody_parses.complete rest ⟨b₁, b₂, hp, hr, rfl⟩
-      simpa only [List.append_assoc] using this
-    · simp only [List.append_assoc, List.cons_append, List.nil_append, subType, byte,
-        List.length_cons, land_pack_cons, shiftRight_pack_cons, Res.bind_ok,
-        show Nat.beq (UInt8.toNat 0x4F) 0x60 = false from rfl,
-        show Nat.beq (UInt8.toNat 0x4F) 0x4F = true from rfl, Bool.cond_false, Bool.cond_true]
-      rw [hvu.complete _ (vec_nil_iff.2 h0), Res.bind_ok]
-      simp only [List.isEmpty_nil, Bool.not_true, Bool.cond_false]
-      simp only [List.length_cons, land_pack_cons, shiftRight_pack_cons, Res.bind_ok,
-        show Nat.beq (UInt8.toNat 0x60) 0x60 = true from rfl, Bool.cond_true]
-      have := funcTypeBody_parses.complete rest ⟨b₁, b₂, hp, hr, rfl⟩
-      simpa only [List.append_assoc] using this
+        obtain ⟨c, imm, rest, rfl, hc, rfl, rfl, rfl⟩ := compType_parses.map_sound hk
+        refine ⟨b :: (b₀ ++ imm), rest, by simp, .inr ⟨xs, b₀, imm, rfl, hxs, hc, ?_⟩, rfl, rfl⟩
+        simp only [Bool.or_eq_true, Nat.beq_eq] at hb
+        rcases hb with hb | hb
+        · obtain rfl : b = 0x4F := UInt8.toNat_inj.1 hb
+          rfl
+        · obtain rfl : b = 0x50 := UInt8.toNat_inj.1 hb
+          rfl
+  · intro st pre rest h
+    rcases h with ⟨hf, hs, hc⟩ | ⟨xs, b₀, b, hs, hxs, hc, rfl⟩
+    · rcases st with ⟨fin, us, c⟩
+      simp only at hf hs hc
+      subst hf hs
+      obtain ⟨b, pre', rfl, hb⟩ := CompTypeB.head hc
+      have hcc := compType_parses.complete rest hc
+      simp only [List.cons_append, List.length_cons] at hcc
+      have h4F : Nat.beq b.toNat 0x4F = false := beq_false.2 (by omega)
+      have h50 : Nat.beq b.toNat 0x50 = false := beq_false.2 (by omega)
+      simp only [subType, List.cons_append, List.length_cons, land_pack_cons, h4F, h50,
+        Bool.or_false, Bool.cond_false]
+      rw [hcc, Res.bind_ok]
+    · rcases st with ⟨fin, us, c⟩
+      simp only at hs hc
+      subst hs
+      have e : (if fin = true then (0x4F : UInt8) else 0x50) :: b₀ ++ b ++ rest =
+          (if fin = true then (0x4F : UInt8) else 0x50) :: (b₀ ++ (b ++ rest)) := by simp
+      rw [e]
+      cases fin <;>
+        simp only [subType, Bool.false_eq_true, ite_true, ite_false, List.length_cons,
+          land_pack_cons, shiftRight_pack_cons,
+          show Nat.beq (UInt8.toNat 0x4F) 0x4F = true from rfl,
+          show Nat.beq (UInt8.toNat 0x50) 0x4F = false from rfl,
+          show Nat.beq (UInt8.toNat 0x50) 0x50 = true from rfl, Bool.true_or, Bool.false_or,
+          Bool.cond_true] <;>
+        rw [hvu.complete _ hxs, Res.bind_ok, compType_parses.complete rest hc, Res.bind_ok] <;>
+        rfl
 
-theorem SubTypeB.ne_nil {ft : FuncType} {bs : List UInt8} (h : SubTypeB ft bs) : bs ≠ [] := by
-  rcases h with ⟨b₁, b₂, _, _, rfl⟩ | ⟨b₀, b, _, _, rfl⟩ <;> simp
+theorem SubTypeB.ne_nil {st : SubType} {bs : List UInt8} (h : SubTypeB st bs) : bs ≠ [] := by
+  rcases h with ⟨-, -, hc⟩ | ⟨xs, b₀, b, -, -, -, rfl⟩
+  · obtain ⟨b, rest, rfl, -⟩ := CompTypeB.head hc
+    simp
+  · simp
 
-/-- The first byte of a P′ sub type: `0x60` or `0x4F`. -/
-theorem SubTypeB.head {ft : FuncType} {bs : List UInt8} (h : SubTypeB ft bs) :
-    ∃ b rest, bs = b :: rest ∧ (b.toNat = 0x60 ∨ b.toNat = 0x4F) := by
-  rcases h with ⟨b₁, b₂, _, _, rfl⟩ | ⟨b₀, b, _, _, rfl⟩
-  · exact ⟨0x60, _, rfl, .inl rfl⟩
-  · exact ⟨0x4F, _, rfl, .inr rfl⟩
+/-- The first byte of a sub type: `0x4F`, `0x50` or a composite type's. -/
+theorem SubTypeB.head {st : SubType} {bs : List UInt8} (h : SubTypeB st bs) :
+    ∃ b rest, bs = b :: rest ∧ (b.toNat = 0x4F ∨ b.toNat = 0x50 ∨ b.toNat = 0x60 ∨
+      b.toNat = 0x5F ∨ b.toNat = 0x5E) := by
+  rcases h with ⟨-, -, hc⟩ | ⟨xs, b₀, b, -, -, -, rfl⟩
+  · obtain ⟨b, rest, rfl, hb⟩ := CompTypeB.head hc
+    exact ⟨b, rest, rfl, by omega⟩
+  · split <;> exact ⟨_, _, rfl, by decide⟩
 
 theorem recType_parses : Parses recType RecTypeB := by
   have hvs := vec_parses subType_parses fun _ _ h => SubTypeB.ne_nil h
@@ -170,15 +299,15 @@ theorem recType_parses : Parses recType RecTypeB := by
       simp only [recType, List.length_cons, land_pack_cons, shiftRight_pack_cons] at h
       cases h₀ : Nat.beq b.toNat 0x4E
       · simp only [h₀, Bool.cond_false] at h
-        obtain ⟨ft, imm, rest, hbs, hs, rfl, rfl, rfl⟩ :=
+        obtain ⟨st, imm, rest, hbs, hs, rfl, rfl, rfl⟩ :=
           subType_parses.map_sound (bs := b :: bs) (by simpa using h)
-        exact ⟨imm, rest, hbs, .inr ⟨ft, rfl, hs⟩, rfl, rfl⟩
+        exact ⟨imm, rest, hbs, .inr ⟨st, rfl, hs⟩, rfl, rfl⟩
       · simp only [h₀, Bool.cond_true] at h
         obtain ⟨pre, rest, rfl, hv, rfl, rfl⟩ := hvs.sound h
         obtain rfl : b = 0x4E := UInt8.toNat_inj.1 (beq_true.1 h₀)
         exact ⟨0x4E :: pre, rest, rfl, .inl ⟨pre, hv, rfl⟩, rfl, rfl⟩
   · intro rt pre rest h
-    rcases h with ⟨b, hv, rfl⟩ | ⟨ft, rfl, hs⟩
+    rcases h with ⟨b, hv, rfl⟩ | ⟨st, rfl, hs⟩
     · simp only [recType, List.cons_append, List.length_cons, land_pack_cons,
         shiftRight_pack_cons, show Nat.beq (UInt8.toNat 0x4E) 0x4E = true from rfl,
         Bool.cond_true]

@@ -1,4 +1,5 @@
 import FVA.Proof.Valid.ValidatorInstr
+import FVA.Proof.Valid.Closed
 
 namespace FVA.Wasm.Valid
 
@@ -23,15 +24,42 @@ theorem limits_sound {k : Nat} {l : Limits} (h : limits k l = true) : l.Ok k := 
   intro mx hx
   simpa [hx, Nat.ble_eq] using h.2
 
+theorem useSrc_sound {k : Nat} {u : TypeUse} (h : useSrc k u = true) : u.Src k := by
+  cases u <;> simp_all [useSrc, TypeUse.Src, Nat.blt_eq]
+
+theorem storageSrc_sound {k : Nat} {s : StorageType} (h : storageSrc k s = true) : s.Src k := by
+  cases s with
+  | val t => exact valSrc_sound h
+  | pack _ => trivial
+
+theorem compSrc_sound {k : Nat} {c : CompType} (h : compSrc k c = true) : c.Src k := by
+  cases c with
+  | func f =>
+    simp only [compSrc, Bool.and_eq_true, List.all_eq_true] at h
+    exact ⟨fun t ht => valSrc_sound (h.1 t ht), fun t ht => valSrc_sound (h.2 t ht)⟩
+  | struct fs =>
+    simp only [compSrc, List.all_eq_true] at h
+    exact fun f hf => storageSrc_sound (h f hf)
+  | array f => exact storageSrc_sound h
+
 theorem typesSeq_sound {gs : List RecType} {x : Nat} (h : typesSeq gs x = true) :
     TypesSeq gs x := by
   induction gs generalizing x with
   | nil => trivial
   | cons g gs ih =>
     simp only [typesSeq, Bool.and_eq_true, List.all_eq_true] at h
-    refine ⟨fun f hf => ?_, ih h.2⟩
-    obtain ⟨hp, hr⟩ := h.1 f hf
-    exact ⟨fun t ht => valSrc_sound (hp t ht), fun t ht => valSrc_sound (hr t ht)⟩
+    refine ⟨fun st hst => ?_, ih h.2⟩
+    obtain ⟨hs, hc⟩ := h.1 st hst
+    exact ⟨fun u hu => useSrc_sound (hs u hu), compSrc_sound hc⟩
+
+theorem groups_sound {m : Module} (h : ∀ d ∈ m.defTypes, memberOk d.group d.idx = true) :
+    ∀ d ∈ m.defTypes, RecGroup.Ok d.group := by
+  intro d hd
+  rw [recGroupOk_iff]
+  intro i
+  by_cases hi : i < d.group.length
+  · exact h ⟨d.group, i⟩ (defTypes_members hd hi)
+  · simp [memberOk, List.getElem?_eq_none (by omega : d.group.length ≤ i)]
 
 theorem tagType_sound {C : Context} {x : Nat} (h : tagType C x = true) :
     ∃ ts, C.typeAt x = some ⟨ts, []⟩ := by
@@ -122,10 +150,10 @@ end ValidatorProof
 /-- Every accepted raw AST satisfies the reviewed module-validity judgment. -/
 theorem validate_sound {m : Module} (h : validate m = true) : ModuleValid m := by
   simp only [validate, Bool.and_eq_true, and_assoc, List.all_eq_true] at h
-  obtain ⟨htypes, hmemory, himports, htags, hglobals, hmems, htables, hfuncs, helems, hdatas,
-    helen, hdlen, hstart, hexports, hnames⟩ := h
-  refine ⟨ValidatorProof.typesSeq_sound htypes, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_⟩
+  obtain ⟨htypes, hgroups, hmemory, himports, htags, hglobals, hmems, htables, hfuncs, helems,
+    hdatas, helen, hdlen, hstart, hexports, hnames⟩ := h
+  refine ⟨ValidatorProof.typesSeq_sound htypes, ValidatorProof.groups_sound hgroups, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro im hi
     exact ValidatorProof.importDesc_sound (himports im hi)
   · intro t ht

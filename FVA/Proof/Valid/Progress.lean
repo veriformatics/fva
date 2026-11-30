@@ -23,8 +23,8 @@ theorem ASeqT.values_length {s : Store} {C : Context} {vs : List Val} {ts : List
   simpa only [ops, List.length_map] using h.values_typed.length_eq
 
 set_option maxHeartbeats 1000000 in
-theorem ainstr_progress {H : HostSem} (hH : ValidHost H) {s : Store} {C : Context}
-    {i : AInstr} {st : StackType} (hi : AInstrT s C i st) :
+theorem ainstr_progress {H : HostSem} (hH : ValidHost H) {s : Store} (hok : StoreOK s)
+    {C : Context} {i : AInstr} {st : StackType} (hi : AInstrT s C i st) :
     ∀ (f : Frame) (args : List Val), FrameCtx s f C →
       List.Forall₂ (HasOpType s) args st.ins →
         FragmentProgress H s f C (vals args ++ [i]) := by
@@ -33,9 +33,10 @@ theorem ainstr_progress {H : HostSem} (hH : ValidHost H) {s : Store} {C : Contex
       List.Forall₂ (HasOpType s) args st.ins →
         FragmentProgress H s f C (vals args ++ es))
   all_goals try intro f args hf hargs
-  case plain hi => exact instr_progress hi hf hargs
+  case plain hi => exact instr_progress hok hi hf hargs
   case refFuncAddr ha => cases hargs; exact .values [.ref (.func _)]
   case refExternAddr => cases hargs; exact .values [.ref (.extern _)]
+  case refAnyAddr => cases hargs; exact .values [.ref (.any _)]
   case refNullAddr => cases hargs; exact .values [.ref .null]
   case refExnAddr => cases hargs; exact .values [.ref (.exn _)]
   case trap => exact FragmentProgress.trap.prepend args
@@ -132,7 +133,8 @@ theorem ainstr_progress {H : HostSem} (hH : ValidHost H) {s : Store} {C : Contex
     exact progress_snoc hf hs hm hargs (ihs f args hf hargs) (fun hf' vs hvs => ihi f vs hf' hvs)
   case sub hs hm ih f args hf hargs => exact ih f args hf hargs
 
-theorem aseq_progress {H : HostSem} (hH : ValidHost H) {s : Store} {C : Context}
+theorem aseq_progress {H : HostSem} (hH : ValidHost H) {s : Store} (hok : StoreOK s)
+    {C : Context}
     {es : List AInstr} {a b : List OpType} (hs : ASeqT s C es ⟨a, b⟩) (f : Frame)
     (args : List Val) (hf : FrameCtx s f C) (hargs : List.Forall₂ (HasOpType s) args a) :
     FragmentProgress H s f C (vals args ++ es) := by
@@ -143,13 +145,13 @@ theorem aseq_progress {H : HostSem} (hH : ValidHost H) {s : Store} {C : Context}
   | append_singleton es e ih =>
     obtain ⟨p, x, y, z, hout, hpre, hm, hi⟩ := ASeqT.snoc_iff.mp hs
     exact progress_snoc hf hpre hm hargs (ih hpre)
-      (fun hf' vs hvs => ainstr_progress hH hi f vs hf' hvs)
+      (fun hf' vs hvs => ainstr_progress hH hok hi f vs hf' hvs)
 
 theorem progress : Progress := by
   intro H c ts hH hok
   obtain ⟨s, f, es⟩ := c
   obtain ⟨hstore, C, hf, ht⟩ := hok
-  have hp := aseq_progress hH ht f [] hf.ctx .nil
+  have hp := aseq_progress hH hstore ht f [] hf.ctx .nil
   simp only [List.map_nil, List.nil_append] at hp
   cases hp with
   | values vs => exact .inl ⟨.returned s vs, rfl, rfl⟩
