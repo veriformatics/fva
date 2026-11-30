@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P) || exit 2
+export PATH="$root/.tools/bin:$PATH"
+real_tools=$(command -v "${FVA_GCVALID_WASM_TOOLS:-wasm-tools}") || exit 2
+real_wasmtime=$(command -v wasmtime) || exit 2
+export real_tools real_wasmtime
+work=$(mktemp -d) || exit 2
+trap 'rm -rf -- "$work"' EXIT
+fixture=$work/FVATest/GcValid
+mkdir -p "$fixture" "$work/scripts" "$work/FVATest/Gc" "$work/.tools/bin"
+cp "$root/scripts/test-gcvalid" "$work/scripts/"
+cp "$root/FVATest/GcValid/inventory" "$fixture/"
+cat >"$fixture/probe.wast" <<'WAST'
+;; @case good C1 valid module
+(module (type (struct)))
+;; @case bad C3 missing result
+(assert_invalid (module (func (result i32))) "type mismatch")
+WAST
+cat >"$work/FVATest/Gc/links.wast" <<'WAST'
+;; @case provider B9,C6 provider with one export
+(module $source (memory (export "m") 1 1))
+;; @case name B9,C6 register the provider
+(register "source" $source)
+;; @case bad-min B9,C6 validates but cannot link
+(assert_unlinkable (module (import "source" "m" (memory 2 2))) "incompatible import type")
+WAST
+cat >"$work/runner" <<'RUNNER'
+#!/usr/bin/env bash
+set -euo pipefail
+mode=${MODE:-good}
+case $1 in
+validate)
+  shift
+  case $mode in
+    validation-setup) exit 2 ;;
+    validation-crash) exit 3 ;;
+  esac
+  for i in "$@"; do
+    verdict=valid
+    if [[ $i == */probe/script.1.wasm ]]; then verdict=invalid; fi
+    case $mode in
+      wrong-positive) [[ $i != */probe/script.0.wasm ]] || verdict=unsupported ;;
+      wrong-negative) [[ $i != */probe/script.1.wasm ]] || verdict=valid ;;
+      skip) [[ $i != */probe/script.0.wasm ]] || continue ;;
+      malformed) [[ $i != */probe/script.0.wasm ]] || { printf '%s\tvalid\tbad\n' "$i"; continue; } ;;
+    esac
+    printf '%s\t%s\n' "$i" "$verdict"
+    if [[ $mode == duplicate && $i == */probe/script.0.wasm ]]; then printf '%s\t%s\n' "$i" "$verdict"; fi
+  done
+  if [[ $mode == extra ]]; then printf 'not-requested.wasm\tvalid\n'; fi
+  exit 1
+  ;;
+spec)
+  [[ $# == 4 && $2 == --engine && $3 == machine ]] || exit 2
+  case $mode in link-setup) exit 2 ;; link-crash) exit 3 ;; esac
+  jq -r '.commands[] | [.line,.type,"pass"] | @tsv' "$4" >"$FVA_SPEC_OUTCOMES"
+  case $mode in
+    link-wrong) sed -i '$s/pass$/skip: planted/' "$FVA_SPEC_OUTCOMES" ;;
+    link-missing) sed -i '$d' "$FVA_SPEC_OUTCOMES" ;;
+    link-extra) printf '97\tmodule\tpass\n' >>"$FVA_SPEC_OUTCOMES" ;;
+    link-fail-rc) exit 1 ;;
+  esac
+  exit 0
+  ;;
+*) exit 2 ;;
+esac
+RUNNER
+cat >"$work/.tools/bin/wasm-tools" <<'ORACLE'
+#!/usr/bin/env bash
+set -euo pipefail
+case $1:${MODE:-good} in
+json-from-wast:convert-setup | validate:oracle-setup) exit 127 ;;
+json-from-wast:convert-crash | validate:oracle-crash) kill -TERM $$ ;;
+validate:oracle-wrong) echo 'would reject valid positive' >&2; exit 1 ;;
+esac
+exec "$real_tools" "$@"
+ORACLE
+cat >"$work/.tools/bin/wasmtime" <<'ORACLE'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 == wast && ${MODE:-good} == oracle-link-fail ]]; then
+  echo 'planted link oracle failure' >&2
+  exit 1
+fi
+exec "$real_wasmtime" "$@"
+ORACLE
+chmod +x "$work/runner" "$work/.tools/bin/wasm-tools" "$work/.tools/bin/wasmtime"
+passed=0 failed=0
+check() {
+	local label=$1 want=$2 mode=$3 marker=$4 rc=0
+	shift 4
+	MODE=$mode FVA_GCVALID_BIN=$work/runner FVA_GCVALID_WASM_TOOLS=$work/.tools/bin/wasm-tools \
+		"$work/scripts/test-gcvalid" "$@" >"$work/out" 2>&1 || rc=$?
+	if ((rc == want)) && grep -F -- "$marker" "$work/out" >/dev/null; then
+		printf 'ok gcvalid-driver.%s (rc %s)\n' "$label" "$rc"
+		passed=$((passed + 1))
+	else
+		printf 'FAIL gcvalid-driver.%s: got rc %s; want %s with %s\n' "$label" "$rc" "$want" "$marker"
+		cat "$work/out"
+		failed=$((failed + 1))
+	fi
+}
+check regen 0 good 'oracle accepted 3, rejected 1 as expected; 1 link-only commands' --regen
+pins=$fixture/commands.tsv
+[[ -s $pins ]] || exit 1
+cp "$pins" "$work/pins.clean"
+check green 0 good '4 payloads; 4 match; 0 mismatch; 0 protocol errors'
+for mode in wrong-positive wrong-negative skip; do
+	check "$mode" 1 "$mode" '3 match; 1 mismatch; 0 protocol errors'
+done
+for mode in malformed duplicate extra; do
+	check "$mode" 1 "$mode" '1 protocol errors'
+done
+for mode in link-wrong link-missing; do
+	check "$mode" 1 "$mode" 'links.wast 2/3 command outcomes matched'
+done
+for mode in link-extra link-fail-rc; do
+	check "$mode" 1 "$mode" 'expected exact trace and rc 0'
+done
+check validation-setup 2 validation-setup 'setup: validator rc=2'
+check validation-crash 3 validation-crash 'validator crashed rc=3'
+check link-setup 2 link-setup 'setup: link runner rc=2'
+check link-crash 3 link-crash 'link runner crashed rc=3'
+check oracle-wrong 2 oracle-wrong 'oracle invalid; wanted valid' --regen
+check oracle-setup 2 oracle-setup 'oracle failed rc=127' --regen
+check oracle-crash 3 oracle-crash 'Terminated' --regen
+check oracle-link-fail 2 oracle-link-fail 'wasmtime oracle rc=1' --regen
+check convert-setup 2 convert-setup 'command extraction rc=2'
+check convert-crash 3 convert-crash 'Terminated'
+sed '$d' "$work/pins.clean" >"$pins"
+check missing-receipt 2 good 'missing, extra, or changed command receipt'
+cp "$work/pins.clean" "$pins"
+tail -n 1 "$work/pins.clean" >>"$pins"
+check duplicate-receipt 2 good 'missing, extra, or changed command receipt'
+sed 's/\tvalid\t-/\tinvalid\t-/1' "$work/pins.clean" >"$pins"
+check wrong-receipt 2 good 'invalid verdict receipt'
+cp "$work/pins.clean" "$pins"
+printf '\n' >>"$fixture/probe.wast"
+check changed-source 2 good 'fixture bytes, or link receipt changed'
+printf 'gcvalid driver: %d pass; %d FAIL\n' "$passed" "$failed"
+((failed == 0))

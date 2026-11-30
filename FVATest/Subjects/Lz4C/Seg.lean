@@ -257,7 +257,7 @@ over the embedder's empty frame. -/
 def F0 : Ref.Context := fnCtx ⟨[], {}⟩ [] .hole
 
 /-- func 2's defined type: four `i32` parameters, one `i32` result, a one-member group. -/
-def decType : DefType := ⟨[⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
+def decType : DefType := ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
 
 /-- `−1` as an `i32` value: the decoder's error result before the main loop. -/
 def vNeg1 : Val := .i32 (BitVec.ofNat 32 4294967295)

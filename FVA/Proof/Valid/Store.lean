@@ -151,7 +151,8 @@ theorem AInstrT.transport {s s' : Store} {C D : Context} {i : AInstr} {st : Stac
     generalizing s' D with
   | plain hi => exact .plain (hi.transport hc)
   | refFuncAddr ha => exact .refFuncAddr (he.funcs_get ha)
-  | refExternAddr => exact .refExternAddr
+  | refExternAddr hv => exact .refExternAddr (he.heapType_isSome hv)
+  | refAnyAddr hv => exact .refAnyAddr (he.heapType hv)
   | refNullAddr => exact .refNullAddr
   | refExnAddr ha => exact .refExnAddr (Nat.lt_of_lt_of_le ha he.exns_length)
   | trap => exact .trap
@@ -179,5 +180,25 @@ theorem ASeqT.transport {s s' : Store} {C D : Context} {es : List AInstr} {st : 
   | append_singleton es e ih =>
     obtain ⟨p, x, y, z, hout, hs, hm, hi⟩ := ASeqT.snoc_iff.mp hs
     exact .sub (.snoc (ih _ hs) hm (hi.transport he (hc.after _))) hout
+
+theorem fieldVal_extends {s s' : Store} (he : s.Extends s') {fv : FieldVal} {t : StorageType}
+    (h : FieldVal.HasType s fv t) : FieldVal.HasType s' fv t := by
+  cases fv <;> cases t <;> simp only [FieldVal.HasType] at h ⊢
+  · exact he.value h
+  · exact h
+
+/-- The heap's typing survives a store extension that keeps the heap. -/
+theorem StoreOK.heap_extends {s s' : Store} (h : StoreOK s) (he : s.Extends s')
+    (hheap : s'.heap = s.heap) :
+    (∀ si ∈ s'.heap.structs, si.type.Ok ∧ ∃ fts, si.type.comp = some (.struct fts) ∧
+      List.Forall₂ (fun fv ft => FieldVal.HasType s' fv ft.storage) si.fields fts) ∧
+    (∀ ai ∈ s'.heap.arrays, ai.type.Ok ∧ ∃ ft, ai.type.comp = some (.array ft) ∧
+      ∀ fv ∈ ai.elems, FieldVal.HasType s' fv ft.storage) := by
+  rw [hheap]
+  refine ⟨fun si hsi => ?_, fun ai hai => ?_⟩
+  · obtain ⟨hok, fts, hc, hfs⟩ := h.structs si hsi
+    exact ⟨hok, fts, hc, hfs.imp fun _ _ hf => fieldVal_extends he hf⟩
+  · obtain ⟨hok, ft, hc, hfs⟩ := h.arrays ai hai
+    exact ⟨hok, ft, hc, fun fv hfv => fieldVal_extends he (hfs fv hfv)⟩
 
 end FVA.Wasm.Valid

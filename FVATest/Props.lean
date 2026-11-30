@@ -137,7 +137,8 @@ def module (s : Nat) : Gen Module := do
   -- recursion groups of one type dominate, as in compiled code; `[]` and larger groups encode
   -- through `rec`
   let types ← listOf s do
-    if (← below 3) = 0 then listOf 3 funcType else return [← funcType]
+    if (← below 3) = 0 then listOf 3 (SubType.ofFunc <$> funcType)
+    else return [.ofFunc (← funcType)]
   let imports ← listOf s do
     let desc ← match ← below 5 with
       | 0 => pure (ImportDesc.func (← u32))

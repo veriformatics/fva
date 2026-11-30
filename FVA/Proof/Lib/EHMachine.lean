@@ -91,7 +91,8 @@ def mainXBody : Expr :=
 /-- U28b's store + function 3 = `mainX`. -/
 def pmstore : MStore :=
   MStore.ofStore { EHExamples.store with
-    funcs := EHExamples.store.funcs ++ [.wasm ⟨[i32I32], 0⟩ EHExamples.inst ⟨0, [], mainXBody⟩] }
+    funcs := EHExamples.store.funcs ++
+      [.wasm ⟨[.ofFunc i32I32], 0⟩ EHExamples.inst ⟨0, [], mainXBody⟩] }
 
 theorem pmstore_inv : pmstore.Inv := by
   intro mm hm
@@ -196,14 +197,14 @@ def mainT : FuncType := ⟨[], [.num .i32]⟩
 
 /-- Host function 0 (host id 0), module function 1, host function 2 (host id 1); tag 0. -/
 def hinst : ModuleInst :=
-  { types := [⟨[unitT], 0⟩, ⟨[mainT], 0⟩], funcs := [0, 1, 2], tags := [0] }
+  { types := [⟨[.ofFunc unitT], 0⟩, ⟨[.ofFunc mainT], 0⟩], funcs := [0, 1, 2], tags := [0] }
 
 /-- A process store running `body` as function 1. -/
 def hstore (body : Expr) : MStore where
   base :=
-    { tags := [⟨⟨[unitT], 0⟩⟩]
-      funcs := [.host ⟨[unitT], 0⟩ 0, .wasm ⟨[mainT], 0⟩ hinst ⟨1, [], body⟩,
-        .host ⟨[unitT], 0⟩ 1] }
+    { tags := [⟨⟨[.ofFunc unitT], 0⟩⟩]
+      funcs := [.host ⟨[.ofFunc unitT], 0⟩ 0, .wasm ⟨[.ofFunc mainT], 0⟩ hinst ⟨1, [], body⟩,
+        .host ⟨[.ofFunc unitT], 0⟩ 1] }
   mems := []
 
 theorem hstore_inv (body : Expr) : (hstore body).Inv := by
@@ -265,11 +266,11 @@ theorem exitInHandler :
 def i32T : FuncType := ⟨[.num .i32], []⟩
 
 /-- The callee's instance names tag address 0 by index 1. -/
-def calleeInst : ModuleInst := { types := [⟨[i32T], 0⟩], funcs := [0], tags := [1, 0] }
+def calleeInst : ModuleInst := { types := [⟨[.ofFunc i32T], 0⟩], funcs := [0], tags := [1, 0] }
 
 /-- The caller's instance names tag address 0 by index 0 and calls the callee. -/
 def callerInst : ModuleInst :=
-  { types := [⟨[i32T], 0⟩, ⟨[mainT], 0⟩], funcs := [0, 1], tags := [0, 1] }
+  { types := [⟨[.ofFunc i32T], 0⟩, ⟨[.ofFunc mainT], 0⟩], funcs := [0, 1], tags := [0, 1] }
 
 /-- The caller: local 0 := 9 inside the `try_table`, then `callee 30`; its tag-0 clause branches
 with the payload; after the block, payload + local 0. -/
@@ -283,9 +284,9 @@ def callerBody : Expr :=
 with its argument), function 1 = the caller. -/
 def tstore : MStore where
   base :=
-    { tags := [⟨⟨[i32T], 0⟩⟩, ⟨⟨[i32T], 0⟩⟩]
-      funcs := [.wasm ⟨[i32T], 0⟩ calleeInst ⟨0, [], [.localGet 0, .throw 1]⟩,
-        .wasm ⟨[mainT], 0⟩ callerInst ⟨1, [(1, .num .i32)], callerBody⟩] }
+    { tags := [⟨⟨[.ofFunc i32T], 0⟩⟩, ⟨⟨[.ofFunc i32T], 0⟩⟩]
+      funcs := [.wasm ⟨[.ofFunc i32T], 0⟩ calleeInst ⟨0, [], [.localGet 0, .throw 1]⟩,
+        .wasm ⟨[.ofFunc mainT], 0⟩ callerInst ⟨1, [(1, .num .i32)], callerBody⟩] }
   mems := []
 
 theorem tstore_inv : tstore.Inv := by

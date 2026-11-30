@@ -1,7 +1,7 @@
 import FVA.Impl.Exec.Process
 import FVA.Proof.Exec.MachineSys
 import FVA.Proof.Exec.Instantiate
-import FVA.Proof.Valid.InstantiateUnique
+import FVA.Spec.Valid.Module
 
 /-!
 # Unique-step instantiation (contract U29b T3)
@@ -159,28 +159,24 @@ theorem sysMust_forward_uniq {W : World} {fits : Bool} {Q : SysOutcome W.St → 
 /-- The pieces of a successful `instantiateU`. -/
 theorem instantiateU_some {fuel : Nat} {s ms : MStore} {m : Module} {imports : List ExternVal}
     {inst : ModuleInst} (h : instantiateU fuel s m imports = some (ms, inst)) :
-    ∃ g t e m', Ref.initCandidates fuel s.abs m imports = some (g, t, e) ∧
-      Ref.initAgrees fuel s.abs m imports g t e = true ∧
+    ∃ s₃ g t e m', Ref.prepareVals fuel s.abs m imports = some (s₃, g, t, e) ∧
       MState.runU false fuel
-        { store := (s.alloc m imports g t e).1, frame := ⟨[], (s.alloc m imports g t e).2⟩,
+        { store := (s.alloc s₃ m imports g t e).1, frame := ⟨[], (s.alloc s₃ m imports g t e).2⟩,
           stack := [], code := (initCode m).map .plain, ctl := [] } = (m', false) ∧
       m'.ending = .returned [] ∧ ms = m'.store ∧ inst = m'.frame.inst := by
   unfold instantiateU at h
-  cases hc : Ref.initCandidates fuel s.abs m imports with
-  | none => simp [hc] at h
+  cases hp : Ref.prepareVals fuel s.abs m imports with
+  | none => simp [hp] at h
   | some p =>
-  obtain ⟨g, t, e⟩ := p
-  cases ha : Ref.initAgrees fuel s.abs m imports g t e with
-  | false => simp [hc, ha, guard] at h
-  | true =>
-  simp [hc, ha, guard] at h
+  obtain ⟨s₃, g, t, e⟩ := p
+  simp only [hp, bind, Option.bind_some] at h
   split at h
   · rename_i m' hr
     split at h
     · simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       rename_i hend
-      exact ⟨g, t, e, m', rfl, ha, hr, hend, rfl, rfl⟩
+      exact ⟨s₃, g, t, e, m', rfl, hr, hend, rfl, rfl⟩
     · cases h
   · cases h
 
@@ -189,60 +185,57 @@ theorem instantiateU_instantiate {fuel : Nat} {s ms : MStore} {m : Module}
     {imports : List ExternVal} {inst : ModuleInst}
     (h : instantiateU fuel s m imports = some (ms, inst)) :
     instantiate fuel s m imports = some (ms, inst) := by
-  obtain ⟨g, t, e, m', hc, ha, hr, hend, rfl, rfl⟩ := instantiateU_some h
+  obtain ⟨s₃, g, t, e, m', hp, hr, hend, rfl, rfl⟩ := instantiateU_some h
   have hrun := runU_run fuel hr (step_none_of_ending hend)
-  simp [instantiate, initRun, hc, ha, guard, hrun, hend]
+  simp [instantiate, initRun, hp, hrun, hend]
 
 /-- A unique-step instantiation keeps the store invariant. -/
 theorem instantiateU_inv {fuel : Nat} {s ms : MStore} {m : Module} {imports : List ExternVal}
     {inst : ModuleInst} (hi : s.Inv) (hmem : ∀ lim ∈ m.mems, lim.min ≤ 2 ^ 16)
     (h : instantiateU fuel s m imports = some (ms, inst)) : ms.Inv := by
-  obtain ⟨g, t, e, m', -, -, hr, -, rfl, -⟩ := instantiateU_some h
-  exact runU_inv fuel (m := MState.mk (s.alloc m imports g t e).1
-    ⟨[], (s.alloc m imports g t e).2⟩ [] ((initCode m).map .plain) [])
-    (alloc_inv hi hmem imports g t e) hr
+  obtain ⟨s₃, g, t, e, m', -, hr, -, rfl, -⟩ := instantiateU_some h
+  exact runU_inv fuel (m := MState.mk (s.alloc s₃ m imports g t e).1
+    ⟨[], (s.alloc s₃ m imports g t e).2⟩ [] ((initCode m).map .plain) [])
+    (alloc_inv hi hmem s₃ imports g t e) hr
 
 /-- A valid module's memories fit 2^16 pages. -/
 theorem mems_fit {m : Module} (hv : Valid.ModuleValid m) : ∀ lim ∈ m.mems, lim.min ≤ 2 ^ 16 :=
   fun lim hlim => (hv.mems lim hlim).1
 
 /-- Contract U29b T3: a unique-step instantiation of a valid module is the only one — every
-`Instantiated` witness ends in its store, with its instance. -/
+`Instantiated` witness ends in its store, with its instance (the preparation is every
+`Prepared` witness's: `Ref.prepareVals_unique`). -/
 theorem instantiateU_unique {H : HostSem} {fuel : Nat} {s ms : MStore} {m : Module}
     {imports : List ExternVal} {inst : ModuleInst} (hi : s.Inv) (hv : Valid.ModuleValid m)
     (h : instantiateU fuel s m imports = some (ms, inst)) {s' : Store} {inst' : ModuleInst}
     (h' : Instantiated H m s.abs imports s' inst') : s' = ms.abs ∧ inst' = inst := by
   have hmem := mems_fit hv
-  obtain ⟨hm, g', t', e', s₁', halloc', hg', ht', he', hsteps'⟩ := h'
-  obtain ⟨rfl, rfl⟩ : (allocModule s.abs m imports g' t' e').1 = s₁' ∧
-      (allocModule s.abs m imports g' t' e').2 = inst' :=
-    ⟨congrArg Prod.fst halloc', congrArg Prod.snd halloc'⟩
-  have hsound := instantiate_sound (H := H) hi hmem hm (instantiateU_instantiate h)
-  obtain ⟨g, t, e, m', -, ha, hr, hend, rfl, rfl⟩ := instantiateU_some h
-  obtain ⟨rfl, rfl, rfl⟩ := Valid.InitProof.init_values_unique hv hm
-    (Ref.initAgrees_sound (H := H) ha) ⟨hg', ht', he'⟩
-  obtain ⟨-, g₂, t₂, e₂, s₂, halloc₂, -⟩ := hsound
-  have hinst : m'.frame.inst = (allocModule s.abs m imports g t e).2 :=
-    (congrArg Prod.snd halloc₂).symm.trans (Valid.InitProof.alloc_inst_eq _ _ _ _ _ _ _ _ _)
-  refine ⟨?_, hinst.symm⟩
-  obtain ⟨hs₁, hinst₁⟩ := alloc_abs s m imports g t e
-  have hi₀ : MState.Inv (MState.mk (s.alloc m imports g t e).1
-      ⟨[], (s.alloc m imports g t e).2⟩ [] ((initCode m).map .plain) []) :=
-    alloc_inv hi hmem imports g t e
+  obtain ⟨hm, s₁', hp', hsteps'⟩ := h'
+  obtain ⟨s₃, g, t, e, m', hp, hr, hend, rfl, rfl⟩ := instantiateU_some h
+  have hu := Ref.prepareVals_unique hp hp'
+  obtain ⟨hs₁, hinst₁⟩ := alloc_abs s (Ref.prepareVals_mems hp) m imports g t e
+  have he₁ : s₁' = (s.alloc s₃ m imports g t e).1.abs := by rw [hs₁]; exact congrArg Prod.fst hu
+  have hi₁ : inst' = (s.alloc s₃ m imports g t e).2 := by rw [hinst₁]; exact congrArg Prod.snd hu
+  subst he₁ hi₁
+  have hi₀ : MState.Inv (MState.mk (s.alloc s₃ m imports g t e).1
+      ⟨[], (s.alloc s₃ m imports g t e).2⟩ [] ((initCode m).map .plain) []) :=
+    alloc_inv hi hmem s₃ imports g t e
   have hfin : Final m'.abs (.returned m'.store.abs []) := by
     obtain ⟨hctl, hcode, hstk⟩ := ending_returned hend
     refine ⟨rfl, ?_⟩
     simp [abs_eq_wrapC, wrapC, wrap, hctl, hcode, hstk]
   have hmust := machineRun_must (H := H) (Q := (· = .returned m'.store.abs [])) hi₀ hr hfin rfl
-  have habs₀ : (MState.mk (s.alloc m imports g t e).1 ⟨[], (s.alloc m imports g t e).2⟩ []
+  have habs₀ : (MState.mk (s.alloc s₃ m imports g t e).1 ⟨[], (s.alloc s₃ m imports g t e).2⟩ []
       ((initCode m).map .plain) []).abs =
-      ⟨(allocModule s.abs m imports g t e).1, ⟨[], (allocModule s.abs m imports g t e).2⟩,
+      ⟨(s.alloc s₃ m imports g t e).1.abs, ⟨[], (s.alloc s₃ m imports g t e).2⟩,
         (initCode m).map .plain⟩ := by
-    rw [← hs₁, ← hinst₁]
     simp [abs_eq_wrapC, wrapC, wrap]
   rw [habs₀] at hmust
   have hq := hmust.final hsteps' (o := .returned s' []) ⟨rfl, rfl⟩
   simp only [Outcome.returned.injEq, and_true] at hq
-  exact hq
+  refine ⟨hq, ?_⟩
+  obtain ⟨-, s₂, hp₂, -⟩ := instantiate_sound (H := H) hi hmem hm (instantiateU_instantiate h)
+  rw [hinst₁]
+  exact (congrArg Prod.snd (Ref.prepareVals_unique hp hp₂)).symm
 
 end FVA.Wasm.Exec.Machine

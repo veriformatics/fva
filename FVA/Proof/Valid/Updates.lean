@@ -29,7 +29,7 @@ private theorem elem_extends_refl (e : ElemInst) : e.Extends e := ⟨rfl, Or.inl
 private theorem data_extends_refl (d : DataInst) : d.Extends d := Or.inl rfl
 
 private theorem reassemble {s s' : Store} (he : s.Extends s') (htags : s'.tags = s.tags)
-    (hexns : s'.exns = s.exns) (h : StoreOK s)
+    (hexns : s'.exns = s.exns) (hheap : s'.heap = s.heap) (h : StoreOK s)
     (hf : ∀ fi ∈ s'.funcs, FuncInstOK s fi)
     (ht : ∀ ti ∈ s'.tables, ti.type.Ok ∧ (ValType.ref ti.type.elem).Closed 0 ∧
       ti.elem.length = ti.type.limits.min ∧
@@ -41,7 +41,8 @@ private theorem reassemble {s s' : Store} (he : s.Extends s') (htags : s'.tags =
     StoreOK s' := by
   refine ⟨by rw [htags]; exact h.tags, fun fi hfi => (hf fi hfi).extends he, ?_, hm,
     fun gi hgi => ⟨(hg gi hgi).1, he.value (hg gi hgi).2⟩,
-    fun ei hei => ⟨(hel ei hei).1, fun r hr => he.value ((hel ei hei).2 r hr)⟩, ?_⟩
+    fun ei hei => ⟨(hel ei hei).1, fun r hr => he.value ((hel ei hei).2 r hr)⟩, ?_,
+    (h.heap_extends he hheap).1, (h.heap_extends he hheap).2⟩
   · intro ti hti
     obtain ⟨hok, hcl, hlen, href⟩ := ht ti hti
     exact ⟨hok, hcl, hlen, fun r hr => he.value (href r hr)⟩
@@ -57,7 +58,7 @@ theorem StoreOK.setMem {s : Store} (h : StoreOK s) {a : Nat} {m m' : MemInst}
   have hs : s.Extends (s.setMem a m') :=
     ⟨hr.1, hr.2.1, listExtends_set mem_extends_refl ha he,
       hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2⟩
-  exact ⟨hs, reassemble hs rfl rfl h h.funcs h.tables (forall_set h.mems hm) h.globals h.elems⟩
+  exact ⟨hs, reassemble hs rfl rfl rfl h h.funcs h.tables (forall_set h.mems hm) h.globals h.elems⟩
 
 theorem StoreOK.setTable {s : Store} (h : StoreOK s) {a : Nat} {t t' : TableInst}
     (ha : s.tables[a]? = some t) (he : t.Extends t')
@@ -68,7 +69,7 @@ theorem StoreOK.setTable {s : Store} (h : StoreOK s) {a : Nat} {t t' : TableInst
   have hs : s.Extends (s.setTable a t') :=
     ⟨hr.1, listExtends_set table_extends_refl ha he, hr.2.2.1,
       hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2⟩
-  exact ⟨hs, reassemble hs rfl rfl h h.funcs (forall_set h.tables ht) h.mems h.globals h.elems⟩
+  exact ⟨hs, reassemble hs rfl rfl rfl h h.funcs (forall_set h.tables ht) h.mems h.globals h.elems⟩
 
 theorem StoreOK.setGlobal {s : Store} (h : StoreOK s) {a : Nat} {g : GlobalInst} {v : Val}
     (ha : s.globals[a]? = some g) (hmut : g.type.mutability = .var)
@@ -80,7 +81,7 @@ theorem StoreOK.setGlobal {s : Store} (h : StoreOK s) {a : Nat} {g : GlobalInst}
     ⟨hr.1, hr.2.1, hr.2.2.1,
       listExtends_set global_extends_refl ha ⟨rfl, Or.inl hmut⟩,
       hr.2.2.2.2.1, hr.2.2.2.2.2⟩
-  exact ⟨hs, reassemble hs rfl rfl h h.funcs h.tables h.mems
+  exact ⟨hs, reassemble hs rfl rfl rfl h h.funcs h.tables h.mems
     (forall_set h.globals ⟨(h.globals g (List.mem_of_getElem? ha)).1, hv⟩) h.elems⟩
 
 theorem StoreOK.dropElem {s : Store} (h : StoreOK s) {a : Nat} {e : ElemInst}
@@ -91,7 +92,7 @@ theorem StoreOK.dropElem {s : Store} (h : StoreOK s) {a : Nat} {e : ElemInst}
   have hs : s.Extends { s with elems := s.elems.set a { e with elem := [] } } :=
     ⟨hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1,
       listExtends_set elem_extends_refl ha ⟨rfl, Or.inr rfl⟩, hr.2.2.2.2.2⟩
-  exact ⟨hs, reassemble hs rfl rfl h h.funcs h.tables h.mems h.globals
+  exact ⟨hs, reassemble hs rfl rfl rfl h h.funcs h.tables h.mems h.globals
     (forall_set h.elems ⟨(h.elems e (List.mem_of_getElem? ha)).1, by simp⟩)⟩
 
 theorem StoreOK.dropData {s : Store} (h : StoreOK s) {a : Nat} {d : DataInst}
@@ -102,7 +103,7 @@ theorem StoreOK.dropData {s : Store} (h : StoreOK s) {a : Nat} {d : DataInst}
   have hs : s.Extends { s with datas := s.datas.set a { data := [] } } :=
     ⟨hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1,
       listExtends_set data_extends_refl ha (Or.inr rfl), hr.2.2.2.2.2.2⟩
-  exact ⟨hs, reassemble hs rfl rfl h h.funcs h.tables h.mems h.globals h.elems⟩
+  exact ⟨hs, reassemble hs rfl rfl rfl h h.funcs h.tables h.mems h.globals h.elems⟩
 
 theorem StoreOK.writeMem {s : Store} (h : StoreOK s) {a : Nat} {m : MemInst}
     (ha : s.mems[a]? = some m) (ea k v : Nat) :
@@ -183,10 +184,11 @@ theorem StoreOK.addExn {s : Store} (h : StoreOK s) {ta : Nat} {ti : TagInst} {ts
   have hs : s.Extends { s with exns := s.exns ++ [⟨ta, vs⟩] } :=
     ⟨hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2.1, hr.2.2.2.2.2.2.1,
       fun i x hx => ⟨x, List.getElem?_append_left (List.getElem?_eq_some_iff.mp hx).1 ▸ hx,
-        rfl⟩⟩
+        rfl⟩, hr.2.2.2.2.2.2.2.2⟩
   refine ⟨hs, h.tags, fun fi hfi => (h.funcs fi hfi).extends hs, ?_, h.mems,
     fun gi hgi => ⟨(h.globals gi hgi).1, hs.value (h.globals gi hgi).2⟩,
-    fun ei hei => ⟨(h.elems ei hei).1, fun r hr => hs.value ((h.elems ei hei).2 r hr)⟩, ?_⟩
+    fun ei hei => ⟨(h.elems ei hei).1, fun r hr => hs.value ((h.elems ei hei).2 r hr)⟩, ?_,
+    (h.heap_extends hs rfl).1, (h.heap_extends hs rfl).2⟩
   · intro ti' hti'
     obtain ⟨hok, hcl, hlen, href⟩ := h.tables ti' hti'
     exact ⟨hok, hcl, hlen, fun r hr => hs.value (href r hr)⟩

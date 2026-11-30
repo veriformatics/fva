@@ -25,6 +25,7 @@ subjects=(
 	"FVATest.Subjects.WasiExit FVATest.Subjects.WasiExit.Spec FVATest.Subjects.WasiExit.Lifted 10"
 	"FVATest.Subjects.WasiGc.Proof FVATest.Subjects.WasiGc.Spec FVATest.Subjects.WasiGc.Lifted 18"
 	"FVATest.Subjects.CppEH.Proof FVATest.Subjects.CppEH.Spec FVATest.Subjects.CppEH.Lifted 13 mem=10/15"
+	"FVATest.Subjects.JavaReverse.Proof FVATest.Subjects.JavaReverse.Spec FVATest.Subjects.JavaReverse.Lifted 7"
 )
 # rows whose fva trust replay runs on the schedule (Decisions D28 gate placement; U29d E5 on a
 # hosted runner: fromtext's whole run replayed, fva trust default 3,931 s, paranoid 6,378 s; limit =
@@ -57,12 +58,14 @@ proofs=(FVATest.Subjects.Lz4C.ExtDirect FVATest.Subjects.Lz4C.ExtRefine
 negs=(FVATest.Subjects.Lz4Wasm.Neg.EndClause FVATest.Subjects.Lz4Wasm.Neg.Byte
 	FVATest.Subjects.GlmIround.Neg.Ret FVATest.Subjects.Tmm.Neg.Same FVATest.Subjects.Tmm.Neg.Exact
 	FVATest.Subjects.WasiExit.Neg.Exit7 FVATest.Subjects.WasiGc.Neg.Byte
-	FVATest.Subjects.CppEH.Neg.Odd FVATest.Subjects.CppEH.Neg.Even FVATest.Subjects.Bustools.Neg.Start)
+	FVATest.Subjects.CppEH.Neg.Odd FVATest.Subjects.CppEH.Neg.Even FVATest.Subjects.Bustools.Neg.Start
+	FVATest.Subjects.JavaReverse.Neg.Ident)
 # negatives that count only as the kernel's rejection of their named declaration (U29f E3: a missing
 # module, import or other error never credits one): module → the first error's text
 declare -A negerr=(
 	["FVATest.Subjects.Bustools.Neg.Start"]="(kernel) declaration type mismatch, 'Subjects.Bustools.Neg.start_neg."
 	["FVATest.Subjects.Bustools.Neg.Byte"]="(kernel) declaration type mismatch, 'Subjects.Bustools.Neg.out_neg."
+	["FVATest.Subjects.JavaReverse.Neg.Ident"]="(kernel) declaration type mismatch, 'Subjects.JavaReverse.Neg.ident_neg."
 )
 
 # CI fan-out: each directory's rows, proof roots, negatives + own checks (`blocks`, guarded by
@@ -74,6 +77,7 @@ declare -A shard=(
 	[EdgerCpm]=1
 	[GlmCall]=2
 	[GlmIround]=2
+	[JavaReverse]=2
 	[Tmm]=2
 	[Lz4C]=3
 	[Lz4Wasm]=3
@@ -169,7 +173,7 @@ if ! lake --wfail build fva >"$tmp/build" 2>&1; then
 fi
 for lift in EdgerCpm/edgeR.so:EdgerCpm Lz4Wasm/lz4-block-codec.wasm:Lz4Wasm Lz4C/lz4-c.wasm:Lz4C \
 	Lz4C/O1/lz4-c-O1.wasm:Lz4C.O1 GlmIround/glm-iround.wasm:GlmIround CppEH/eh.wasm:CppEH \
-	Bustools/bustools-count.wasm:Bustools; do
+	Bustools/bustools-count.wasm:Bustools JavaReverse/r1.wasm:JavaReverse; do
 	bin=FVATest/Subjects/${lift%%:*} ns=Subjects.${lift#*:}.Lifted
 	"$fva" lift "$bin" "$tmp/Lifted.lean" --ns "$ns" >/dev/null || exit 2
 	cmp -s "$tmp/Lifted.lean" "${bin%/*}/Lifted.lean" || cp "$tmp/Lifted.lean" "${bin%/*}/Lifted.lean" ||

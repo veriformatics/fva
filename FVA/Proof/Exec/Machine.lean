@@ -230,6 +230,21 @@ theorem Sim.notUnique {m m' : MState} {k : Nat} (h : stepN k m.abs = some m'.abs
     (hu : ∀ fits, Ref.uniqueStep fits m.abs = false) : Sim m m' :=
   ⟨k, h, fun fits h' => by rw [hu] at h'; cases h'⟩
 
+theorem gcStep_mems {S S' : Store} {f f' : Frame} {i : Instr} {stk stk' : List Val}
+    {out : List AInstr} (h : Ref.gcStep S f i stk = some (S', f', stk', out)) :
+    S'.mems = S.mems := by
+  fun_cases Ref.gcStep S f i stk <;>
+    simp_all only [Ref.gcStep, Option.map_eq_some_iff, Option.bind_eq_some_iff,
+      Bool.cond_true, Bool.cond_false, Option.some.injEq, Prod.mk.injEq, reduceCtorEq]
+  all_goals first
+    | (obtain ⟨_, _, rfl, _⟩ := h; rfl)
+    | exact congrArg Store.mems (Ref.arrayFillStep_sound (H := fun _ _ _ _ => False) h).1
+    | exact congrArg Store.mems (Ref.arrayCopyStep_sound (H := fun _ _ _ _ => False) h).1
+    | exact congrArg Store.mems (Ref.arrayInitElemStep_sound (H := fun _ _ _ _ => False) h).1
+    | exact congrArg Store.mems (Ref.arrayInitDataStep_sound (H := fun _ _ _ _ => False) h).1
+    | aesop (add norm simp [Store.addStruct, Store.addArray, Store.setStruct, Store.setArray])
+
+set_option maxHeartbeats 2000000 in
 theorem instrStep_mems {S S' : Store} {f f' : Frame} {i : Instr} {stk stk' : List Val}
     {out : List AInstr} (h : Ref.instrStep S f i stk = some (S', f', stk', out))
     (hs : ∀ t m, i ≠ .store t m) (hp : ∀ w p m, i ≠ .storePacked w p m)
@@ -239,6 +254,7 @@ theorem instrStep_mems {S S' : Store} {f f' : Frame} {i : Instr} {stk stk' : Lis
       Bool.cond_true, Bool.cond_false, Option.some.injEq, Prod.mk.injEq, reduceCtorEq,
       ne_eq, not_false_eq_true, imp_false, not_true_eq_false]
   all_goals first
+    | exact gcStep_mems h
     | (obtain ⟨_, _, rfl, _⟩ := h; rfl)
     | aesop (add norm simp [Store.setTable])
 
@@ -590,9 +606,9 @@ theorem instrStep_store_shape {S : Store} {f : Frame} {t : NumType} {ma : MemArg
     ∃ v x rest, stk = v :: .i32 x :: rest := by
   match stk, h with
   | v :: .i32 x :: rest, _ => exact ⟨v, x, rest, rfl⟩
-  | [], h | [_], h => simp [Ref.instrStep] at h
+  | [], h | [_], h => simp [Ref.instrStep, Ref.gcStep] at h
   | _ :: .i64 _ :: _, h | _ :: .f32 _ :: _, h | _ :: .f64 _ :: _, h | _ :: .ref _ :: _, h =>
-    simp [Ref.instrStep] at h
+    simp [Ref.instrStep, Ref.gcStep] at h
 
 theorem instrStep_storePacked_shape {S : Store} {f : Frame} {w : Width} {p : PackSize}
     {ma : MemArg} {stk : List Val} {r : Store × Frame × List Val × List AInstr}
@@ -600,17 +616,18 @@ theorem instrStep_storePacked_shape {S : Store} {f : Frame} {w : Width} {p : Pac
     ∃ v x rest, stk = v :: .i32 x :: rest := by
   match stk, h with
   | v :: .i32 x :: rest, _ => exact ⟨v, x, rest, rfl⟩
-  | [], h | [_], h => simp [Ref.instrStep] at h
+  | [], h | [_], h => simp [Ref.instrStep, Ref.gcStep] at h
   | _ :: .i64 _ :: _, h | _ :: .f32 _ :: _, h | _ :: .f64 _ :: _, h | _ :: .ref _ :: _, h =>
-    simp [Ref.instrStep] at h
+    simp [Ref.instrStep, Ref.gcStep] at h
 
 theorem instrStep_grow_shape {S : Store} {f : Frame} {stk : List Val}
     {r : Store × Frame × List Val × List AInstr}
     (h : Ref.instrStep S f .memoryGrow stk = some r) : ∃ n rest, stk = .i32 n :: rest := by
   match stk, h with
   | .i32 n :: rest, _ => exact ⟨n, rest, rfl⟩
-  | [], h => simp [Ref.instrStep] at h
-  | .i64 _ :: _, h | .f32 _ :: _, h | .f64 _ :: _, h | .ref _ :: _, h => simp [Ref.instrStep] at h
+  | [], h => simp [Ref.instrStep, Ref.gcStep] at h
+  | .i64 _ :: _, h | .f32 _ :: _, h | .f64 _ :: _, h | .ref _ :: _, h =>
+    simp [Ref.instrStep, Ref.gcStep] at h
 
 theorem instrStep_load {S : Store} {f : Frame} {t : NumType} {ma : MemArg} {x : BitVec 32}
     {stk : List Val} {a : Nat} {mem : MemInst} (hm : Ref.mem0 S f = some (a, mem)) :
@@ -1737,23 +1754,23 @@ theorem abs_ofInvoke (s : MStore) (a : Nat) (args : List Val) :
     (MState.ofInvoke s a args).abs = invokeConfig s.abs a args := by
   simp [MState.ofInvoke, abs_eq_wrapC, wrapC, wrap, invokeConfig]
 
-theorem alloc_abs (s : MStore) (m : Module) (imports : List ExternVal) (gvals : List Val)
-    (trefs : List Ref) (erefs : List (List Ref)) :
-    (s.alloc m imports gvals trefs erefs).1.abs =
-        (allocModule s.abs m imports gvals trefs erefs).1 ∧
-      (s.alloc m imports gvals trefs erefs).2 =
-        (allocModule s.abs m imports gvals trefs erefs).2 := by
+theorem alloc_abs (s : MStore) {s₃ : Store} (hs₃ : s₃.mems = s.abs.mems) (m : Module)
+    (imports : List ExternVal) (gvals : List Val) (trefs : List Ref) (erefs : List (List Ref)) :
+    (s.alloc s₃ m imports gvals trefs erefs).1.abs =
+        (allocModule { s₃ with globals := s.abs.globals } m imports gvals trefs erefs).1 ∧
+      (s.alloc s₃ m imports gvals trefs erefs).2 =
+        (allocModule { s₃ with globals := s.abs.globals } m imports gvals trefs erefs).2 := by
   refine ⟨?_, rfl⟩
-  simp only [MStore.alloc, MStore.abs, List.map_append, List.map_map]
-  congr 1
-  congr 1
+  simp only [MStore.abs] at hs₃
+  simp only [MStore.alloc, MStore.abs, allocModule, List.map_append, List.map_map, hs₃]
+  congr 2
   apply List.map_congr_left
   intro lim _
   exact MMem.alloc_abs _ _
 
 theorem alloc_inv {s : MStore} (hi : s.Inv) {m : Module} (hm : ∀ lim ∈ m.mems, lim.min ≤ 2 ^ 16)
-    (imports : List ExternVal) (gvals : List Val) (trefs : List Ref) (erefs : List (List Ref)) :
-    (s.alloc m imports gvals trefs erefs).1.Inv := by
+    (s₃ : Store) (imports : List ExternVal) (gvals : List Val) (trefs : List Ref)
+    (erefs : List (List Ref)) : (s.alloc s₃ m imports gvals trefs erefs).1.Inv := by
   intro mm hmm
   simp only [MStore.alloc, List.mem_append, List.mem_map] at hmm
   rcases hmm with hmm | ⟨lim, hlim, rfl⟩
@@ -1768,55 +1785,40 @@ theorem instantiate_sound {H : HostSem} {fuel : Nat} {s s' : MStore} {m : Module
     Instantiated H m s.abs imports s'.abs inst := by
   simp only [instantiate, initRun, bind, Option.bind_eq_some_iff] at h
   rcases h with ⟨⟨m', ex⟩, hrun, hfin⟩
-  rcases hrun with ⟨⟨gvals, trefs, erefs⟩, -, u, hu, hr⟩
-  cases u
-  simp only [guard] at hu
-  split at hu
-  · rename_i hagree
-    obtain ⟨hg, ht, he⟩ := Ref.initAgrees_sound (H := H) hagree
-    simp only [Option.some.injEq] at hr
-    obtain ⟨hs₁, hinst⟩ := alloc_abs s m imports gvals trefs erefs
-    set s₁ := (s.alloc m imports gvals trefs erefs).1
-    set inst₁ := (s.alloc m imports gvals trefs erefs).2
-    have hi₁ : s₁.Inv := alloc_inv hi hmem imports gvals trefs erefs
-    cases ex with
-    | true => simp at hfin
-    | false =>
-      simp only at hfin
-      split at hfin
-      · next vs hend =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at hfin
-        obtain ⟨rfl, rfl⟩ := hfin
-        obtain ⟨-, k, hk⟩ := run_sim fuel
-          (m := MState.mk s₁ ⟨[], inst₁⟩ [] ((initCode m).map .plain) []) hi₁ hr
-        have hsteps := stepN_steps (H := H) hk
-        have hfr := Ref.steps_frame_shape hsteps
-        simp only [MState.ending] at hend
-        split at hend
-        · next stk heqc =>
-          simp only [MState.Ending.returned.injEq] at hend
-          have hstk : m'.stack = [] := List.reverse_eq_nil_iff.mp hend
-          have habs' : m'.abs = ⟨m'.store.abs, m'.frame, []⟩ := by
-            simp [abs_eq_wrapC, wrapC, stk, heqc, hstk, wrap]
-          have habs₀ : (MState.mk s₁ ⟨[], inst₁⟩ [] ((initCode m).map .plain) []).abs =
-              ⟨s₁.abs, ⟨[], inst₁⟩, (initCode m).map .plain⟩ := by
-            simp [abs_eq_wrapC, wrapC, wrap]
-          rw [habs₀, habs'] at hsteps
-          have hfr' := Ref.steps_frame_shape hsteps
-          have hframe : m'.frame = ⟨[], inst₁⟩ := by
-            obtain ⟨hi1, hl1⟩ := hfr'
-            rcases hf : m'.frame with ⟨locs, fi⟩
-            rw [hf] at hi1 hl1
-            simp only [List.length_nil, List.length_eq_zero_iff] at hl1
-            simp_all
-          rw [hframe] at hsteps ⊢
-          refine ⟨hm, gvals, trefs, erefs, s₁.abs, ?_, ?_, ?_, ?_, hsteps⟩
-          · rw [hs₁, hinst]
-          · rw [hs₁, hinst]; exact hg
-          · rw [hs₁, hinst]; exact ht
-          · rw [hs₁, hinst]; exact he
-        all_goals contradiction
-      · contradiction
-  · contradiction
+  rcases hrun with ⟨⟨s₃, gvals, trefs, erefs⟩, hp, hr⟩
+  simp only [Option.some.injEq] at hr
+  obtain ⟨hs₁, hinst⟩ := alloc_abs s (Ref.prepareVals_mems hp) m imports gvals trefs erefs
+  set s₁ := (s.alloc s₃ m imports gvals trefs erefs).1
+  set inst₁ := (s.alloc s₃ m imports gvals trefs erefs).2
+  have hi₁ : s₁.Inv := alloc_inv hi hmem s₃ imports gvals trefs erefs
+  cases ex with
+  | true => simp at hfin
+  | false =>
+    simp only at hfin
+    split at hfin
+    · next vs hend =>
+      simp only [Option.some.injEq, Prod.mk.injEq] at hfin
+      obtain ⟨rfl, rfl⟩ := hfin
+      obtain ⟨-, k, hk⟩ := run_sim fuel
+        (m := MState.mk s₁ ⟨[], inst₁⟩ [] ((initCode m).map .plain) []) hi₁ hr
+      have hsteps := stepN_steps (H := H) hk
+      simp only [MState.ending] at hend
+      split at hend
+      · next stk heqc =>
+        simp only [MState.Ending.returned.injEq] at hend
+        have hstk : m'.stack = [] := List.reverse_eq_nil_iff.mp hend
+        have habs' : m'.abs = ⟨m'.store.abs, m'.frame, []⟩ := by
+          simp [abs_eq_wrapC, wrapC, stk, heqc, hstk, wrap]
+        have habs₀ : (MState.mk s₁ ⟨[], inst₁⟩ [] ((initCode m).map .plain) []).abs =
+            ⟨s₁.abs, ⟨[], inst₁⟩, (initCode m).map .plain⟩ := by
+          simp [abs_eq_wrapC, wrapC, wrap]
+        rw [habs₀, habs'] at hsteps
+        have hframe : m'.frame = ⟨[], inst₁⟩ := Ref.steps_empty_frame hsteps
+        rw [hframe] at hsteps ⊢
+        refine ⟨hm, s₁.abs, ?_, hsteps⟩
+        rw [hs₁, hinst]
+        exact Ref.prepareVals_sound hp
+      all_goals contradiction
+    · contradiction
 
 end FVA.Wasm.Exec.Machine

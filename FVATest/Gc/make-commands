@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+suite=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P) || exit 2
+root=$(cd -- "$suite/../.." && pwd -P) || exit 2
+export PATH="$root/.tools/bin:$PATH" LC_ALL=C
+(($# <= 1)) || exit 2
+if (($# == 1)); then
+	work=$1
+else
+	work=$(mktemp -d) || exit 2
+	trap 'rm -rf -- "$work"' EXIT
+fi
+shopt -s nullglob
+files=("$suite"/*.wast)
+((${#files[@]})) || {
+	echo 'gcexec inventory: no WAST files' >&2
+	exit 2
+}
+printf 'script\tline\ttype\texpected\tcase\tcovers\n'
+for file in "${files[@]}"; do
+	name=${file##*/}
+	stem=${name%.wast}
+	dir=$work/$stem
+	mkdir "$dir" || exit 2
+	rc=0
+	wasm-tools json-from-wast "$file" --wasm-dir "$dir" -o "$dir/$stem.json" || rc=$?
+	((rc < 128)) || exit 3
+	((rc == 0)) || exit 2
+	jq -er '.commands[] | [.line, .type] | @tsv' "$dir/$stem.json" >"$dir/commands" || exit 2
+	# json-from-wast can give the nested module's line for an assertion. Match in source order.
+	awk -F '\t' -v name="$name" '
+    function bad(msg) {print name ": " msg > "/dev/stderr"; err=1; exit 1}
+    FILENAME == ARGV[1] {
+      if ($0 ~ /^;; @case /) {
+        nf=split($0,p,/ +/)
+        if (pending || nf < 5 || p[3] !~ /^[a-z0-9-]+$/ ||
+            p[4] !~ /^[BC][1-9][0-9]*(,[BC][1-9][0-9]*)*$/ || ids[p[3]]++)
+          bad("invalid, duplicate or unattached @case at line " FNR)
+        pending=1; id=p[3]; covers=p[4]
+      }
+      if ($0 ~ /^\(/) {
+        if (!pending) bad("missing @case at line " FNR)
+        match($0,/^\([a-z_]+/)
+        source[++n]=substr($0,2,RLENGTH-1)
+        cases[n]=id; rows[n]=covers; pending=0
+      }
+      next
+    }
+    {
+      i=FNR
+      if (i > n || (source[i] != $2 && !(source[i]=="assert_trap" && $2=="assert_uninstantiable")))
+        bad("converted command disagrees with annotated source at ordinal " i)
+      print name "\t" $0 "\tpass\t" cases[i] "\t" rows[i]
+    }
+    END {if (!err && (pending || i != n || !n)) bad("inventory cardinality mismatch")}
+  ' "$file" "$dir/commands" || exit 2
+done

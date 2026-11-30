@@ -1,5 +1,5 @@
 import FVA.Spec.Valid.Module
-import FVA.Impl.TypeEq
+import FVA.Impl.Sub
 
 /-!
 # WebAssembly validator
@@ -41,22 +41,27 @@ def valSrc (k : Nat) : ValType → Bool
   | .num _ => true
   | .ref t => heapSrc k t.heap
 
+/-- A source type use naming one of the first `k` defined types (`TypeUse.Src`). -/
+def useSrc (k : Nat) : TypeUse → Bool
+  | .idx y => Nat.blt y k
+  | _ => false
+
+/-- A source storage type (`StorageType.Src`). -/
+def storageSrc (k : Nat) : StorageType → Bool
+  | .val t => valSrc k t
+  | .pack _ => true
+
+/-- A source composite type (`CompType.Src`). -/
+def compSrc (k : Nat) : CompType → Bool
+  | .func f => f.params.all (valSrc k) && f.results.all (valSrc k)
+  | .struct fs => fs.all fun f => storageSrc k f.storage
+  | .array f => storageSrc k f.storage
+
 /-- Sequentially valid recursive groups (`TypesSeq`). -/
 def typesSeq : List RecType → Nat → Bool
   | [], _ => true
-  | g :: gs, x => g.all (fun f => f.params.all (valSrc (x + g.length)) &&
-      f.results.all (valSrc (x + g.length))) && typesSeq gs (x + g.length)
-
-/-- A defined heap type below `func` (`Heaptype_sub/func`). -/
-def defFunc : HeapType → HeapType → Bool
-  | .def_ _, .abs .func => true
-  | _, _ => false
-
-/-- Boolean `ValType.Sub`. -/
-def subType : ValType → ValType → Bool
-  | .num a, .num b => a == b
-  | .ref ⟨n₁, h₁⟩, .ref ⟨n₂, h₂⟩ => (!n₁ || n₂) && (HeapType.beq h₁ h₂ || defFunc h₁ h₂)
-  | _, _ => false
+  | g :: gs, x => g.all (fun st => st.supers.all (useSrc (x + g.length)) &&
+      compSrc (x + g.length) st.comp) && typesSeq gs (x + g.length)
 
 /-- Boolean `ResultSub`: equal lengths, pointwise subtyping. -/
 def subTypes : List ValType → List ValType → Bool
@@ -96,6 +101,15 @@ def pops : List OpType → Stack → Option (List OpType × Stack)
         | some (as, rest') => some (a :: as, rest')
       else none
 
+/-- Pop `n` operands of type `t` without listing them: once the explicit operands run out, an
+unreachable frame supplies the rest as bottom (`array.new_fixed`'s count reaches `2 ^ 32 - 1`, so
+a listed signature would hold billions of entries). -/
+def popMany (t : OpType) : Nat → Stack → Option Stack
+  | 0, s => some s
+  | _ + 1, ⟨[], true⟩ => some ⟨[], true⟩
+  | _ + 1, ⟨[], false⟩ => none
+  | k + 1, ⟨a :: as, u⟩ => bif matchType a t then popMany t k ⟨as, u⟩ else none
+
 /-- Push bottom-first result types. -/
 def push (ts : List OpType) (s : Stack) : Stack :=
   { s with types := ts.reverse ++ s.types }
@@ -116,6 +130,12 @@ def finish (ts : List ValType) (s : Stack) : Bool :=
 def lookupLocal : List (Nat × LocalType) → Nat → Option LocalType
   | [], _ => none
   | (n, t) :: rest, x => bif Nat.blt x n then some t else lookupLocal rest (Nat.sub x n)
+
+/-- The nullability a conversion keeps from its operand (bottom: non-null, the most precise). -/
+def refNullOf : OpType → Option Bool
+  | .bot | .refBot => some false
+  | .val (.ref ⟨n, _⟩) => some n
+  | _ => none
 
 /-- The heap type of a reference operand (`pop_ref`): `none` = bottom. -/
 def refHeap : OpType → Option (Option HeapType)
@@ -157,6 +177,24 @@ def catchOk (C : Context) : Catch → Bool
   | .allRef l => match C.labels[l]? with
     | some lts => subTypes [exnNonNull] lts
     | none => false
+
+/-- A struct type index: its closed defined type and fields (`Expand`). -/
+def structAt (C : Context) (x : Nat) : Option (DefType × List FieldType) :=
+  (C.types[x]?).bind fun dt => match dt.comp with
+    | some (.struct fts) => some (dt, fts)
+    | _ => none
+
+/-- An array type index: its closed defined type and element field (`Expand`). -/
+def arrayAt (C : Context) (x : Nat) : Option (DefType × FieldType) :=
+  (C.types[x]?).bind fun dt => match dt.comp with
+    | some (.array ft) => some (dt, ft)
+    | _ => none
+
+/-- A numeric or packed storage type (`$unpack(zt)` a number type): array data operations. -/
+def numericStorage (st : StorageType) : Bool :=
+  match st.unpacked with
+  | .num _ => true
+  | .ref _ => false
 
 /-- Fixed-signature instructions, with all context and representation checks. -/
 def fixed (C : Context) : Instr → Option StackType
@@ -241,6 +279,78 @@ def fixed (C : Context) : Instr → Option StackType
     | none => none
     | some dt => dt.expand.map fun ft =>
         ⟨ops ft.params ++ [.val (.ref ⟨true, .def_ dt⟩)], ops ft.results⟩
+  -- aggregates (3.0 `2.3` structure + array instructions)
+  | .structNew x => (structAt C x).map fun (dt, fts) =>
+      ⟨ops (fts.map (·.storage.unpacked)), [refTo dt]⟩
+  | .structNewDefault x => (structAt C x).bind fun (dt, fts) =>
+      bif fts.all (·.storage.unpacked.defaultable) then some ⟨[], [refTo dt]⟩ else none
+  | .structGet sx x i => (structAt C x).bind fun (dt, fts) => (fts[i]?).bind fun ft =>
+      bif sx.isSome == ft.storage.isPacked then
+        some ⟨[refNullTo dt], [.val ft.storage.unpacked]⟩ else none
+  | .structSet x i => (structAt C x).bind fun (dt, fts) => (fts[i]?).bind fun ft =>
+      bif ft.mutable then some ⟨[refNullTo dt, .val ft.storage.unpacked], []⟩ else none
+  | .arrayNew x => (arrayAt C x).map fun (dt, ft) => ⟨[.val ft.storage.unpacked, i32], [refTo dt]⟩
+  | .arrayNewDefault x => (arrayAt C x).bind fun (dt, ft) =>
+      bif ft.storage.unpacked.defaultable then some ⟨[i32], [refTo dt]⟩ else none
+  | .arrayNewElem x y => match arrayAt C x, C.elems[y]? with
+    | some (dt, ft), some rt => bif storageSub (.val (.ref rt)) ft.storage then
+        some ⟨[i32, i32], [refTo dt]⟩ else none
+    | _, _ => none
+  | .arrayNewData x y => (arrayAt C x).bind fun (dt, ft) =>
+      bif numericStorage ft.storage && Nat.blt y C.datas then
+        some ⟨[i32, i32], [refTo dt]⟩ else none
+  | .arrayGet sx x => (arrayAt C x).bind fun (dt, ft) =>
+      bif sx.isSome == ft.storage.isPacked then
+        some ⟨[refNullTo dt, i32], [.val ft.storage.unpacked]⟩ else none
+  | .arraySet x => (arrayAt C x).bind fun (dt, ft) =>
+      bif ft.mutable then some ⟨[refNullTo dt, i32, .val ft.storage.unpacked], []⟩ else none
+  | .arrayLen => some ⟨[.val (.ref ⟨true, .abs .array⟩)], [i32]⟩
+  | .arrayFill x => (arrayAt C x).bind fun (dt, ft) =>
+      bif ft.mutable then some ⟨[refNullTo dt, i32, .val ft.storage.unpacked, i32], []⟩
+      else none
+  | .arrayCopy x₁ x₂ => match arrayAt C x₁, arrayAt C x₂ with
+    | some (dt₁, ft₁), some (dt₂, ft₂) =>
+      bif ft₁.mutable && storageSub ft₂.storage ft₁.storage then
+        some ⟨[refNullTo dt₁, i32, refNullTo dt₂, i32, i32], []⟩ else none
+    | _, _ => none
+  | .arrayInitElem x y => match arrayAt C x, C.elems[y]? with
+    | some (dt, ft), some rt => bif ft.mutable && storageSub (.val (.ref rt)) ft.storage then
+        some ⟨[refNullTo dt, i32, i32, i32], []⟩ else none
+    | _, _ => none
+  | .arrayInitData x y => (arrayAt C x).bind fun (dt, ft) =>
+      bif ft.mutable && numericStorage ft.storage && Nat.blt y C.datas then
+        some ⟨[refNullTo dt, i32, i32, i32], []⟩ else none
+  -- scalar + cast references (3.0 `2.3`; a test or cast expects its hierarchy's nullable top)
+  | .refI31 => some ⟨[i32], [.val (.ref ⟨false, .abs .i31⟩)]⟩
+  | .i31Get _ => some ⟨[.val (.ref ⟨true, .abs .i31⟩)], [i32]⟩
+  | .refEq => some ⟨[.val (.ref ⟨true, .abs .eq⟩), .val (.ref ⟨true, .abs .eq⟩)], [i32]⟩
+  | .refTest rt => bif heapSrc C.types.length rt.heap then
+      some ⟨[.val (.ref ⟨true, heapTop (rt.close C.types).heap⟩)], [i32]⟩ else none
+  | .refCast rt => bif heapSrc C.types.length rt.heap then
+      some ⟨[.val (.ref ⟨true, heapTop (rt.close C.types).heap⟩)],
+        [.val (.ref (rt.close C.types))]⟩ else none
+  | .brOnCast l rt₁ rt₂ => match C.labels[l]? with
+    | some lts => match lts.getLast? with
+      | some (.ref rt) =>
+        bif heapSrc C.types.length rt₁.heap && heapSrc C.types.length rt₂.heap &&
+            subType (.ref (rt₂.close C.types)) (.ref (rt₁.close C.types)) &&
+            subType (.ref (rt₂.close C.types)) (.ref rt) then
+          some ⟨ops lts.dropLast ++ [.val (.ref (rt₁.close C.types))],
+            ops lts.dropLast ++ [.val (.ref ((rt₁.close C.types).diff (rt₂.close C.types)))]⟩
+        else none
+      | _ => none
+    | none => none
+  | .brOnCastFail l rt₁ rt₂ => match C.labels[l]? with
+    | some lts => match lts.getLast? with
+      | some (.ref rt) =>
+        bif heapSrc C.types.length rt₁.heap && heapSrc C.types.length rt₂.heap &&
+            subType (.ref (rt₂.close C.types)) (.ref (rt₁.close C.types)) &&
+            subType (.ref ((rt₁.close C.types).diff (rt₂.close C.types))) (.ref rt) then
+          some ⟨ops lts.dropLast ++ [.val (.ref (rt₁.close C.types))],
+            ops lts.dropLast ++ [.val (.ref (rt₂.close C.types))]⟩
+        else none
+      | _ => none
+    | none => none
   | _ => none
 
 /-- Untyped select merges numeric or bottom operands; references require typed select. -/
@@ -285,6 +395,20 @@ def instr (C : Context) (i : Instr) (s : Stack) : Option Stack :=
     | some (a, _) => match refHeap a with
       | some h => apply ⟨[refOp true h], [refOp false h]⟩ s
       | none => none
+    | none => none
+  | .externConvertAny => match pop s with
+    | some (a, _) => match refNullOf a with
+      | some n => apply ⟨[.val (.ref ⟨n, .abs .any⟩)], [.val (.ref ⟨n, .abs .extern⟩)]⟩ s
+      | none => none
+    | none => none
+  | .anyConvertExtern => match pop s with
+    | some (a, _) => match refNullOf a with
+      | some n => apply ⟨[.val (.ref ⟨n, .abs .extern⟩)], [.val (.ref ⟨n, .abs .any⟩)]⟩ s
+      | none => none
+    | none => none
+  | .arrayNewFixed x n => match arrayAt C x with
+    | some (dt, ft) => bif Nat.blt n (2 ^ 32) then
+        (popMany (.val ft.storage.unpacked) n s).map (push [refTo dt]) else none
     | none => none
   | .select none => match pops [i32] s with
     | none => none
@@ -364,6 +488,8 @@ def expr (C : Context) (e : Expr) (ts : List ValType) : Bool :=
 /-- Constant expressions read the context's immutable globals alone. -/
 def constant (C : Context) : Instr → Bool
   | .iconst _ _ | .fconst _ _ | .refNull _ | .refFunc _ => true
+  | .refI31 | .structNew _ | .structNewDefault _ | .arrayNew _ | .arrayNewDefault _
+  | .arrayNewFixed _ _ | .anyConvertExtern | .externConvertAny => true
   | .globalGet x => match C.globals[x]? with | some ⟨.const, _⟩ => true | _ => false
   | _ => false
 
@@ -442,7 +568,8 @@ def validate (m : Module) : Bool :=
   let dts := m.defTypes
   let C := moduleContext m
   let C' := { C with globals := importGlobals dts m.imports }
-  Check.typesSeq m.types 0 && Nat.ble C.mems.length 1 &&
+  Check.typesSeq m.types 0 && m.defTypes.all (fun d => Check.memberOk d.group d.idx) &&
+    Nat.ble C.mems.length 1 &&
   m.imports.all (fun im => Check.importDesc C im.desc) &&
   m.tags.all (fun t => Check.tagType C t.type) &&
   Check.globals C' dts m.globals &&

@@ -15,7 +15,7 @@ open FVA.Wasm
 theorem _root_.FVA.Wasm.ValType.Sub.refl (t : ValType) : t.Sub t := by
   cases t with
   | num _ => rfl
-  | ref _ => exact ⟨id, .inl rfl⟩
+  | ref t => exact ⟨id, .refl t.heap⟩
 
 theorem _root_.FVA.Wasm.ValType.Sub.trans {a b c : ValType} (h₁ : a.Sub b) (h₂ : b.Sub c) :
     a.Sub c := by
@@ -24,15 +24,7 @@ theorem _root_.FVA.Wasm.ValType.Sub.trans {a b c : ValType} (h₁ : a.Sub b) (h�
   case ref.ref.ref r₁ r₂ r₃ =>
     obtain ⟨hn₁, hh₁⟩ := h₁
     obtain ⟨hn₂, hh₂⟩ := h₂
-    refine ⟨fun h => hn₂ (hn₁ h), ?_⟩
-    rcases hh₁ with he₁ | ⟨d, hd₁, hf₁⟩
-    · rcases hh₂ with he₂ | ⟨d', hd₂, hf₂⟩
-      · exact .inl (he₁.trans he₂)
-      · exact .inr ⟨d', he₁.trans hd₂, hf₂⟩
-    · rcases hh₂ with he₂ | ⟨d', hd₂, hf₂⟩
-      · exact .inr ⟨d, hd₁, he₂ ▸ hf₁⟩
-      · rw [hf₁] at hd₂
-        cases hd₂
+    exact ⟨fun h => hn₂ (hn₁ h), .trans hh₁ hh₂⟩
 
 namespace OpType.Matches
 

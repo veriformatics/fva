@@ -1206,7 +1206,7 @@ theorem step_put_load {m m' P : MState} {ps : List Pos} {ts : List (Pos × TVal)
   obtain ⟨hPm, hPb, hPf, hPs, hPc, hPk⟩ := hP'
   obtain ⟨hn0, hs0⟩ := mem0_eqv hP hinv hok
   rcases hs : m.stack with _ | ⟨v, stk⟩
-  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
+  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
   cases v
   case i32 i =>
     cases hm : m.mem0 with
@@ -1239,7 +1239,7 @@ theorem step_put_load {m m' P : MState} {ps : List Pos} {ts : List (Pos × TVal)
             Option.map_some, hsize, hb, Bool.cond_true]
         · rw [move_some, put_eq, eqv_iff]
           exact ⟨hPm, hPb, hPf, rfl, rfl, hPk⟩
-  all_goals simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
+  all_goals simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
 
 /-- `load` (packed): as `step_put_load` over `p.bits / 8` bytes. -/
 theorem step_put_loadPacked {m m' P : MState} {ps : List Pos} {ts : List (Pos × TVal)} {F : PMap}
@@ -1253,7 +1253,7 @@ theorem step_put_loadPacked {m m' P : MState} {ps : List Pos} {ts : List (Pos ×
   obtain ⟨hPm, hPb, hPf, hPs, hPc, hPk⟩ := hP'
   obtain ⟨hn0, hs0⟩ := mem0_eqv hP hinv hok
   rcases hs : m.stack with _ | ⟨v, stk⟩
-  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
+  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
   cases v
   case i32 i =>
     cases hm : m.mem0 with
@@ -1288,7 +1288,7 @@ theorem step_put_loadPacked {m m' P : MState} {ps : List Pos} {ts : List (Pos ×
             Option.map_some, hsize, hb, Bool.cond_true]
         · rw [move_some, put_eq, eqv_iff]
           exact ⟨hPm, hPb, hPf, rfl, rfl, hPk⟩
-  all_goals simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
+  all_goals simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
 
 /-! ## Writes: the written range's patches die -/
 
@@ -1512,8 +1512,8 @@ theorem step_put_store {m m' P : MState} {ps : List Pos} {ts : List (Pos × TVal
   obtain ⟨hPm, hPb, hPf, hPs, hPc, hPk⟩ := hP'
   obtain ⟨-, hs0⟩ := mem0_eqv hP hinv hok
   rcases hs : m.stack with _ | ⟨v, _ | ⟨u, stk⟩⟩
-  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
-  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
+  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
+  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
   cases u
   case i32 i =>
     cases hm : m.mem0 with
@@ -1562,7 +1562,7 @@ theorem step_put_store {m m' P : MState} {ps : List Pos} {ts : List (Pos × TVal
               hsize, hb, Bool.cond_true]
           · rw [move_some, put_eq, eqv_iff]
             exact ⟨hPm, hPb, hPf, rfl, rfl, hPk⟩
-  all_goals simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
+  all_goals simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
 
 /-- `store` (packed): as `step_put_store` over `p.bits / 8` bytes. -/
 theorem step_put_storePacked {m m' P : MState} {ps : List Pos} {ts : List (Pos × TVal)} {F : PMap}
@@ -1576,8 +1576,8 @@ theorem step_put_storePacked {m m' P : MState} {ps : List Pos} {ts : List (Pos �
   obtain ⟨hPm, hPb, hPf, hPs, hPc, hPk⟩ := hP'
   obtain ⟨-, hs0⟩ := mem0_eqv hP hinv hok
   rcases hs : m.stack with _ | ⟨v, _ | ⟨u, stk⟩⟩
-  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
-  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
+  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
+  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
   cases u
   case i32 i =>
     cases hm : m.mem0 with
@@ -1627,7 +1627,7 @@ theorem step_put_storePacked {m m' P : MState} {ps : List Pos} {ts : List (Pos �
               hsize, hb, Bool.cond_true]
           · rw [move_some, put_eq, eqv_iff]
             exact ⟨hPm, hPb, hPf, rfl, rfl, hPk⟩
-  all_goals simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
+  all_goals simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
 
 theorem move_killBytes_zero (mi d : Nat) : ∀ ts : List (Pos × TVal),
     move (killBytes mi d 0) ts = ts
@@ -1665,9 +1665,9 @@ theorem step_put_fill {m m' P : MState} {ps : List Pos} {ts : List (Pos × TVal)
   obtain ⟨hPm, hPb, hPf, hPs, hPc, hPk⟩ := hP'
   obtain ⟨-, hs0⟩ := mem0_eqv hP hinv hok
   rcases hs : m.stack with _ | ⟨u, _ | ⟨v, _ | ⟨y, stk⟩⟩⟩
-  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
-  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
-  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
+  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
+  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
+  · simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
   cases u <;> cases y
   case i32.i32 n d =>
     cases hm : m.mem0 with
@@ -1729,7 +1729,7 @@ theorem step_put_fill {m m' P : MState} {ps : List Pos} {ts : List (Pos × TVal)
             Option.bind_some, hsize, hb, Bool.cond_true]
         · rw [move_some, put_eq, eqv_iff]
           exact ⟨hPm, hPb, hPf, rfl, rfl, hPk⟩
-  all_goals simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep] at h
+  all_goals simp [MState.step, hc, hs, MState.stepPlain, Ref.toVal, Ref.instrStep, Ref.gcStep] at h
 
 /-! ## The host call (`environ_sizes_get`, contract F1 `host_put`) -/
 

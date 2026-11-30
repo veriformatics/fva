@@ -22,27 +22,29 @@ open FVA.Wasm FVA.Wasm.Exec
 def ft : FuncType := ⟨[], []⟩
 
 /-- The tags' closed defined type. -/
-def dt : DefType := ⟨[ft], 0⟩
+def dt : DefType := ⟨[.ofFunc ft], 0⟩
 
 -- imported tags keep their addresses, an alias included (`ExternVal.tags`)
 example : (allocModule { tags := [⟨dt⟩, ⟨dt⟩] }
-    { types := [[ft]], imports := [⟨"env", "a", .tag 0⟩, ⟨"env", "alias", .tag 0⟩] }
+    { types := [[.ofFunc ft]], imports := [⟨"env", "a", .tag 0⟩, ⟨"env", "alias", .tag 0⟩] }
     [.tag 1, .tag 1] [] [] []).2.tags = [1, 1] := rfl
 
 -- a module's own tag gets the address after the store's
-example : (allocModule {} { types := [[ft]], tags := [⟨0⟩] } [] [] [] []).2.tags = [0] := rfl
+example : (allocModule {} { types := [[.ofFunc ft]], tags := [⟨0⟩] } [] [] [] []).2.tags = [0] :=
+  rfl
 
 -- an imported tag alone fills the index space
 example : (allocModule { tags := [⟨dt⟩] }
-    { types := [[ft]], imports := [⟨"env", "t", .tag 0⟩] } [.tag 0] [] [] []).2.tags = [0] := rfl
+    { types := [[.ofFunc ft]], imports := [⟨"env", "t", .tag 0⟩] } [.tag 0] [] [] []).2.tags =
+      [0] := rfl
 
 -- imports come first, fresh addresses after them
 example : (allocModule { tags := [⟨dt⟩, ⟨dt⟩] }
-    { types := [[ft]], imports := [⟨"env", "t", .tag 0⟩], tags := [⟨0⟩] }
+    { types := [[.ofFunc ft]], imports := [⟨"env", "t", .tag 0⟩], tags := [⟨0⟩] }
     [.tag 1] [] [] []).2.tags = [1, 2] := rfl
 
 -- a tag export exposes the tag's address, as a tag
-example : ((allocModule {} { types := [[ft]], tags := [⟨0⟩], exports := [⟨"t", .tag 0⟩] }
+example : ((allocModule {} { types := [[.ofFunc ft]], tags := [⟨0⟩], exports := [⟨"t", .tag 0⟩] }
     [] [] [] []).2.exports.map (·.value) |>.map fun
       | .tag a => some a
       | _ => none) = [some 0] := rfl

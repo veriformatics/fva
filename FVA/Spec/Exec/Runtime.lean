@@ -4,8 +4,10 @@ import FVA.Spec.Types
 # Runtime structure (reviewed spec)
 
 Transcribes WebAssembly 2.0 §4.2 for FVA's profile, with Wasm 3.0's runtime structure
-(SpecTec `859d3232` `4.0`/`4.1`) for profile P′: values (a payload-free null, exception
-references), the store and its instances (tags, exceptions; every stored type closed), module
+(SpecTec `859d3232` `4.0`/`4.1`) for profile P″: values (a payload-free null, exception
+references, the `any` hierarchy's struct, array, `i31` + host references and `extern` wrapping
+one), the store and its instances (tags, exceptions, the heap's structs + arrays; every stored
+type closed), module
 instances, frames (a local is unset until written when its type has no default), administrative
 instructions, block contexts and configurations, plus the memory/table growth of §4.5.3. A
 memory is extensional: a page count, an optional maximum and a byte function; growth appends zero
@@ -18,13 +20,25 @@ namespace FVA.Wasm.Exec
 
 open FVA.Wasm
 
+/-- Reference payloads of the `any` hierarchy (3.0 `REF.STRUCT_ADDR`, `REF.ARRAY_ADDR`,
+`REF.I31_NUM`, `REF.HOST_ADDR`) — the non-null references `extern.convert_any` can wrap (a
+function, an exception or null never: validation types the operand `ref null? any`). -/
+inductive AnyVal where
+  | struct (a : Nat)
+  | array (a : Nat)
+  | i31 (v : BitVec 31)
+  | host (a : Nat)
+  deriving DecidableEq
+
 /-- Reference values (3.0 `ref`): null (`REF.NULL_ADDR`: one null for every type), a function
-address, an external address, an exception address. -/
+address, an exception address, an `any`-hierarchy payload, `extern` wrapping one (`REF.EXTERN`;
+a host's external reference = `extern (host a)`). `ref.eq` compares these terms (identity). -/
 inductive Ref where
   | null
   | func (a : Nat)
-  | extern (a : Nat)
   | exn (a : Nat)
+  | any (v : AnyVal)
+  | extern (v : AnyVal)
   deriving DecidableEq
 
 /-- Values (§4.2.1); floats as their bit patterns (§4.3.1). -/
@@ -127,6 +141,36 @@ structure DataInst where
   /-- Bytes. -/
   data : List UInt8
 
+/-- Stored field values (3.0 `fieldval`): a value-typed field's value, or a packed field's bits at
+its exact width (`PACK packtype iN`): a write truncates, `get_s` / `get_u` extend. -/
+inductive FieldVal where
+  | val (v : Val)
+  | pack (p : PackType) (bits : BitVec p.width)
+  deriving DecidableEq
+
+/-- Struct instances (3.0 `structinst`): the closed defined type (struct kind: it fixes the
+fields' count, storage + mutability), the fields in order. -/
+structure StructInst where
+  /-- Type. -/
+  type : DefType
+  /-- Fields. -/
+  fields : List FieldVal
+
+/-- Array instances (3.0 `arrayinst`): the closed defined type (array kind), the elements (the
+length fixed at allocation). -/
+structure ArrayInst where
+  /-- Type. -/
+  type : DefType
+  /-- Elements. -/
+  elems : List FieldVal
+
+/-- The heap (3.0 store `STRUCTS`, `ARRAYS`): struct + array instances, each address space apart. -/
+structure Heap where
+  /-- Struct instances. -/
+  structs : List StructInst := []
+  /-- Array instances. -/
+  arrays : List ArrayInst := []
+
 /-- Tag instances (3.0 `taginst`). -/
 structure TagInst where
   /-- The tag's defined type (a function type with no results). -/
@@ -157,6 +201,8 @@ structure Store where
   datas : List DataInst := []
   /-- Exception instances. -/
   exns : List ExnInst := []
+  /-- The heap. -/
+  heap : Heap := {}
 
 /-- Frames (§4.2.12, 3.0 `LOCALS (val?)*`): locals and the instance of the running function. -/
 structure Frame where
@@ -172,8 +218,11 @@ inductive AInstr where
   | plain (i : Instr)
   /-- `ref func a`: a function reference value. -/
   | refFuncAddr (a : Nat)
-  /-- `ref.extern a`: an external reference value. -/
-  | refExternAddr (a : Nat)
+  /-- `ref.extern v`: an external reference value wrapping an `any`-hierarchy payload. -/
+  | refExternAddr (v : AnyVal)
+  /-- An `any`-hierarchy reference value (`ref.struct a`, `ref.array a`, `ref.i31 v`,
+  `ref.host a`). -/
+  | refAnyAddr (v : AnyVal)
   /-- The null reference value (3.0 `REF.NULL_ADDR`; `ref.null ht` steps to it). -/
   | refNullAddr
   /-- `ref.exn a`: an exception reference value. -/
@@ -201,7 +250,8 @@ def Val.instr : Val → AInstr
   | .f64 v => .plain (.fconst .w64 v.toNat)
   | .ref .null => .refNullAddr
   | .ref (.func a) => .refFuncAddr a
-  | .ref (.extern a) => .refExternAddr a
+  | .ref (.extern v) => .refExternAddr v
+  | .ref (.any v) => .refAnyAddr v
   | .ref (.exn a) => .refExnAddr a
 
 /-- A sequence of values as instructions (stack bottom first). -/
@@ -279,5 +329,29 @@ def TableInst.grow (t : TableInst) (n : Nat) (r : Ref) : Option TableInst :=
   if 2 ^ 32 ≤ len ∨ t.type.limits.max.any (· < len) then none
   else some { type := { t.type with limits := { t.type.limits with min := len } },
               elem := t.elem ++ List.replicate n r }
+
+/-- The heap type of an `any`-hierarchy payload in `s` (3.0 `Ref_ok`): a live struct or array at
+its instance's defined type, an `i31` at `i31`, a host token at `any` (never `eq`); `none` for a
+struct or array address the heap lacks. -/
+def AnyVal.heapType (s : Store) : AnyVal → Option HeapType
+  | .struct a => s.heap.structs[a]?.map (.def_ ·.type)
+  | .array a => s.heap.arrays[a]?.map (.def_ ·.type)
+  | .i31 _ => some (.abs .i31)
+  | .host _ => some (.abs .any)
+
+/-- `S ⊢ val : t` (3.0 `Val_ok`, `Ref_ok` + `/sub`): numbers by type; null at every nullable
+reference type; a function reference at every reference type above its function's defined type
+(`(ref dt)`, `(ref func)`, their nullable forms); an `any`-hierarchy payload at every reference
+type above its heap type (`AnyVal.heapType`); an external reference wrapping a typable payload at
+`(ref null? extern)`; a reference to an existing exception at `(ref null? exn)`. -/
+def Val.HasType (s : Store) : Val → ValType → Prop
+  | .i32 _, .num .i32 | .i64 _, .num .i64 | .f32 _, .num .f32 | .f64 _, .num .f64 => True
+  | .ref .null, .ref t => t.null = true
+  | .ref (.func a), .ref t => ∃ fi, s.funcs[a]? = some fi ∧
+      ValType.Sub (.ref ⟨false, .def_ fi.type⟩) (.ref t)
+  | .ref (.any v), .ref t => ∃ h, v.heapType s = some h ∧ ValType.Sub (.ref ⟨false, h⟩) (.ref t)
+  | .ref (.extern v), .ref t => (v.heapType s).isSome ∧ t.heap = .abs .extern
+  | .ref (.exn a), .ref t => a < s.exns.length ∧ t.heap = .abs .exn
+  | _, _ => False
 
 end FVA.Wasm.Exec

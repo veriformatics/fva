@@ -18,7 +18,8 @@ def validateShell (m : Module) : Bool :=
   let dts := m.defTypes
   let C := moduleContext m
   let C' := { C with globals := importGlobals dts m.imports }
-  Check.typesSeq m.types 0 && Nat.ble C.mems.length 1 &&
+  Check.typesSeq m.types 0 && m.defTypes.all (fun d => Check.memberOk d.group d.idx) &&
+    Nat.ble C.mems.length 1 &&
   m.imports.all (fun im => Check.importDesc C im.desc) &&
   m.tags.all (fun t => Check.tagType C t.type) &&
   Check.globals C' dts m.globals &&

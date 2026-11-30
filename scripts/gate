@@ -10,7 +10,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 declare -A groups=(
-	[lean]="build checks test char lift-chunks decoder numerics floatdiff spec p2exec p2valid wasi wasi-run difftest fuzz-replay lint mutation pins olean-pins base-manifest"
+	[lean]="build checks test char lift-chunks decoder numerics floatdiff spec p2exec p2valid gcexec gcvalid wasi wasi-run difftest fuzz-replay lint mutation pins olean-pins base-manifest"
 	[trust]="build trust"
 	[accept]="build accept"
 	[init]="build init"
@@ -116,6 +116,10 @@ lean_lane() {
 	run p2exec scripts/test-p2exec
 	# U28c E3: tester-4's blind P′ validation suite (wasm-tools under the manifest flags = oracle)
 	run p2valid scripts/test-p2valid
+	# U31 E4/E8: tester-8's blind GC execution suite on both engines (wasmtime = oracle) + its
+	# validation suite (wasm-tools under the manifest flags = oracle)
+	run gcexec scripts/test-gcexec
+	run gcvalid scripts/test-gcvalid
 	# U29a E4: tester-5's blind WASI call vectors on the model (full gate: + the wasmtime replay)
 	if ((fast)); then run wasi scripts/test-wasi; else run wasi scripts/test-wasi --oracle; fi
 	# U29b2 E4/E5: fva run vs the selected wasi-testsuite cases (full gate: + the wasmtime replay)

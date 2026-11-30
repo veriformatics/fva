@@ -42,7 +42,8 @@ def name (s : String) : List UInt8 := vec (fun b => [b]) s.toUTF8.toList
 /-- Heap types; a closed form has no binary spelling (`HeapTypeB`), so it encodes to no bytes,
 which no decoder accepts. -/
 def heapType : HeapType → List UInt8
-  | .abs .func => [0x70] | .abs .extern => [0x6F] | .abs .exn => [0x69] | .idx x => sleb x
+  | .abs a => ((absHeapOps.find? (·.2 = a)).map fun (b, _) => [b]).getD []
+  | .idx x => sleb x
   | .def_ _ | .rec_ _ => []
 
 /-- Reference types: the one-byte form for a nullable abstract heap type. -/
@@ -80,6 +81,18 @@ def plainMap : Std.HashMap String UInt8 :=
 def fcPlainMap : Std.HashMap String Nat :=
   fcPlainOps.foldl (fun m (n, i) => m.insert (key i) n) {}
 
+/-- `0xFB` sub-opcodes of GC instructions without immediates. -/
+def fbPlainMap : Std.HashMap String Nat :=
+  fbPlainOps.foldl (fun m (n, i) => m.insert (key i) n) {}
+
+/-- `0xFB` sub-opcodes of one-index GC instructions, keyed with index 0. -/
+def fbIdxMap : Std.HashMap String Nat :=
+  fbIdxOps.foldl (fun m (n, mk) => m.insert (key (mk 0)) n) {}
+
+/-- `0xFB` sub-opcodes of two-immediate GC instructions, keyed with immediates 0. -/
+def fbIdx2Map : Std.HashMap String Nat :=
+  fbIdx2Ops.foldl (fun m (n, mk) => m.insert (key (mk 0 0)) n) {}
+
 /-- Opcodes of memory instructions, keyed with a zero `memarg`. -/
 def memMap : Std.HashMap String UInt8 :=
   memOps.foldl (fun m (op, mk) => m.insert (key (mk ⟨0, 0⟩)) op) {}
@@ -99,10 +112,11 @@ def signed (w : Nat) (bits : Nat) : Int :=
 mutual
 /-- One instruction, looked up in the spec tables. -/
 partial def instr (i : Instr) : List UInt8 :=
-  match plainMap[key i]?, fcPlainMap[key i]? with
-  | some op, _ => [op]
-  | none, some n => 0xFC :: uleb n
-  | none, none =>
+  match plainMap[key i]?, fcPlainMap[key i]?, fbPlainMap[key i]? with
+  | some op, _, _ => [op]
+  | none, some n, _ => 0xFC :: uleb n
+  | none, none, some n => 0xFB :: uleb n
+  | none, none, none =>
   match i with
   | .load t m => memOp (.load t ⟨0, 0⟩) m
   | .loadPacked w p x m => memOp (.loadPacked w p x ⟨0, 0⟩) m
@@ -139,6 +153,22 @@ partial def instr (i : Instr) : List UInt8 :=
   | .throw x => idx .throw x | .returnCall x => idx .returnCall x
   | .callRef x => idx .callRef x | .returnCallRef x => idx .returnCallRef x
   | .brOnNull l => idx .brOnNull l | .brOnNonNull l => idx .brOnNonNull l
+  | .structNew x => fbIdx .structNew x | .structNewDefault x => fbIdx .structNewDefault x
+  | .arrayNew x => fbIdx .arrayNew x | .arrayNewDefault x => fbIdx .arrayNewDefault x
+  | .arrayGet sx x => fbIdx (.arrayGet sx) x | .arraySet x => fbIdx .arraySet x
+  | .arrayFill x => fbIdx .arrayFill x
+  | .structGet sx x y => fbIdx2 (.structGet sx) x y | .structSet x y => fbIdx2 .structSet x y
+  | .arrayNewFixed x n => fbIdx2 .arrayNewFixed x n
+  | .arrayNewData x y => fbIdx2 .arrayNewData x y
+  | .arrayNewElem x y => fbIdx2 .arrayNewElem x y | .arrayCopy x y => fbIdx2 .arrayCopy x y
+  | .arrayInitData x y => fbIdx2 .arrayInitData x y
+  | .arrayInitElem x y => fbIdx2 .arrayInitElem x y
+  | .refTest t => 0xFB :: uleb (if t.null then 21 else 20) ++ heapType t.heap
+  | .refCast t => 0xFB :: uleb (if t.null then 23 else 22) ++ heapType t.heap
+  | .brOnCast l t₁ t₂ =>
+    0xFB :: uleb 24 ++ [castByte t₁.null t₂.null] ++ uleb l ++ heapType t₁.heap ++ heapType t₂.heap
+  | .brOnCastFail l t₁ t₂ =>
+    0xFB :: uleb 25 ++ [castByte t₁.null t₂.null] ++ uleb l ++ heapType t₁.heap ++ heapType t₂.heap
   | _ => panic! s!"no encoding for {key i}"
 /-- A memory instruction from its zero-`memarg` form and its `memarg`. -/
 partial def memOp (i₀ : Instr) (m : MemArg) : List UInt8 :=
@@ -151,6 +181,16 @@ partial def idx (mk : Nat → Instr) (x : Nat) : List UInt8 :=
   | some op, _ => op :: uleb x
   | none, some n => 0xFC :: uleb n ++ uleb x
   | none, none => panic! s!"no index opcode for {key (mk 0)}"
+/-- A one-index `0xFB` instruction. -/
+partial def fbIdx (mk : Nat → Instr) (x : Nat) : List UInt8 :=
+  match fbIdxMap[key (mk 0)]? with
+  | some n => 0xFB :: uleb n ++ uleb x
+  | none => panic! s!"no 0xFB index opcode for {key (mk 0)}"
+/-- A two-immediate `0xFB` instruction. -/
+partial def fbIdx2 (mk : Nat → Nat → Instr) (x y : Nat) : List UInt8 :=
+  match fbIdx2Map[key (mk 0 0)]? with
+  | some n => 0xFB :: uleb n ++ uleb x ++ uleb y
+  | none => panic! s!"no 0xFB opcode for {key (mk 0 0)}"
 /-- An instruction sequence. -/
 partial def seq (is : List Instr) : List UInt8 := is.flatMap instr
 end
@@ -182,10 +222,33 @@ def table (t : Table) : List UInt8 :=
 def funcType (ft : FuncType) : List UInt8 :=
   [0x60] ++ vec valType ft.params ++ vec valType ft.results
 
-/-- Recursion groups: a bare function type for a group of one. -/
+/-- Storage types. -/
+def storageType : StorageType → List UInt8
+  | .val t => valType t
+  | .pack .i8 => [0x78]
+  | .pack .i16 => [0x77]
+
+/-- Field types: storage, then mutability. -/
+def fieldType (f : FieldType) : List UInt8 :=
+  storageType f.storage ++ [if f.mutable then 0x01 else 0x00]
+
+/-- Composite types. -/
+def compType : CompType → List UInt8
+  | .func ft => funcType ft
+  | .struct fs => 0x5F :: vec fieldType fs
+  | .array f => 0x5E :: fieldType f
+
+/-- Sub types: a bare composite for P′'s form (final, no supertype), else `0x4F`/`0x50` with the
+supertype indices (closed forms encode to no bytes, which no decoder accepts). -/
+def subType (st : SubType) : List UInt8 :=
+  if st.final ∧ st.supers.isEmpty then compType st.comp
+  else (if st.final then 0x4F else 0x50) ::
+    vec (fun | TypeUse.idx x => uleb x | _ => []) st.supers ++ compType st.comp
+
+/-- Recursion groups: a bare sub type for a group of one. -/
 def recType : RecType → List UInt8
-  | [ft] => funcType ft
-  | g => 0x4E :: vec funcType g
+  | [st] => subType st
+  | g => 0x4E :: vec subType g
 
 /-- Function indices when every initializer is `ref.func y`. -/
 def funcIdxs : List Expr → Option (List Nat)

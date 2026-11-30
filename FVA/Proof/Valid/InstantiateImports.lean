@@ -16,7 +16,7 @@ open FVA.Wasm FVA.Wasm.Exec
 theorem _root_.FVA.Wasm.GlobalType.Sub.refl (g : GlobalType) : g.Sub g := by
   rcases g with ⟨_ | _, t⟩
   · exact ⟨rfl, ValType.Sub.refl t⟩
-  · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, ValType.Sub.refl t, ValType.Sub.refl t⟩
 
 theorem import_tags {s : Store} {m : Module} {imports : List ExternVal}
     (h : ImportsMatch s m imports) :
@@ -33,16 +33,16 @@ theorem import_tags {s : Store} {m : Module} {imports : List ExternVal}
 
 theorem import_funcs {s : Store} {m : Module} {imports : List ExternVal}
     (h : ImportsMatch s m imports) :
-    List.Forall₂ (fun a dt => ∃ fi, s.funcs[a]? = some fi ∧ fi.type = dt)
+    List.Forall₂ (fun a dt => ∃ fi, s.funcs[a]? = some fi ∧ DefType.Sub fi.type dt)
       (ExternVal.funcs imports) (importFuncs m.defTypes m.imports) := by
   unfold ExternVal.funcs importFuncs
   apply rel_filterMap h
   intro ev im hm
   rcases im with ⟨mod, name, desc⟩
   cases ev <;> cases desc <;> simp only [ExternVal.Matches] at hm <;> try trivial
-  obtain ⟨fi, hf, hx⟩ := hm
+  obtain ⟨fi, dt, hf, hx, hs⟩ := hm
   simp only [hx]
-  exact ⟨fi, hf, rfl⟩
+  exact ⟨fi, hf, hs⟩
 
 theorem import_tables {s : Store} {m : Module} {imports : List ExternVal}
     (h : ImportsMatch s m imports) :
@@ -118,8 +118,8 @@ theorem _root_.FVA.Wasm.Valid.StoreOK.typesClosed {s : Store} (h : StoreOK s) :
   funcs fi hfi := by
     have hok := h.funcs fi hfi
     cases fi with
-    | wasm dt inst code => exact hok.1
-    | host dt id => exact hok
+    | wasm dt inst code => exact hok.1.closed
+    | host dt id => exact hok.1.closed
   tables ti hti := by
     have hc := (h.tables ti hti).2.1
     generalize ti.type.elem = r at hc ⊢
@@ -156,12 +156,15 @@ theorem alloc_funcs {s : Store} {m : Module} {imports : List ExternVal}
     (hv : ModuleValid m) (hm : ImportsMatch s m imports) (gvals : List Val) (trefs : List Ref)
     (erefs : List (List Ref)) :
     List.Forall₂ (fun a dt => ∃ fi,
-      (allocModule s m imports gvals trefs erefs).1.funcs[a]? = some fi ∧ fi.type = dt)
+      (allocModule s m imports gvals trefs erefs).1.funcs[a]? = some fi ∧ DefType.Sub fi.type dt)
       (allocModule s m imports gvals trefs erefs).2.funcs (moduleContext m).funcs := by
   let inst := (allocModule s m imports gvals trefs erefs).2
   let build (fn : Func) := FuncInst.wasm (m.defTypes[fn.type]?.getD ⟨[], 0⟩) inst fn
   have hi := binding_append (tail := m.funcs.map build) (import_funcs hm)
-  have hf := fresh_binding s.funcs m.funcs build FuncInst.type
+  have hf : List.Forall₂ (fun a t => ∃ v, (s.funcs ++ m.funcs.map build)[a]? = some v ∧
+      DefType.Sub v.type t) (fresh s.funcs.length m.funcs.length) (m.funcs.map (build · |>.type)) :=
+    (fresh_binding s.funcs m.funcs build FuncInst.type).imp
+      fun _ _ ⟨v, hv, he⟩ => ⟨v, hv, he ▸ DefType.Sub.refl _⟩
   have hmap : m.funcs.filterMap (fun f => m.defTypes[f.type]?) =
       m.funcs.map (fun f => (build f).type) :=
     filterMap_getD _ _ _ fun f hf => func_type hv hf

@@ -110,21 +110,6 @@ def listsL : List SExp → List (List SExp)
   | x :: xs => x.lists ++ listsL xs
 end
 
-/-- Atoms only GC types spell (`final` alone: a final type without supertypes prints as a bare
-function type, so `sub` marks every excluded sub type). -/
-def gcTypeAtoms : List String :=
-  ["sub", "struct", "array", "field", "i8", "i16", "any", "eq", "i31", "none", "anyref", "eqref",
-   "i31ref", "structref", "arrayref", "nullref"]
-
-/-- Atoms naming a bottom heap type. -/
-def bottomAtoms : List String :=
-  ["nofunc", "noextern", "noexn", "nullfuncref", "nullexternref", "nullexnref"]
-
-/-- An atom naming a GC instruction. -/
-def gcInstr (a : String) : Bool :=
-  ["struct.", "array.", "i31.", "ref.i31", "ref.test", "ref.cast", "br_on_cast",
-   "any.convert_extern", "extern.convert_any"].any (fun p => a.startsWith p) || a == "ref.eq"
-
 /-- An atom naming a SIMD type or instruction. -/
 def simdAtom (a : String) : Bool :=
   a == "v128" || ["v128.", "i8x16.", "i16x8.", "i32x4.", "i64x2.", "f32x4.", "f64x2."].any
@@ -182,9 +167,6 @@ def classify (top : List SExp) : List Excluded :=
   let atoms := atomsL top
   let lists := listsL top
   let shows : Excluded → Bool
-    | .gcTypes => atoms.any gcTypeAtoms.contains
-    | .bottomTypes => atoms.any bottomAtoms.contains
-    | .gcInstrs => atoms.any gcInstr
     | .simd => atoms.any simdAtom
     | .threads => atoms.any threadsAtom
     | .memory64 => lists.any addr64

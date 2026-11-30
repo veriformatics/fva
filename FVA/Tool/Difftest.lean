@@ -1,4 +1,4 @@
-import FVA.Impl.Exec.Det
+import FVA.Impl.Exec.Prepare
 import FVA.Spec.Claims
 import FVA.Tool.Decode
 import FVA.Tool.Encode
@@ -176,10 +176,8 @@ def Eng.invoke (e : Eng) (fuel a : Nat) (args : List Val) : Eng × Run × Outcom
 def Eng.instantiate (e : Eng) (fuel : Nat) (m : Module) (imports : List ExternVal) :
     Except String (Eng × ModuleInst) := do
   let s := e.store
-  let some (gvals, trefs, erefs) := Ref.initCandidates fuel s m imports
-    | throw "an initializer is not constant"
-  unless Ref.initAgrees fuel s m imports gvals trefs erefs do throw "initializers disagree"
-  let (s₁, inst) := allocModule s m imports gvals trefs erefs
+  let some (s₁, inst) := Ref.prepare fuel s m imports
+    | throw "an initializer fails"
   let e₁ := ({ e with store := s₁ } : Eng).mirrorFrom s.mems.length
   let (r, o) := Run.go fuel
     { c := ⟨e₁.store, ⟨[], inst⟩, (initCode m).map .plain⟩, mirrors := e₁.mirrors }
@@ -221,7 +219,7 @@ def digestBody : List Instr :=
 /-- The probe: the subject's memory, imported from `(mod, name)`, with `fill` and `digest`. -/
 def probe (mod name : String) : Module :=
   let i32 : ValType := .num .i32
-  { types := [[⟨[i32, i32, i32], []⟩], [⟨[i32, i32], [.num .i64]⟩]],
+  { types := [[.ofFunc ⟨[i32, i32, i32], []⟩], [.ofFunc ⟨[i32, i32], [.num .i64]⟩]],
     imports := [⟨mod, name, .mem ⟨0, none⟩⟩],
     funcs := [⟨0, [], fillBody⟩, ⟨1, [(1, .num .i64)], digestBody⟩],
     exports := [⟨"fill", .func 0⟩, ⟨"digest", .func 1⟩] }
@@ -251,7 +249,7 @@ def providerInit (name : String) (sp : Nat) (gt : GlobalType) : Expr :=
 /-- A module supplying `ims` (one import module's entries), each exported under its import
 name: functions trap, memories and tables take the import's limits (tags: none in the profile
 `fva difftest` runs). -/
-def provider (types : List FuncType) (ims : List Import) (sp : Nat) : Module := Id.run do
+def provider (types : List SubType) (ims : List Import) (sp : Nat) : Module := Id.run do
   let mut md : Module := {}
   let mut seen : List String := []
   for im in ims do
@@ -259,7 +257,7 @@ def provider (types : List FuncType) (ims : List Import) (sp : Nat) : Module := 
     seen := im.name :: seen
     match im.desc with
     | .func x =>
-      md := { md with types := md.types ++ [[types[x]?.getD ⟨[], []⟩]],
+      md := { md with types := md.types ++ [[types[x]?.getD (.ofFunc ⟨[], []⟩)]],
                       funcs := md.funcs ++ [⟨md.typeList.length, [], [.unreachable]⟩],
                       exports := md.exports ++ [⟨im.name, .func md.funcs.length⟩] }
     | .table tt =>
@@ -308,7 +306,12 @@ def valLit (t : ValType) : Val → String
     | .ref ⟨_, .abs .exn⟩ => "(ref.null exn)"
     | _ => "(ref.null func)"
   | .ref (.func _) => "(ref.func)"
-  | .ref (.extern a) => s!"(ref.extern {a})"
+  | .ref (.extern (.host a)) => s!"(ref.extern {a})"
+  | .ref (.extern _) => "(ref.extern)"
+  | .ref (.any (.host a)) => s!"(ref.host {a})"
+  | .ref (.any (.i31 _)) => "(ref.i31)"
+  | .ref (.any (.struct _)) => "(ref.struct)"
+  | .ref (.any (.array _)) => "(ref.array)"
   | .ref (.exn _) => "(ref.exn)"
 
 /-- An expected result of type `t` after a choice point: a quiet NaN may be any arithmetic NaN. -/

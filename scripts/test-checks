@@ -390,6 +390,27 @@ else
 		ckpt_plant 'an omitted module row'
 fi
 rm -rf "$ck"
+# U31 C4 + E8: a checkpoint cut keeps the heap: FVATest/Gc/heap-checkpoint.wat (a struct allocated by
+# a global initializer, written by _start, read back through an extern-wrapped alias) checkpointed
+# every 2 transitions into a throwaway in-tree directory (gitignored); every equation is
+# kernel-checked when its modules build. Seen firing: a printer dropping the heap → `alloc_eq`
+# rejected by the kernel (declaration type mismatch); its 2-step initializers also need more fuel
+# than the empty initialization run (the statement's fuel ≠ the run's: `runU_stop`)
+hk=FVATest/Gc/HeapCkpt
+rm -rf "$hk" && mkdir -p "$hk" || exit 2
+if ! .tools/bin/wasm-tools parse FVATest/Gc/heap-checkpoint.wat -o "$hk/heap.wasm" ||
+	! .lake/build/bin/fva lift "$hk/heap.wasm" "$hk/Lifted.lean" --ns GcHeapCkpt.Lifted >/dev/null ||
+	! .lake/build/bin/fva checkpoint "$hk/heap.wasm" "$hk/Run" --ns GcHeapCkpt.Run \
+		--lifted FVATest.Gc.HeapCkpt.Lifted --lifted-ns GcHeapCkpt.Lifted --leaf 2 >/dev/null 2>&1; then
+	echo "test-checks: fva checkpoint could not write the heap fixture's run"
+	fail=1
+elif ! lake --wfail build FVATest.Gc.HeapCkpt.Run.Run FVATest.Gc.HeapCkpt.Run.Launch \
+	>"$tmp/heap-ckpt.log" 2>&1; then
+	echo "test-checks: the heap fixture's checkpoint modules do not build"
+	grep '^error' "$tmp/heap-ckpt.log" | head -3
+	fail=1
+fi
+rm -rf "$hk"
 # check-receipt (U29d I8): every segment theorem of a checkpoint manifest named in the export
 # passes; one missing (named) = rc 1; a manifest without segments = rc 2; neutered → red
 d=$tmp/receipt && mkdir -p "$d" &&
@@ -424,7 +445,7 @@ jq '.excluded += ["planted-class"]' "$d/profile.json" >"$d/extra.json"
 expect_fail "check-profile: a manifest class without a probe" . scripts/check-profile "$d/extra.json" "$d/probes"
 cp -r "$d/probes" "$d/p2" && sed -i 's/^x-simd\tsimd/x-simd\tvector/' "$d/p2/expected.tsv"
 expect_fail "check-profile: a probe class outside the manifest" . scripts/check-profile "$d/profile.json" "$d/p2"
-cp -r "$d/probes" "$d/p3" && sed -i 's/\tunsupported:gc-types\t/\tunsupported:gc\t/' "$d/p3/binary.tsv"
+cp -r "$d/probes" "$d/p3" && sed -i 's/\tunsupported:simd\t/\tunsupported:vector\t/' "$d/p3/binary.tsv"
 expect_fail "check-profile: a binary probe class outside the manifest" . scripts/check-profile "$d/profile.json" "$d/p3"
 sed 's|^\(ts=.*/testsuite/\)[0-9a-f]*$|\10000000000000000000000000000000000000000|' scripts/fetch-corpus \
 	>"$d/fetch-corpus"
@@ -439,7 +460,7 @@ printf '{"commands":[%s,%s,%s,%s]}\n' \
 	'{"line":2,"type":"module","filename":"two.wasm"}' \
 	'{"line":3,"type":"assert_malformed","module_type":"text","filename":"x.wat"}' \
 	'{"line":4,"type":"assert_return"}' >"$d/s.json"
-printf 's\t0\t1\tmodule\tbinary\tp-prime\tok\ns\t1\t2\tmodule\tbinary\tgc-types\tunsupported:gc-types\n' \
+printf 's\t0\t1\tmodule\tbinary\tp-prime\tok\ns\t1\t2\tmodule\tbinary\tsimd\tunsupported:simd\n' \
 	>"$d/commands.tsv"
 printf 's\t2\t3\tassert_malformed\ttext\t-\t-\n' >>"$d/commands.tsv"
 features=$(jq -r .wasmToolsFeatures "$tmp/profile/profile.json")
@@ -448,14 +469,14 @@ skips() { # rows…: check-skips over the fixture with these outcome rows
 	scripts/check-skips s "$d/s.json" "$d/out.tsv" "$d/commands.tsv" "$features" >/dev/null 2>&1
 }
 r1=$'1\tmodule\tpass' r3=$'3\tassert_malformed\tskip: line 3: text format'
-r2=$'2\tmodule\tskip: line 2: outside P′: excluded: gc-types'
+r2=$'2\tmodule\tskip: line 2: outside P′: excluded: simd'
 r4=$'4\tassert_return\tskip: line 4: rejected module: line 2'
 if ! skips "$r1" "$r2" "$r3" "$r4"; then
 	echo "test-checks: check-skips failed justified skips"
 	fail=1
 fi
 for planted in \
-	"class|$r1|${r2/gc-types/simd}|$r3|$r4" \
+	"class|$r1|${r2/simd/threads}|$r3|$r4" \
 	"text on binary|1	module	skip: line 1: text format|$r2|$r3|$r4" \
 	"provenance to a passing module|$r1|$r2|$r3|${r4/line 2/line 1}" \
 	"unknown reason|$r1|$r2|$r3|4	assert_return	skip: line 4: unsupported expectation" \
@@ -658,7 +679,7 @@ controls() {
 (assert_return (invoke \"g\" (ref.null extern)) (i32.const 1))" '2=fail:'
 	control arg-null 0 "$g
 (assert_return (invoke \"g\" (ref.null func)) (i32.const 1))" '2=pass'
-	# I2: initializers in allocation order (U28c R1 = B) on the shared candidates
+	# I2: initializers in definition order on the shared preparation (U31 C4)
 	control init-prefix 0 '(module $M (global (export "g") (mut i32) (i32.const 0)))
 (register "M" $M)
 (assert_trap (module (import "M" "g" (global $g (mut i32)))
@@ -718,6 +739,20 @@ if ! scripts/test-p2valid --self-test >"$tmp/p2valid-driver.log" 2>&1 ||
 	! grep -qx 'test-p2valid driver: 26 pass; 0 FAIL' "$tmp/p2valid-driver.log"; then
 	echo "test-checks: p2valid driver battery failed"
 	tail -20 "$tmp/p2valid-driver.log"
+	fail=1
+fi
+# U31 E4/E8: tester-8's driver controls over scripts/test-gcexec (15 cases) + scripts/test-gcvalid
+# (26 cases); the counts pinned, so a neutered self-test cannot pass
+if ! scripts/test-gcexec --self-test >"$tmp/gcexec-driver.log" 2>&1 ||
+	! grep -qx 'gcexec driver: 15 pass; 0 FAIL' "$tmp/gcexec-driver.log"; then
+	echo "test-checks: gcexec driver battery failed"
+	tail -20 "$tmp/gcexec-driver.log"
+	fail=1
+fi
+if ! scripts/test-gcvalid --self-test >"$tmp/gcvalid-driver.log" 2>&1 ||
+	! grep -qx 'gcvalid driver: 26 pass; 0 FAIL' "$tmp/gcvalid-driver.log"; then
+	echo "test-checks: gcvalid driver battery failed"
+	tail -20 "$tmp/gcvalid-driver.log"
 	fail=1
 fi
 # U29a E4 + U29b1: the WASI vector harness (scripts/wasi-vectors.lean) on planted copies: a clean

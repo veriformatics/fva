@@ -1,5 +1,5 @@
 import FVA.Spec.Exec.Instantiate
-import FVA.Impl.TypeEq
+import FVA.Impl.Sub
 
 /-!
 # Import matching (verified implementation)
@@ -20,28 +20,19 @@ def limitsMatch (l₁ l₂ : Limits) : Bool :=
     | some m₂, some m₁ => Nat.ble m₁ m₂
     | some _, none => false
 
-/-- A defined type's heap type below `func`. -/
-def defBelowFunc : HeapType → HeapType → Bool
-  | .def_ _, .abs .func => true
-  | _, _ => false
-
-/-- `ValType.Sub` decided. -/
-def valSub : ValType → ValType → Bool
-  | .num a, .num b => a == b
-  | .ref t₁, .ref t₂ =>
-    (!t₁.null || t₂.null) && (decide (t₁.heap = t₂.heap) || defBelowFunc t₁.heap t₂.heap)
-  | _, _ => false
+/-- `ValType.Sub` decided (the validator's decision). -/
+abbrev valSub : ValType → ValType → Bool := Valid.Check.subType
 
 /-- `GlobalType.Sub` decided. -/
 def globalSub (g₁ g₂ : GlobalType) : Bool :=
   decide (g₁.mutability = g₂.mutability) && match g₂.mutability with
-    | .var => decide (g₁.val = g₂.val)
+    | .var => valSub g₁.val g₂.val && valSub g₂.val g₁.val
     | .const => valSub g₁.val g₂.val
 
 /-- `ExternVal.Matches` decided, under the importing module's defined types `dts`. -/
 def externMatch (s : Store) (dts : List DefType) : ExternVal → ImportDesc → Bool
   | .func a, .func x => match s.funcs[a]?, dts[x]? with
-    | some fi, some dt => decide (dt = fi.type)
+    | some fi, some dt => Valid.Check.defSub dt fi.type
     | _, _ => false
   | .table a, .table tt => match s.tables[a]? with
     | some t => limitsMatch ⟨t.elem.length, t.type.limits.max⟩ tt.limits &&

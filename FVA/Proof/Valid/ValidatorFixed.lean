@@ -34,7 +34,8 @@ theorem blockType_eq (C : Context) (bt : BlockType) : blockType C bt = C.blockTy
         | num _ => rfl
         | ref r =>
           rcases r with ⟨n, h⟩
-          cases h <;> simp_all [valSrc, heapSrc, ValType.Src, HeapType.Src, Nat.blt_eq]
+          rcases h with _ | (_ | _ | _) <;>
+            simp_all [valSrc, heapSrc, ValType.Src, HeapType.Src, Nat.blt_eq]
       simp [hb, ht]
     · have hb : valSrc C.types.length t = false := by
         cases hv : valSrc C.types.length t
@@ -65,6 +66,33 @@ theorem catchOk_sound {C : Context} {c : Catch} (h : catchOk C c = true) : Catch
     split at h
     · exact ⟨_, by assumption, subTypes_sound h⟩
     · cases h
+
+theorem structAt_some {C : Context} {x : Nat} {dt : DefType} {fts : List FieldType}
+    (h : structAt C x = some (dt, fts)) : C.types[x]? = some dt ∧ dt.comp = some (.struct fts) := by
+  unfold structAt at h
+  rcases hx : C.types[x]? with _ | d <;> rw [hx] at h
+  · cases h
+  · simp only [Option.bind_some] at h
+    split at h
+    · cases h; exact ⟨rfl, by assumption⟩
+    · cases h
+
+theorem arrayAt_some {C : Context} {x : Nat} {dt : DefType} {ft : FieldType}
+    (h : arrayAt C x = some (dt, ft)) : C.types[x]? = some dt ∧ dt.comp = some (.array ft) := by
+  unfold arrayAt at h
+  rcases hx : C.types[x]? with _ | d <;> rw [hx] at h
+  · cases h
+  · simp only [Option.bind_some] at h
+    split at h
+    · cases h; exact ⟨rfl, by assumption⟩
+    · cases h
+
+theorem numericStorage_sound {st : StorageType} (h : numericStorage st = true) :
+    ∃ t, st.unpacked = .num t := by
+  unfold numericStorage at h
+  split at h
+  · exact ⟨_, by assumption⟩
+  · cases h
 
 theorem fixed_sound {C : Context} {i : Instr} {st : StackType}
     (h : fixed C i = some st) : InstrT C i st := by
@@ -239,6 +267,193 @@ theorem fixed_sound {C : Context} {i : Instr} {st : StackType}
     · cases h
     · rcases Option.map_eq_some_iff.mp h with ⟨ft, he, rfl⟩
       exact .callRef (by assumption) he
+  case structNew x =>
+    rcases hs : structAt C x with _ | ⟨dt, fts⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := structAt_some hs
+    simp only [hs, Option.map_some, Option.some.injEq] at h
+    subst h; exact .structNew hx hc
+  case structNewDefault x =>
+    rcases hs : structAt C x with _ | ⟨dt, fts⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := structAt_some hs
+    simp only [hs, Option.bind_some] at h
+    split at h
+    · rename_i hb; cases h; exact .structNewDefault hx hc (List.all_eq_true.1 hb)
+    · cases h
+  case structGet sx x i =>
+    rcases hs : structAt C x with _ | ⟨dt, fts⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := structAt_some hs
+    simp only [hs, Option.bind_some] at h
+    rcases hi : fts[i]? with _ | ft
+    · simp [hi] at h
+    simp only [hi, Option.bind_some] at h
+    split at h
+    · rename_i hb; cases h; exact .structGet hx hc hi (beq_iff_eq.1 hb)
+    · cases h
+  case structSet x i =>
+    rcases hs : structAt C x with _ | ⟨dt, fts⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := structAt_some hs
+    simp only [hs, Option.bind_some] at h
+    rcases hi : fts[i]? with _ | ft
+    · simp [hi] at h
+    simp only [hi, Option.bind_some] at h
+    split at h
+    · cases h; exact .structSet hx hc hi (by assumption)
+    · cases h
+  case arrayNew x =>
+    rcases hs : arrayAt C x with _ | ⟨dt, ft⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := arrayAt_some hs
+    simp only [hs, Option.map_some, Option.some.injEq] at h
+    subst h; exact .arrayNew hx hc
+  case arrayNewDefault x =>
+    rcases hs : arrayAt C x with _ | ⟨dt, ft⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := arrayAt_some hs
+    simp only [hs, Option.bind_some] at h
+    split at h
+    · cases h; exact .arrayNewDefault hx hc (by assumption)
+    · cases h
+  case arrayNewElem x y =>
+    rcases hs : arrayAt C x with _ | ⟨dt, ft⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := arrayAt_some hs
+    rcases hy : C.elems[y]? with _ | rt
+    · simp [hs, hy] at h
+    simp only [hs, hy] at h
+    split at h
+    · cases h; exact .arrayNewElem hx hc hy (storageSub_iff.1 (by assumption))
+    · cases h
+  case arrayNewData x y =>
+    rcases hs : arrayAt C x with _ | ⟨dt, ft⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := arrayAt_some hs
+    simp only [hs, Option.bind_some] at h
+    split at h
+    · rename_i hb
+      cases h
+      simp only [Bool.and_eq_true, Nat.blt_eq] at hb
+      obtain ⟨t, ht⟩ := numericStorage_sound hb.1
+      exact .arrayNewData hx hc ht hb.2
+    · cases h
+  case arrayGet sx x =>
+    rcases hs : arrayAt C x with _ | ⟨dt, ft⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := arrayAt_some hs
+    simp only [hs, Option.bind_some] at h
+    split at h
+    · rename_i hb; cases h; exact .arrayGet hx hc (beq_iff_eq.1 hb)
+    · cases h
+  case arraySet x =>
+    rcases hs : arrayAt C x with _ | ⟨dt, ft⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := arrayAt_some hs
+    simp only [hs, Option.bind_some] at h
+    split at h
+    · cases h; exact .arraySet hx hc (by assumption)
+    · cases h
+  case arrayLen => cases h; exact .arrayLen
+  case arrayFill x =>
+    rcases hs : arrayAt C x with _ | ⟨dt, ft⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := arrayAt_some hs
+    simp only [hs, Option.bind_some] at h
+    split at h
+    · cases h; exact .arrayFill hx hc (by assumption)
+    · cases h
+  case arrayCopy x₁ x₂ =>
+    rcases hs₁ : arrayAt C x₁ with _ | ⟨dt₁, ft₁⟩
+    · simp [hs₁] at h
+    rcases hs₂ : arrayAt C x₂ with _ | ⟨dt₂, ft₂⟩
+    · simp [hs₁, hs₂] at h
+    obtain ⟨hx₁, hc₁⟩ := arrayAt_some hs₁
+    obtain ⟨hx₂, hc₂⟩ := arrayAt_some hs₂
+    simp only [hs₁, hs₂] at h
+    split at h
+    · rename_i hb
+      cases h
+      simp only [Bool.and_eq_true] at hb
+      exact .arrayCopy hx₁ hc₁ hb.1 hx₂ hc₂ (storageSub_iff.1 hb.2)
+    · cases h
+  case arrayInitElem x y =>
+    rcases hs : arrayAt C x with _ | ⟨dt, ft⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := arrayAt_some hs
+    rcases hy : C.elems[y]? with _ | rt
+    · simp [hs, hy] at h
+    simp only [hs, hy] at h
+    split at h
+    · rename_i hb
+      cases h
+      simp only [Bool.and_eq_true] at hb
+      exact .arrayInitElem hx hc hb.1 hy (storageSub_iff.1 hb.2)
+    · cases h
+  case arrayInitData x y =>
+    rcases hs : arrayAt C x with _ | ⟨dt, ft⟩
+    · simp [hs] at h
+    obtain ⟨hx, hc⟩ := arrayAt_some hs
+    simp only [hs, Option.bind_some] at h
+    split at h
+    · rename_i hb
+      cases h
+      simp only [Bool.and_eq_true, Nat.blt_eq] at hb
+      obtain ⟨t, ht⟩ := numericStorage_sound hb.1.2
+      exact .arrayInitData hx hc hb.1.1 ht hb.2
+    · cases h
+  case refI31 => cases h; exact .refI31
+  case i31Get sx => cases h; exact .i31Get
+  case refEq => cases h; exact .refEq
+  case refTest rt =>
+    split at h
+    · rename_i hs
+      cases h
+      exact .refTest (heapSrc_sound hs) ⟨fun _ => rfl, heapSub_iff.1 (heapSub_top _)⟩
+    · cases h
+  case refCast rt =>
+    split at h
+    · rename_i hs
+      cases h
+      exact .refCast (heapSrc_sound hs) ⟨fun _ => rfl, heapSub_iff.1 (heapSub_top _)⟩
+    · cases h
+  case brOnCast l t₁ t₂ =>
+    split at h
+    · rename_i lts hl
+      split at h
+      · rename_i rt hlast
+        split at h
+        · rename_i hb
+          cases h
+          simp only [Bool.and_eq_true] at hb
+          obtain ⟨⟨⟨hs₁, hs₂⟩, h₂₁⟩, h₂⟩ := hb
+          have he : lts = lts.dropLast ++ [.ref rt] := by
+            rw [← List.dropLast_append_getLast? _ hlast]
+            simp
+          exact .brOnCast (by rw [hl, ← he]) (heapSrc_sound hs₁) (heapSrc_sound hs₂)
+            (subType_sound h₂₁) (subType_sound h₂)
+        · cases h
+      · cases h
+    · cases h
+  case brOnCastFail l t₁ t₂ =>
+    split at h
+    · rename_i lts hl
+      split at h
+      · rename_i rt hlast
+        split at h
+        · rename_i hb
+          cases h
+          simp only [Bool.and_eq_true] at hb
+          obtain ⟨⟨⟨hs₁, hs₂⟩, h₂₁⟩, h₂⟩ := hb
+          have he : lts = lts.dropLast ++ [.ref rt] := by
+            rw [← List.dropLast_append_getLast? _ hlast]
+            simp
+          exact .brOnCastFail (by rw [hl, ← he]) (heapSrc_sound hs₁) (heapSrc_sound hs₂)
+            (subType_sound h₂₁) (subType_sound h₂)
+        · cases h
+      · cases h
+    · cases h
   all_goals cases h
 
 end ValidatorProof

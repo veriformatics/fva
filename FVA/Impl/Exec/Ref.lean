@@ -2,6 +2,7 @@ import FVA.Spec.Exec.Step
 import FVA.Spec.Exec.Instantiate
 import FVA.Impl.Numerics.Float
 import FVA.Impl.TypeEq
+import FVA.Impl.Sub
 
 /-!
 # Reference stepper (verified implementation)
@@ -28,7 +29,8 @@ def toVal : AInstr → Option Val
   | .plain (.fconst .w64 n) => bif Nat.blt n (2 ^ 64) then some (.f64 (BitVec.ofNat 64 n)) else none
   | .refNullAddr => some (.ref .null)
   | .refFuncAddr a => some (.ref (.func a))
-  | .refExternAddr a => some (.ref (.extern a))
+  | .refExternAddr v => some (.ref (.extern v))
+  | .refAnyAddr v => some (.ref (.any v))
   | .refExnAddr a => some (.ref (.exn a))
   | _ => none
 
@@ -141,9 +143,250 @@ def callTarget (s : Store) (f : Frame) (x y : Nat) (i : BitVec 32) : Option Nat 
   match tableAt s f x, f.inst.types[y]? with
   | some (_, t), some dt => match t.elem[i.toNat]? with
     | some (.func a) => match s.funcs[a]? with
-      | some fi => bif decide (fi.type = dt) then some a else none
+      | some fi => bif Valid.Check.defSub dt fi.type then some a else none
       | none => none
     | _ => none
+  | _, _ => none
+
+/-- `Val.HasType s (.ref r) (.ref t)` decided (3.0 `Ref_ok` + subsumption): a test's or cast's
+runtime check. -/
+def refHasType (s : Store) (r : Ref) (t : RefType) : Bool :=
+  match r with
+  | .null => t.null
+  | .func a => match s.funcs[a]? with
+    | some fi => Valid.Check.subType (.ref ⟨false, .def_ fi.type⟩) (.ref t)
+    | none => false
+  | .any v => match v.heapType s with
+    | some h => Valid.Check.subType (.ref ⟨false, h⟩) (.ref t)
+    | none => false
+  | .extern v => (v.heapType s).isSome && HeapType.beq t.heap (.abs .extern)
+  | .exn a => Nat.blt a s.exns.length && HeapType.beq t.heap (.abs .exn)
+
+/-- The stepper's result: store, frame, remaining stack, produced instructions. -/
+abbrev StepRes := Option (Store × Frame × List Val × List AInstr)
+
+/-- `array.fill x` on array address `a` (3.0 `4.3`): the bounds before any write, then one
+element per step; a dangling address has no rule. -/
+def arrayFillStep (s : Store) (f : Frame) (x a : Nat) (i : BitVec 32) (v : Val) (n : BitVec 32)
+    (stk : List Val) : StepRes :=
+  (s.heap.arrays[a]?).map fun ai =>
+    bif Nat.blt ai.elems.length (i.toNat + n.toNat) then (s, f, stk, [.trap])
+    else bif Nat.beq n.toNat 0 then (s, f, stk, [])
+    else (s, f, stk, [.refAnyAddr (.array a), (Val.i32 i).instr, v.instr, .plain (.arraySet x),
+      .refAnyAddr (.array a), vi32 (i.toNat + 1), v.instr, vi32 (n.toNat - 1),
+      .plain (.arrayFill x)])
+
+/-- Whether an existing array lacks `n` elements from `i` (`false` for a dangling address). -/
+def lacks (o : Option ArrayInst) (i n : BitVec 32) : Bool := match o with
+  | some ai => Nat.blt ai.elems.length (i.toNat + n.toNat)
+  | none => false
+
+/-- `array.copy x₁ x₂` from array `a₂` at `i₂` to array `a₁` at `i₁` (3.0 `4.3`): either bound
+traps before any write; then one element per step, forward when the destination is not after
+the source, else backward. -/
+def arrayCopyStep (s : Store) (f : Frame) (x₁ x₂ a₁ : Nat) (i₁ : BitVec 32) (a₂ : Nat)
+    (i₂ n : BitVec 32) (stk : List Val) : StepRes :=
+  bif lacks s.heap.arrays[a₁]? i₁ n || lacks s.heap.arrays[a₂]? i₂ n then some (s, f, stk, [.trap])
+  else match s.heap.arrays[a₁]?, s.heap.arrays[a₂]? with
+    | some _, some _ => bif Nat.beq n.toNat 0 then some (s, f, stk, []) else
+      match (f.inst.types[x₂]?).bind (·.comp) with
+      | some (.array ft) => some (s, f, stk, bif Nat.ble i₁.toNat i₂.toNat then
+          [.refAnyAddr (.array a₁), (Val.i32 i₁).instr, .refAnyAddr (.array a₂),
+            (Val.i32 i₂).instr, .plain (.arrayGet ft.storage.sx x₂), .plain (.arraySet x₁),
+            .refAnyAddr (.array a₁), vi32 (i₁.toNat + 1), .refAnyAddr (.array a₂),
+            vi32 (i₂.toNat + 1), vi32 (n.toNat - 1), .plain (.arrayCopy x₁ x₂)]
+        else
+          [.refAnyAddr (.array a₁), vi32 (i₁.toNat + n.toNat - 1), .refAnyAddr (.array a₂),
+            vi32 (i₂.toNat + n.toNat - 1), .plain (.arrayGet ft.storage.sx x₂),
+            .plain (.arraySet x₁), .refAnyAddr (.array a₁), (Val.i32 i₁).instr,
+            .refAnyAddr (.array a₂), (Val.i32 i₂).instr, vi32 (n.toNat - 1),
+            .plain (.arrayCopy x₁ x₂)])
+      | _ => none
+    | _, _ => none
+
+/-- `array.init_elem x y` into array `a` at `i` from element segment `y` at `j` (3.0 `4.3`). -/
+def arrayInitElemStep (s : Store) (f : Frame) (x y a : Nat) (i j n : BitVec 32)
+    (stk : List Val) : StepRes :=
+  let e? := (f.inst.elems[y]?).bind fun ea => s.elems[ea]?
+  let short := match e? with
+    | some e => Nat.blt e.elem.length (j.toNat + n.toNat)
+    | none => false
+  bif lacks s.heap.arrays[a]? i n || short then some (s, f, stk, [.trap])
+  else match s.heap.arrays[a]?, e? with
+    | some _, some e => bif Nat.beq n.toNat 0 then some (s, f, stk, [])
+      else (e.elem[j.toNat]?).map fun r =>
+        (s, f, stk, [.refAnyAddr (.array a), (Val.i32 i).instr, (Val.ref r).instr,
+          .plain (.arraySet x), .refAnyAddr (.array a), vi32 (i.toNat + 1), vi32 (j.toNat + 1),
+          vi32 (n.toNat - 1), .plain (.arrayInitElem x y)])
+    | _, _ => none
+
+/-- The element field, byte width and data instance `array.init_data x y` reads. -/
+def initDataSrc (s : Store) (f : Frame) (x y : Nat) : Option (FieldType × Nat × DataInst) :=
+  match f.inst.types[x]? with
+  | some dt => match dt.comp with
+    | some (.array ft) => match ft.storage.byteWidth, f.inst.datas[y]? with
+      | some w, some da => (s.datas[da]?).map fun di => (ft, w, di)
+      | _, _ => none
+    | _ => none
+  | none => none
+
+/-- `array.init_data x y` into array `a` at `i` from data segment `y` at byte `j` (3.0 `4.3`). -/
+def arrayInitDataStep (s : Store) (f : Frame) (x y a : Nat) (i j n : BitVec 32)
+    (stk : List Val) : StepRes :=
+  let short := match initDataSrc s f x y with
+    | some (_, w, di) => Nat.blt di.data.length (j.toNat + n.toNat * w)
+    | none => false
+  bif lacks s.heap.arrays[a]? i n || short then some (s, f, stk, [.trap])
+  else match s.heap.arrays[a]?, initDataSrc s f x y with
+    | some _, some (ft, w, di) => bif Nat.beq n.toNat 0 then some (s, f, stk, [])
+      else (ft.storage.ofBytes ((di.data.drop j.toNat).take w)).map fun v =>
+        (s, f, stk, [.refAnyAddr (.array a), (Val.i32 i).instr, v.instr, .plain (.arraySet x),
+          .refAnyAddr (.array a), vi32 (i.toNat + 1), vi32 (j.toNat + w), vi32 (n.toNat - 1),
+          .plain (.arrayInitData x y)])
+    | _, _ => none
+
+/-- One step of a P″ (GC) plain instruction: aggregates, bulk arrays, scalar, cast and
+external references (3.0 `4.3`); `none` off those instructions. -/
+def gcStep (s : Store) (f : Frame) (i : Instr) (stk : List Val) : StepRes :=
+  match i, stk with
+  -- P″: aggregates (3.0 `4.3` structure + array instructions; `x` names the frame's closed
+  -- defined type, `Expand` = `DefType.comp`)
+  | .structNew x, stk => match f.inst.types[x]? with
+    | some dt => match dt.comp with
+      | some (.struct fts) =>
+        bif Nat.blt stk.length fts.length then none
+        else (packFields fts (stk.take fts.length).reverse).map fun fvs =>
+          (s.addStruct ⟨dt, fvs⟩, f, stk.drop fts.length,
+            [.refAnyAddr (.struct s.heap.structs.length)])
+      | _ => none
+    | none => none
+  | .structNewDefault x, stk => match f.inst.types[x]? with
+    | some dt => match dt.comp with
+      | some (.struct fts) =>
+        (fts.mapM fun (ft : FieldType) => ft.storage.unpacked.default).map fun vs =>
+          (s, f, stk, vals vs ++ [.plain (.structNew x)])
+      | _ => none
+    | none => none
+  | .structGet _ _ _, .ref .null :: stk => some (s, f, stk, [.trap])
+  | .structGet sx x i, .ref (.any (.struct a)) :: stk => match f.inst.types[x]? with
+    | some dt => match dt.comp with
+      | some (.struct fts) => match fts[i]?, s.heap.structs[a]? with
+        | some ft, some si => (si.fields[i]?.bind (·.unpackAs ft.storage sx)).map fun v =>
+          (s, f, stk, [v.instr])
+        | _, _ => none
+      | _ => none
+    | none => none
+  | .structSet _ _, _ :: .ref .null :: stk => some (s, f, stk, [.trap])
+  | .structSet x i, v :: .ref (.any (.struct a)) :: stk => match f.inst.types[x]? with
+    | some dt => match dt.comp with
+      | some (.struct fts) => match fts[i]?, s.heap.structs[a]? with
+        | some ft, some si =>
+          bif Nat.blt i si.fields.length then (ft.storage.packVal v).map fun fv =>
+            (s.setStruct a { si with fields := si.fields.set i fv }, f, stk, [])
+          else none
+        | _, _ => none
+      | _ => none
+    | none => none
+  | .arrayNew x, .i32 n :: v :: stk =>
+    some (s, f, stk, vals (List.replicate n.toNat v) ++ [.plain (.arrayNewFixed x n.toNat)])
+  | .arrayNewDefault x, .i32 n :: stk => match f.inst.types[x]? with
+    | some dt => match dt.comp with
+      | some (.array ft) => (ft.storage.unpacked.default).map fun v =>
+        (s, f, stk, vals (List.replicate n.toNat v) ++ [.plain (.arrayNewFixed x n.toNat)])
+      | _ => none
+    | none => none
+  | .arrayNewFixed x n, stk => match f.inst.types[x]? with
+    | some dt => match dt.comp with
+      | some (.array ft) =>
+        bif Nat.blt stk.length n then none
+        else ((stk.take n).reverse.mapM ft.storage.packVal).map fun fvs =>
+          (s.addArray ⟨dt, fvs⟩, f, stk.drop n, [.refAnyAddr (.array s.heap.arrays.length)])
+      | _ => none
+    | none => none
+  | .arrayNewElem x y, .i32 n :: .i32 i :: stk => match f.inst.elems[y]? with
+    | some ea => (s.elems[ea]?).map fun e =>
+      bif Nat.blt e.elem.length (i.toNat + n.toNat) then (s, f, stk, [.trap])
+      else (s, f, stk, vals (((e.elem.drop i.toNat).take n.toNat).map .ref) ++
+        [.plain (.arrayNewFixed x n.toNat)])
+    | none => none
+  | .arrayNewData x y, .i32 n :: .i32 i :: stk => match f.inst.types[x]? with
+    | some dt => match dt.comp with
+      | some (.array ft) => match ft.storage.byteWidth, f.inst.datas[y]? with
+        | some w, some da => (s.datas[da]?).bind fun di =>
+          bif Nat.blt di.data.length (i.toNat + n.toNat * w) then some (s, f, stk, [.trap])
+          else ((List.range n.toNat).mapM fun k =>
+            ft.storage.ofBytes ((di.data.drop (i.toNat + k * w)).take w)).map fun vs =>
+              (s, f, stk, vals vs ++ [.plain (.arrayNewFixed x n.toNat)])
+        | _, _ => none
+      | _ => none
+    | none => none
+  | .arrayGet _ _, .i32 _ :: .ref .null :: stk => some (s, f, stk, [.trap])
+  | .arrayGet sx x, .i32 i :: .ref (.any (.array a)) :: stk => match s.heap.arrays[a]? with
+    | some ai =>
+      bif Nat.ble ai.elems.length i.toNat then some (s, f, stk, [.trap])
+      else match f.inst.types[x]? with
+        | some dt => match dt.comp with
+          | some (.array ft) => (ai.elems[i.toNat]?.bind (·.unpackAs ft.storage sx)).map fun v =>
+            (s, f, stk, [v.instr])
+          | _ => none
+        | none => none
+    | none => none
+  | .arraySet _, _ :: .i32 _ :: .ref .null :: stk => some (s, f, stk, [.trap])
+  | .arraySet x, v :: .i32 i :: .ref (.any (.array a)) :: stk => match s.heap.arrays[a]? with
+    | some ai =>
+      bif Nat.ble ai.elems.length i.toNat then some (s, f, stk, [.trap])
+      else match f.inst.types[x]? with
+        | some dt => match dt.comp with
+          | some (.array ft) => (ft.storage.packVal v).map fun fv =>
+            (s.setArray a { ai with elems := ai.elems.set i.toNat fv }, f, stk, [])
+          | _ => none
+        | none => none
+    | none => none
+  | .arrayLen, .ref .null :: stk => some (s, f, stk, [.trap])
+  | .arrayLen, .ref (.any (.array a)) :: stk =>
+    (s.heap.arrays[a]?).map fun ai => (s, f, stk, [vi32 ai.elems.length])
+  -- bulk arrays (3.0 `4.3`; a null traps first, then every bound, before any write)
+  | .arrayFill _, .i32 _ :: _ :: .i32 _ :: .ref .null :: stk => some (s, f, stk, [.trap])
+  | .arrayFill x, .i32 n :: v :: .i32 i :: .ref (.any (.array a)) :: stk =>
+    arrayFillStep s f x a i v n stk
+  | .arrayCopy _ _, .i32 _ :: .i32 _ :: .ref _ :: .i32 _ :: .ref .null :: stk =>
+    some (s, f, stk, [.trap])
+  | .arrayCopy _ _, .i32 _ :: .i32 _ :: .ref .null :: .i32 _ :: .ref _ :: stk =>
+    some (s, f, stk, [.trap])
+  | .arrayCopy x₁ x₂,
+      .i32 n :: .i32 i₂ :: .ref (.any (.array a₂)) :: .i32 i₁ :: .ref (.any (.array a₁)) :: stk =>
+    arrayCopyStep s f x₁ x₂ a₁ i₁ a₂ i₂ n stk
+  | .arrayInitElem _ _, .i32 _ :: .i32 _ :: .i32 _ :: .ref .null :: stk =>
+    some (s, f, stk, [.trap])
+  | .arrayInitElem x y, .i32 n :: .i32 j :: .i32 i :: .ref (.any (.array a)) :: stk =>
+    arrayInitElemStep s f x y a i j n stk
+  | .arrayInitData _ _, .i32 _ :: .i32 _ :: .i32 _ :: .ref .null :: stk =>
+    some (s, f, stk, [.trap])
+  | .arrayInitData x y, .i32 n :: .i32 j :: .i32 i :: .ref (.any (.array a)) :: stk =>
+    arrayInitDataStep s f x y a i j n stk
+  -- scalar, cast + external references (3.0 `4.3`)
+  | .refI31, .i32 i :: stk => some (s, f, stk, [.refAnyAddr (.i31 (i.setWidth 31))])
+  | .i31Get _, .ref .null :: stk => some (s, f, stk, [.trap])
+  | .i31Get sx, .ref (.any (.i31 i)) :: stk =>
+    some (s, f, stk,
+      [(Val.i32 (match sx with | .s => i.signExtend 32 | .u => i.setWidth 32)).instr])
+  | .refEq, .ref r₂ :: .ref r₁ :: stk =>
+    some (s, f, stk, [vi32 (bif decide (r₁ = r₂) then 1 else 0)])
+  | .refTest rt, .ref r :: stk =>
+    some (s, f, stk, [vi32 (bif refHasType s r (rt.close f.inst.types) then 1 else 0)])
+  | .refCast rt, .ref r :: stk =>
+    some (s, f, stk, bif refHasType s r (rt.close f.inst.types) then [(Val.ref r).instr]
+      else [.trap])
+  | .brOnCast l _ rt₂, .ref r :: stk =>
+    some (s, f, stk, bif refHasType s r (rt₂.close f.inst.types)
+      then [(Val.ref r).instr, .plain (.br l)] else [(Val.ref r).instr])
+  | .brOnCastFail l _ rt₂, .ref r :: stk =>
+    some (s, f, stk, bif refHasType s r (rt₂.close f.inst.types)
+      then [(Val.ref r).instr] else [(Val.ref r).instr, .plain (.br l)])
+  | .externConvertAny, .ref .null :: stk => some (s, f, stk, [.refNullAddr])
+  | .externConvertAny, .ref (.any v) :: stk => some (s, f, stk, [.refExternAddr v])
+  | .anyConvertExtern, .ref .null :: stk => some (s, f, stk, [.refNullAddr])
+  | .anyConvertExtern, .ref (.extern v) :: stk => some (s, f, stk, [.refAnyAddr v])
   | _, _ => none
 
 /-- One step of a plain instruction other than `br`/`return`, the operand stack `stk` top
@@ -336,7 +579,9 @@ def instrStep (s : Store) (f : Frame) (i : Instr) (stk : List Val) :
     some (s, f, stk, bif r.isNull then [.plain (.br l)] else [(Val.ref r).instr])
   | .brOnNonNull l, .ref r :: stk =>
     some (s, f, stk, bif r.isNull then [] else [(Val.ref r).instr, .plain (.br l)])
-  | _, _ => none
+  -- P″ instructions: `gcStep` (a separate match keeps `instrStep.fun_cases` inside the
+  -- default heartbeat budget, which its generation always uses)
+  | i, stk => gcStep s f i stk
 
 /-- Handler clause `c` on exception `a` (3.0 `throw_ref-handler-catch*`): the sequence replacing
 the handler, or `none` when a tagged clause does not take `a` (`throw_ref-handler-next`). -/
@@ -516,77 +761,11 @@ namespace FVA.Wasm.Exec.Ref
 
 open FVA.Wasm
 
-/-- The reference a value is, if any. -/
-def asRef : Val → Option Ref
-  | .ref r => some r
-  | _ => none
-
-/-- Constant instructions (§3.3.10 constant expressions): constants, `ref.null`, `ref.func`,
-`global.get`; they never change the store or the frame. -/
-def isConstInstr : Instr → Bool
-  | .iconst .. | .fconst .. | .refNull _ | .refFunc _ | .globalGet _ => true
-  | _ => false
-
-/-- Evaluate a constant expression (a global or element initializer) in store `s` with instance
-`inst`, within `fuel` steps; `none` when it holds a non-constant instruction. -/
-def evalConst (fuel : Nat) (s : Store) (inst : ModuleInst) (e : Expr) : Option Val :=
-  bif !e.all isConstInstr then none else
-  match run fuel ⟨s, ⟨[], inst⟩, e.map .plain⟩ with
-  | some c => match c.instrs with
-    | [v] => toVal v
-    | _ => none
-  | none => none
-
 /-- Every table's initializer is a `ref.null` (every table of the 2.0 profile): instantiating a
 module without globals, segments or start function then runs nothing else. -/
 def _root_.FVA.Wasm.Module.nullTables (m : Module) : Bool :=
   m.tables.all fun t => match t.init with
     | [.refNull _] => true
     | _ => false
-
-/-- Candidate initial values (R1 = B, 3.0 `Globals_ok`): the globals' initializers in order, each
-evaluated in the allocation that holds the values found so far and a placeholder for the rest (it
-reads imported and earlier globals alone, so it never reads a placeholder); then the tables' and
-element segments' initializers in the allocation that holds every global. A non-null global has no
-default, so a placeholder's value is arbitrary. -/
-def initCandidates (fuel : Nat) (s : Store) (m : Module) (imports : List ExternVal) :
-    Option (List Val × List Ref × List (List Ref)) := do
-  -- one allocation (the instance depends on the counts alone); each value found is written into
-  -- its global, no re-allocation per global (kernel evaluation retains every allocation)
-  let (s₀, inst) := allocModule s m imports (m.globals.map fun _ => .i32 0)
-    (m.tables.map fun _ => .null) (m.elems.map fun _ => [])
-  let (gvals, sg) ← m.globals.foldlM (init := (([] : List Val), s₀)) fun (acc, st) g => do
-    let v ← evalConst fuel st inst g.init
-    let a := s.globals.length + acc.length
-    pure (acc ++ [v], match st.globals[a]? with
-      | some gi => { st with globals := st.globals.set a { gi with value := v } }
-      | none => st)
-  let trefs ← m.tables.mapM fun t => evalConst fuel sg inst t.init >>= asRef
-  let erefs ← m.elems.mapM fun e => e.init.mapM fun ex => evalConst fuel sg inst ex >>= asRef
-  pure (gvals, trefs, erefs)
-
-/-- The candidates hold when the initializers give them again in their own allocation (the
-spec's fixpoint: `Instantiated` evaluates every initializer in the final store). -/
-def initAgrees (fuel : Nat) (s : Store) (m : Module) (imports : List ExternVal)
-    (gvals : List Val) (trefs : List Ref) (erefs : List (List Ref)) : Bool :=
-  let (s₁, inst) := allocModule s m imports gvals trefs erefs
-  (m.globals.mapM fun g => evalConst fuel s₁ inst g.init) == some gvals &&
-  (m.tables.mapM fun t => evalConst fuel s₁ inst t.init >>= asRef) == some trefs &&
-  (m.elems.mapM fun e => e.init.mapM fun ex => evalConst fuel s₁ inst ex >>= asRef) == some erefs
-
-/-- Instantiate `m` in `s` with `imports` (§4.5.4) by running the initializers and the
-initialization code within `fuel` steps each: candidate initial values (`initCandidates`),
-allocation with them, the check that the initializers give them again in that allocation
-(`initAgrees`), then the initialization code. `none` on a failing initializer, a disagreement, a
-trap or exhausted fuel; import matching is checked separately. -/
-def instantiate (fuel : Nat) (s : Store) (m : Module) (imports : List ExternVal) :
-    Option (Store × ModuleInst) := do
-  let (gvals, trefs, erefs) ← initCandidates fuel s m imports
-  guard (initAgrees fuel s m imports gvals trefs erefs)
-  let (s₁, inst) := allocModule s m imports gvals trefs erefs
-  let c ← run fuel ⟨s₁, ⟨[], inst⟩, (initCode m).map .plain⟩
-  match c.instrs with
-  | [] => some (c.store, inst)
-  | _ => none
 
 end FVA.Wasm.Exec.Ref

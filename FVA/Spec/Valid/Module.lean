@@ -107,11 +107,6 @@ def globalContext (m : Module) (k : Nat) : Context :=
     globals := importGlobals m.defTypes m.imports ++
       (m.globals.take k).map (·.type.close m.defTypes) }
 
-/-- A value type with a default value (numbers, nullable references; `Defaultable`). -/
-def _root_.FVA.Wasm.ValType.defaultable : ValType → Bool
-  | .num _ => true
-  | .ref t => t.null
-
 /-- `C ⊢ func : dt` (`Func_ok`, `Local_ok`): the function's defined type expands to `t₁* → t₂*`;
 the declared locals are valid, set exactly when defaultable; the body has the results under the
 parameters (set) and the locals, with the results as the one label and the return type. -/
@@ -145,8 +140,11 @@ def _root_.FVA.Wasm.ExportDesc.Ok (C : Context) : ExportDesc → Prop
 
 /-- `⊢ module : it* → et*` (`Module_ok`). -/
 structure ModuleValid (m : Module) : Prop where
-  /-- The type groups are valid in order (`Types_ok`). -/
+  /-- The type groups are valid in order (`Types_ok`): source scoping, then each rolled group's
+  declared supertypes (`RecGroup.Ok`). -/
   types : TypesSeq m.types 0
+  /-- Each defined type's group meets `RecGroup.Ok` (supertypes earlier, non-final, compatible). -/
+  groups : ∀ d ∈ m.defTypes, RecGroup.Ok d.group
   /-- Imports are valid (`Import_ok`, under the defined types). -/
   imports : ∀ im ∈ m.imports, im.desc.Ok (moduleContext m)
   /-- Tags name function types without results (`Tag_ok`). -/

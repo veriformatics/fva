@@ -1,5 +1,6 @@
 import FVA.Proof.Lib.Walk
 import FVA.Spec.CAbi
+import FVA.Proof.Exec.Instantiate
 
 /-!
 # Fresh instances of lifted modules (U8 L2)
@@ -36,9 +37,11 @@ theorem nullTables_init {m : Module} (h : m.nullTables = true) {t : Table} (ht :
   · exact ⟨_, ‹_›⟩
   · cases hi
 
-/-- `ref.null` evaluates to the null reference: its only step reaches the value. -/
-theorem steps_refNull {H : HostSem} {s : Store} {f : Frame} {h : HeapType} {r : Ref}
-    (hs : Steps H ⟨s, f, [.plain (.refNull h)]⟩ ⟨s, f, [(Val.ref r).instr]⟩) : r = .null := by
+/-- `ref.null` evaluates to the null reference: its only step reaches the value, the store and
+frame kept. -/
+theorem steps_refNull {H : HostSem} {s s' : Store} {f f' : Frame} {h : HeapType} {r : Ref}
+    (hs : Steps H ⟨s, f, [.plain (.refNull h)]⟩ ⟨s', f', [(Val.ref r).instr]⟩) :
+    s' = s ∧ f' = f ∧ r = .null := by
   rcases hs.cases_head with hc | ⟨mid, h₀, hrest⟩
   · cases r <;> simp [Val.instr] at hc
   · have hst : step ⟨s, f, [.plain (.refNull h)]⟩ = some ⟨s, f, [(Val.ref .null).instr]⟩ := by
@@ -46,28 +49,88 @@ theorem steps_refNull {H : HostSem} {s : Store} {f : Frame} {h : HeapType} {r : 
     have hmid := step_complete h₀ hst
       (by simp [uniqueStep, seqUnique, toVal, atUnique, instrUnique])
     subst hmid
-    have hv := congrArg Config.instrs (steps_values (vs := [.ref .null]) hrest)
-    have he := congrArg toVal (List.singleton_inj.mp hv)
-    simpa [toVal_instr] using he
+    have he := steps_values (vs := [.ref .null]) hrest
+    simp only [vals, List.map_cons, List.map_nil, Config.mk.injEq, List.cons.injEq,
+      and_true] at he
+    obtain ⟨rfl, rfl, he⟩ := he
+    refine ⟨rfl, rfl, ?_⟩
+    have hv := congrArg toVal he
+    simpa [toVal_instr] using hv
 
-theorem forall₂_const {α β : Type} {R : α → β → Prop} {c : β} :
-    ∀ {xs : List α} {ys : List β}, List.Forall₂ R xs ys → (∀ x ∈ xs, ∀ y, R x y → y = c) →
-      ys = xs.map fun _ => c
-  | [], [], .nil, _ => rfl
-  | x :: xs, y :: ys, .cons hxy h, hc => by
-    rw [List.map_cons, hc x (by simp) y hxy, forall₂_const h fun x' hx' => hc x' (by simp [hx'])]
+/-- `ref.null` evaluates to the null reference value alone, the store and frame kept. -/
+theorem steps_refNull_val {H : HostSem} {s s' : Store} {f f' : Frame} {h : HeapType} {v : Val}
+    (hs : Steps H ⟨s, f, [.plain (.refNull h)]⟩ ⟨s', f', [v.instr]⟩) :
+    s' = s ∧ f' = f ∧ v = .ref .null := by
+  cases v with
+  | ref r =>
+    obtain ⟨h₁, h₂, rfl⟩ := steps_refNull hs
+    exact ⟨h₁, h₂, rfl⟩
+  | _ =>
+    rcases hs.cases_head with hc | ⟨mid, h₀, hrest⟩
+    · simp [Val.instr] at hc
+    · have hst : step ⟨s, f, [.plain (.refNull h)]⟩ = some ⟨s, f, [(Val.ref .null).instr]⟩ := by
+        simp [step, seq, toVal, atInstr, instrStep, Val.instr]
+      have hmid := step_complete h₀ hst
+        (by simp [uniqueStep, seqUnique, toVal, atUnique, instrUnique])
+      subst hmid
+      have he := steps_values (vs := [.ref .null]) hrest
+      simp only [vals, List.map_cons, List.map_nil, Config.mk.injEq, List.cons.injEq,
+        and_true] at he
+      have hv := congrArg toVal he.2.2
+      simp [toVal_instr] at hv
 
-/-- The tables' initializers, each a `ref.null`, evaluate to null. -/
-theorem nullTables_steps {m : Module} (h : m.nullTables = true) (H : HostSem) (s : Store)
-    (f : Frame) :
-    List.Forall₂ (fun t r => Steps H ⟨s, f, t.init.map .plain⟩ ⟨s, f, [(Val.ref r).instr]⟩)
-      m.tables (m.tables.map fun _ => .null) := by
-  apply List.forall₂_map_right_iff.mpr
-  apply List.forall₂_same.mpr
-  intro t ht
-  obtain ⟨_, hi⟩ := nullTables_init h ht
-  rw [hi]
-  exact .single StepP.refNull
+/-- A value takes no step: an execution from it that reaches a value reaches the same one, the
+store and frame kept. -/
+theorem steps_val {H : HostSem} {s s' : Store} {f f' : Frame} {w v : Val}
+    (hs : Steps H ⟨s, f, [w.instr]⟩ ⟨s', f', [v.instr]⟩) : s' = s ∧ f' = f ∧ v = w := by
+  have he := steps_values (vs := [w]) hs
+  simp only [vals, List.map_cons, List.map_nil, Config.mk.injEq, List.cons.injEq,
+    and_true] at he
+  obtain ⟨rfl, rfl, he⟩ := he
+  refine ⟨rfl, rfl, ?_⟩
+  have hv := congrArg toVal he
+  simpa [toVal_instr] using hv
+
+/-- Each table initializer a `ref.null` (`Module.nullTables`). -/
+abbrev NullInits (ts : List Table) : Prop :=
+  (ts.all fun t => match t.init with | [.refNull _] => true | _ => false) = true
+
+/-- Null table initializers evaluate to null, the store kept. -/
+theorem nullInits_eval {inst : ModuleInst} :
+    ∀ {ts : List Table} {s s' : Store} {rs : List Ref}, NullInits ts →
+      EvalExprs inst s (ts.map (·.init)) s' rs → s' = s ∧ rs = ts.map fun _ => .null
+  | [], s, s', rs, _, h => by
+    cases h
+    exact ⟨rfl, rfl⟩
+  | t :: ts, s, s', rs, hn, h => by
+    simp only [NullInits, List.all_cons, Bool.and_eq_true] at hn
+    obtain ⟨h1, h2⟩ := hn
+    simp only [List.map_cons] at h
+    cases h with
+    | cons he hes =>
+      split at h1
+      · rename_i ht h0
+        simp only [EvalExpr, h0, List.map_cons, List.map_nil] at he
+        obtain ⟨rfl, -, rfl⟩ := steps_refNull he
+        obtain ⟨rfl, rfl⟩ := nullInits_eval h2 hes
+        exact ⟨rfl, rfl⟩
+      · cases h1
+
+/-- Null table initializers evaluate to null. -/
+theorem nullInits_exprs (inst : ModuleInst) (s : Store) :
+    ∀ {ts : List Table}, NullInits ts → EvalExprs inst s (ts.map (·.init)) s
+      (ts.map fun _ => .null)
+  | [], _ => .nil
+  | t :: ts, hn => by
+    simp only [NullInits, List.all_cons, Bool.and_eq_true] at hn
+    obtain ⟨h1, h2⟩ := hn
+    simp only [List.map_cons]
+    refine .cons ?_ (nullInits_exprs inst s h2)
+    split at h1
+    · rename_i ht h0
+      simp only [EvalExpr, h0, List.map_cons, List.map_nil]
+      exact .single StepP.refNull
+    · cases h1
 
 /-- A fresh instance of a module without globals, segments or start function, whose tables start
 null, is its allocation in the empty store (a fresh instance has no imports by definition). -/
@@ -75,17 +138,12 @@ theorem instance_alloc {m : Module} {H : HostSem} {s : Store} {inst : ModuleInst
     (hg : m.globals = []) (ht : m.nullTables = true) (he : m.elems = []) (hd : m.datas = [])
     (hs : m.start = none) (h : Instance m H s inst) :
     (s, inst) = allocModule {} m [] [] (m.tables.map fun _ => .null) [] := by
-  obtain ⟨_, gvals, trefs, erefs, s₁, ha, hgv, htr, her, hrun⟩ := h
-  rw [hg] at hgv
-  rw [he] at her
-  cases hgv
-  cases her
-  have htrefs : trefs = m.tables.map fun _ => .null :=
-    forall₂_const htr fun t ht' r hr => by
-      obtain ⟨_, hi⟩ := nullTables_init ht ht'
-      rw [hi] at hr
-      exact steps_refNull hr
-  subst htrefs
+  obtain ⟨_, s₁, ⟨s₁', inst₁, gvals, s₂, trefs, s₃, erefs, hg', ht', he', -, ha⟩, hrun⟩ := h
+  rw [hg] at hg'
+  cases hg'
+  obtain ⟨rfl, rfl⟩ := nullInits_eval ht ht'
+  simp only [he, List.map_nil] at he'
+  cases he'
   have hc : initCode m = [] := by simp [initCode, he, hd, hs]
   rw [hc, List.map_nil] at hrun
   have := steps_nil hrun
@@ -101,9 +159,9 @@ theorem instance_alloc_self {m : Module} (H : HostSem) (hi : m.imports = [])
     Instance m H (allocModule {} m [] [] (m.tables.map fun _ => .null) []).1
       (allocModule {} m [] [] (m.tables.map fun _ => .null) []).2 := by
   have hc : initCode m = [] := by simp [initCode, he, hd, hs]
-  refine ⟨by simp [ImportsMatch, hi], [], m.tables.map fun _ => .null, [],
-    (allocModule {} m [] [] (m.tables.map fun _ => .null) []).1, rfl, ?_,
-    nullTables_steps ht H _ _, ?_, ?_⟩
+  refine ⟨by simp [ImportsMatch, hi], (allocModule {} m [] [] (m.tables.map fun _ => .null) []).1,
+    ⟨{}, instZero {} m [], [], {}, m.tables.map fun _ => .null, {}, [], ?_,
+      nullInits_exprs _ {} ht, ?_, rfl, rfl⟩, ?_⟩
   · rw [hg]; exact .nil
   · rw [he]; exact .nil
   · rw [hc, List.map_nil]
@@ -114,6 +172,31 @@ theorem instantiable_alloc {m : Module} (hi : m.imports = []) (hg : m.globals = 
     (ht : m.nullTables = true) (he : m.elems = []) (hd : m.datas = []) (hs : m.start = none) :
     Instantiable m :=
   fun H => ⟨_, _, instance_alloc_self H hi hg ht he hd hs⟩
+
+/-- A module whose preparation in the empty store computes (`prepareVals`; any fuel) has its
+fresh instances there: each is that allocation's instance, reached by the initialization code from
+that allocation's store (a module with globals or segments, where `instance_alloc` stops). -/
+theorem instance_prepared {m : Module} {H : HostSem} {s : Store} {inst : ModuleInst} {fuel : Nat}
+    {s₃ : Store} {gvals : List Val} {trefs : List Ref} {erefs : List (List Ref)}
+    (hp : prepareVals fuel {} m [] = some (s₃, gvals, trefs, erefs))
+    (h : Instance m H s inst) :
+    inst = (allocModule { s₃ with globals := [] } m [] gvals trefs erefs).2 ∧
+      Steps H ⟨(allocModule { s₃ with globals := [] } m [] gvals trefs erefs).1, ⟨[], inst⟩,
+        (initCode m).map .plain⟩ ⟨s, ⟨[], inst⟩, []⟩ := by
+  obtain ⟨_, s₁, hprep, hrun⟩ := h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (prepareVals_unique hp hprep)
+  exact ⟨rfl, hrun⟩
+
+/-- The converse: that allocation, initialized, is a fresh instance. -/
+theorem instance_of_prepared {m : Module} {H : HostSem} {s : Store} {fuel : Nat} {s₃ : Store}
+    {gvals : List Val} {trefs : List Ref} {erefs : List (List Ref)} (hi : m.imports = [])
+    (hp : prepareVals fuel {} m [] = some (s₃, gvals, trefs, erefs))
+    (hrun : Steps H ⟨(allocModule { s₃ with globals := [] } m [] gvals trefs erefs).1,
+      ⟨[], (allocModule { s₃ with globals := [] } m [] gvals trefs erefs).2⟩,
+        (initCode m).map .plain⟩
+      ⟨s, ⟨[], (allocModule { s₃ with globals := [] } m [] gvals trefs erefs).2⟩, []⟩) :
+    Instance m H s (allocModule { s₃ with globals := [] } m [] gvals trefs erefs).2 :=
+  ⟨by simp [ImportsMatch, hi], _, prepareVals_sound hp, hrun⟩
 
 /-- `Must` is monotone in its postcondition. -/
 theorem Must.mono {H : HostSem} {Q Q' : Outcome → Prop} {c : Config} (h : Must H Q c)

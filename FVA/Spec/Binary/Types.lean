@@ -4,7 +4,8 @@ import FVA.Spec.Binary.Leb
 /-!
 # Values and types in the binary format (reviewed spec)
 
-Wasm 3.0 `5.1-binary.values` + `5.2-binary.types` (SpecTec `859d3232`) restricted to P′. Every
+Wasm 3.0 `5.1-binary.values` + `5.2-binary.types` (SpecTec `859d3232`) restricted to P″ (no vector
+type). Every
 relation `R a bs` reads: the complete byte list `bs` encodes `a`.
 -/
 
@@ -51,8 +52,10 @@ def NumTypeB : NumType → List UInt8 → Prop
   | .f32, bs => bs = [0x7D]
   | .f64, bs => bs = [0x7C]
 
-/-- Abstract heap types of P′ (`Babsheaptype`); the other bytes of 3.0's table are GC types. -/
-def absHeapOps : List (UInt8 × AbsHeapType) := [(0x70, .func), (0x6F, .extern), (0x69, .exn)]
+/-- Abstract heap types (`Babsheaptype`): 3.0's whole table. -/
+def absHeapOps : List (UInt8 × AbsHeapType) :=
+  [(0x70, .func), (0x6F, .extern), (0x69, .exn), (0x6A, .array), (0x6B, .struct), (0x6C, .i31),
+    (0x6D, .eq), (0x6E, .any), (0x71, .none), (0x72, .noextern), (0x73, .nofunc), (0x74, .noexn)]
 
 /-- Heap types (`Bheaptype`): an abstract heap type's byte, or a type index as a non-negative
 `s33` (whose one-byte encodings of the abstract types are negative, so the two never overlap). -/
@@ -77,19 +80,46 @@ def ValTypeB : ValType → List UInt8 → Prop
 /-- Result types: `vec(valtype)` (`Bresulttype`). -/
 def ResultTypeB (ts : List ValType) (bs : List UInt8) : Prop := Vec ValTypeB ts bs
 
+/-- Mutability (`Bmut`): `0x00` immutable, `0x01` mutable (no other byte). -/
+def MutB (m : Bool) (bs : List UInt8) : Prop := bs = [if m then 0x01 else 0x00]
+
+/-- Packed types (`Bpacktype`). -/
+def PackTypeB : PackType → List UInt8 → Prop
+  | .i8, bs => bs = [0x78]
+  | .i16, bs => bs = [0x77]
+
+/-- Storage types (`Bstoragetype`): a value type or a packed type. -/
+def StorageTypeB : StorageType → List UInt8 → Prop
+  | .val t, bs => ValTypeB t bs
+  | .pack p, bs => PackTypeB p bs
+
+/-- Field types (`Bfieldtype`): the storage type, then the mutability. -/
+def FieldTypeB (f : FieldType) (bs : List UInt8) : Prop :=
+  ∃ b₁ b₂, StorageTypeB f.storage b₁ ∧ MutB f.mutable b₂ ∧ bs = b₁ ++ b₂
+
 /-- Function types: `0x60 rt₁ rt₂` (`Bcomptype`'s function form). -/
 def FuncTypeB (ft : FuncType) (bs : List UInt8) : Prop :=
   ∃ b₁ b₂, ResultTypeB ft.params b₁ ∧ ResultTypeB ft.results b₂ ∧
     bs = ([0x60] : List UInt8) ++ b₁ ++ b₂
 
-/-- Sub types of P′ (`Bsubtype`): final, no declared supertype — a bare function type, or
-`0x4F`, an empty supertype list and a function type (both `sub final ε (func ft)`). -/
-def SubTypeB (ft : FuncType) (bs : List UInt8) : Prop :=
-  FuncTypeB ft bs ∨ ∃ b₀ b, ULeb 32 0 b₀ ∧ FuncTypeB ft b ∧ bs = 0x4F :: b₀ ++ b
+/-- Composite types (`Bcomptype`): `0x5E fieldtype` (array), `0x5F vec(fieldtype)` (struct), a
+function type. -/
+def CompTypeB : CompType → List UInt8 → Prop
+  | .func ft, bs => FuncTypeB ft bs
+  | .struct fs, bs => ∃ b, Vec FieldTypeB fs b ∧ bs = 0x5F :: b
+  | .array f, bs => ∃ b, FieldTypeB f b ∧ bs = 0x5E :: b
+
+/-- Sub types (`Bsubtype`): `0x4F vec(typeidx) comptype` (final), `0x50 vec(typeidx) comptype`
+(open; supertype indices are `u32`s), or a bare composite type (final, no supertype: the same
+type as `0x4F` with an empty list). -/
+def SubTypeB (st : SubType) (bs : List UInt8) : Prop :=
+  (st.final = true ∧ st.supers = [] ∧ CompTypeB st.comp bs) ∨
+  ∃ xs b₀ b, st.supers = xs.map TypeUse.idx ∧ Vec (ULeb 32) xs b₀ ∧ CompTypeB st.comp b ∧
+    bs = (if st.final then 0x4F else 0x50) :: b₀ ++ b
 
 /-- Recursive types (`Brectype`): `0x4E vec(subtype)` or one subtype alone. -/
 def RecTypeB (rt : RecType) (bs : List UInt8) : Prop :=
-  (∃ b, Vec SubTypeB rt b ∧ bs = 0x4E :: b) ∨ (∃ ft, rt = [ft] ∧ SubTypeB ft bs)
+  (∃ b, Vec SubTypeB rt b ∧ bs = 0x4E :: b) ∨ (∃ st, rt = [st] ∧ SubTypeB st bs)
 
 /-- Limits (`Blimits`, 32-bit addresses): `0x00 min` or `0x01 min max`, each a `u64`
 (validation bounds them). -/

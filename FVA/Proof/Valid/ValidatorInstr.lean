@@ -202,6 +202,30 @@ theorem instr_typed (i : Instr) {Cv C : Context} {s out : Stack}
   | throwRef =>
     simp only [instr] at h
     exact branch_typed (fun _ _ => InstrT.throwRef) h ht
+  | arrayNewFixed x n =>
+    simp only [instr] at h
+    split at h
+    · rename_i dt ft hs
+      obtain ⟨hx, hc'⟩ := arrayAt_some hs
+      cases hn : Nat.blt n (2 ^ 32)
+      · rw [hn, Bool.cond_false] at h; cases h
+      · rw [hn, Bool.cond_true, popMany_apply] at h
+        exact apply_typed ((InstrT.arrayNewFixed hx hc' (Nat.blt_eq ▸ hn)).transport hc) h ht
+    · cases h
+  | externConvertAny =>
+    simp only [instr] at h
+    split at h
+    · split at h
+      · exact apply_typed InstrT.externConvertAny h ht
+      · cases h
+    · cases h
+  | anyConvertExtern =>
+    simp only [instr] at h
+    split at h
+    · split at h
+      · exact apply_typed InstrT.anyConvertExtern h ht
+      · cases h
+    · cases h
   | _ =>
     simp only [instr] at h
     split at h

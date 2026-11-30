@@ -36,7 +36,7 @@ theorem seq_append (C : Context) (is js : List Instr) (s : Stack) :
       simp only [ih, List.flatMap_cons, Context.addSets_addSets]
 
 theorem heapSrc_complete {k : Nat} {h : HeapType} (hs : h.Src k) : heapSrc k h = true := by
-  cases h <;> simp_all [heapSrc, HeapType.Src, Nat.blt_eq]
+  rcases h with _ | (_ | _ | _) <;> simp_all [heapSrc, HeapType.Src, Nat.blt_eq]
 
 theorem valSrc_complete {k : Nat} {t : ValType} (hs : t.Src k) : valSrc k t = true := by
   cases t with
@@ -63,7 +63,24 @@ theorem refHeap_complete {a : OpType} {h : Option HeapType} (ha : a.Matches (ref
       | ref r =>
         rcases r with ⟨n, hr⟩
         obtain ⟨_, hhh⟩ := ha
-        exact ⟨some hr, rfl, ⟨fun _ => rfl, .inl rfl⟩, ⟨id, hhh⟩⟩
+        exact ⟨some hr, rfl, ⟨fun _ => rfl, .refl _⟩, ⟨id, hhh⟩⟩
+
+/-- A conversion's operand matching `ref null? h`: the nullability `refNullOf` keeps covers it,
+and its output is below the rule's. -/
+theorem refNullOf_complete {a : OpType} {n : Bool} {h h' : HeapType}
+    (ha : a.Matches (.val (.ref ⟨n, h⟩))) :
+    ∃ n', refNullOf a = some n' ∧ a.Matches (.val (.ref ⟨n', h⟩)) ∧
+      (OpType.val (.ref ⟨n', h'⟩)).Matches (.val (.ref ⟨n, h'⟩)) := by
+  cases a with
+  | bot => exact ⟨false, rfl, trivial, ⟨(fun h => nomatch h), .refl _⟩⟩
+  | refBot => exact ⟨false, rfl, trivial, ⟨(fun h => nomatch h), .refl _⟩⟩
+  | val t =>
+    cases t with
+    | num _ => exact ha.elim
+    | ref r =>
+      rcases r with ⟨m, h₀⟩
+      obtain ⟨hn, hh⟩ := ha
+      exact ⟨m, rfl, ⟨id, hh⟩, ⟨hn, .refl _⟩⟩
 
 theorem conforms_snoc {s rest : Stack} {a t : OpType} {pre : List OpType}
     (hp : pop s = some (a, rest)) (hr : Conforms rest pre) (ha : a.Matches t) :

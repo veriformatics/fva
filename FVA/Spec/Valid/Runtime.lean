@@ -26,17 +26,19 @@ def ExternValT (s : Store) : ExternVal → Prop
   | .global a => a < s.globals.length
   | .tag a => a < s.tags.length
 
-/-- `S ⊢ moduleinst : C` (3.0 `Moduleinst_ok`): the context's types are the instance's closed
-defined types; each address names an instance of the context's type (a function or tag by its
-defined type, a table or memory by its current limits, a global by global type matching), the
+/-- `S ⊢ moduleinst : C` (3.0 `Moduleinst_ok`): the context's types are the instance's valid
+defined types; each address names an instance of the context's type (a function by a defined
+subtype, a tag by its defined type, a table or memory by its current limits, a global by global
+type matching), the
 data segments exist, the exports name instances under distinct names; `C.refs` = every function
 index; no locals, initializations, labels or return type. -/
 structure ModuleInstT (s : Store) (inst : ModuleInst) (C : Context) : Prop where
   types : C.types = inst.types
-  typesOk : ∀ d ∈ inst.types, d.Closed
+  typesOk : ∀ d ∈ inst.types, d.Ok
   tags : List.Forall₂ (fun a dt => ∃ ti, s.tags[a]? = some ti ∧ ti.type = dt) inst.tags C.tags
-  funcs : List.Forall₂ (fun a dt => ∃ fi, s.funcs[a]? = some fi ∧ fi.type = dt) inst.funcs
-    C.funcs
+  /-- Functions by nominal subtyping (an import of a subtype serves, 3.0 `Externaddr_ok/sub`). -/
+  funcs : List.Forall₂ (fun a dt => ∃ fi, s.funcs[a]? = some fi ∧ DefType.Sub fi.type dt)
+    inst.funcs C.funcs
   tables : List.Forall₂ (fun a tt => ∃ ti, s.tables[a]? = some ti ∧ ti.type = tt) inst.tables
     C.tables
   mems : List.Forall₂
@@ -56,15 +58,22 @@ structure ModuleInstT (s : Store) (inst : ModuleInst) (C : Context) : Prop where
   noLabels : C.labels = []
   noReturn : C.return_ = none
 
-/-- `S ⊢ funcinst : dt` (3.0 `Funcinst_ok`): a closed well-formed defined type; module code is
-typed in its instance's context; a host function's behavior is constrained by
-`TypeSoundHost`. -/
+/-- `S ⊢ funcinst : dt` (3.0 `Funcinst_ok`): a valid defined type; module code is typed in its
+instance's context; a host function has a function type (its kind is no longer fixed by closure
+alone), its behavior constrained by `TypeSoundHost`. -/
 def FuncInstOK (s : Store) : FuncInst → Prop
-  | .wasm dt inst code => dt.Closed ∧ ∃ C, ModuleInstT s inst C ∧ FuncT C code dt
-  | .host dt _ => dt.Closed
+  | .wasm dt inst code => dt.Ok ∧ ∃ C, ModuleInstT s inst C ∧ FuncT C code dt
+  | .host dt _ => dt.Ok ∧ ∃ ft, dt.expand = some ft
+
+/-- `S ⊢ fieldval : storagetype` (3.0 `Fieldval_ok`): a value at its value type, packed bits at
+their own width. -/
+def FieldVal.HasType (s : Store) : FieldVal → StorageType → Prop
+  | .val v, .val t => Val.HasType s v t
+  | .pack p _, .pack q => p = q
+  | _, _ => False
 
 /-- `⊢ store ok` (3.0 `Store_ok`; exception acyclicity omitted, contract X3): every instance's
-declared type closed and well-formed, whatever it holds. -/
+declared type closed and well-formed, the references and heap fields it holds typed by it. -/
 structure StoreOK (s : Store) : Prop where
   /-- Tags: function types without results. -/
   tags : ∀ ti ∈ s.tags, ti.type.Closed ∧ ∃ ts, ti.type.expand = some ⟨ts, []⟩
@@ -81,6 +90,13 @@ structure StoreOK (s : Store) : Prop where
   /-- Exceptions: an existing tag, the fields typed by its parameters (`Exninst_ok`). -/
   exns : ∀ e ∈ s.exns, ∃ ti ts, s.tags[e.tag]? = some ti ∧ ti.type.expand = some ⟨ts, []⟩ ∧
     List.Forall₂ (Val.HasType s) e.fields ts
+  /-- Struct instances (`Structinst_ok`): a valid struct type, exactly its fields, each at its
+  storage type. -/
+  structs : ∀ si ∈ s.heap.structs, si.type.Ok ∧ ∃ fts, si.type.comp = some (.struct fts) ∧
+    List.Forall₂ (fun fv ft => FieldVal.HasType s fv ft.storage) si.fields fts
+  /-- Array instances (`Arrayinst_ok`): a valid array type, each element at its storage type. -/
+  arrays : ∀ ai ∈ s.heap.arrays, ai.type.Ok ∧ ∃ ft, ai.type.comp = some (.array ft) ∧
+    ∀ fv ∈ ai.elems, FieldVal.HasType s fv ft.storage
 
 /-- `S ⊢ val? : lt` (3.0 `Localval_ok`): a set local holds a value of its type, an unset one
 none; the type closed. -/
@@ -122,8 +138,10 @@ inductive AInstrT (s : Store) : Context → AInstr → StackType → Prop where
       AInstrT s C (.plain i) st
   | refFuncAddr {C : Context} {a : Nat} {fi : FuncInst} (h : s.funcs[a]? = some fi) :
       AInstrT s C (.refFuncAddr a) ⟨[], [.val (.ref ⟨false, .def_ fi.type⟩)]⟩
-  | refExternAddr {C : Context} {a : Nat} :
-      AInstrT s C (.refExternAddr a) ⟨[], [.val (.ref ⟨false, .abs .extern⟩)]⟩
+  | refExternAddr {C : Context} {v : AnyVal} (h : (v.heapType s).isSome) :
+      AInstrT s C (.refExternAddr v) ⟨[], [.val (.ref ⟨false, .abs .extern⟩)]⟩
+  | refAnyAddr {C : Context} {v : AnyVal} {ht : HeapType} (h : v.heapType s = some ht) :
+      AInstrT s C (.refAnyAddr v) ⟨[], [.val (.ref ⟨false, ht⟩)]⟩
   | refNullAddr {C : Context} {ht : HeapType} :
       AInstrT s C .refNullAddr ⟨[], [.val (.ref ⟨true, ht⟩)]⟩
   | refExnAddr {C : Context} {a : Nat} (h : a < s.exns.length) :

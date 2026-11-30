@@ -367,6 +367,12 @@ def relocal (i : Instr) (stk : List Val) (L : List (Option Val)) : List (Option 
   | .localSet x, v :: _ => L.set x (some v)
   | _, _ => L
 
+/-- A generic instruction is no P″ (GC) instruction. -/
+theorem gcStep_generic {s : Store} {f : Frame} {i : Instr} {stk : List Val}
+    (hg : Generic i = true) : Ref.gcStep s f i stk = none := by
+  cases i <;> simp only [Generic, Bool.false_eq_true] at hg <;> simp [Ref.gcStep]
+
+set_option maxHeartbeats 1000000 in
 /-- `Ref.instrStep` on a generic instruction reads neither memories nor locals but `local.get`'s
 and writes locals by `relocal` alone: other memories and same-length locals agreeing at
 `local.get`'s index give the same step, its frame's locals rewritten by `relocal`. -/
@@ -380,6 +386,7 @@ theorem instrStep_generic {S S' : Store} {f f' : Frame} {i : Instr} {stk stk' : 
   fun_cases Ref.instrStep S f i stk <;> (try simp only [Generic, Bool.false_eq_true] at hg) <;>
     simp_all [Ref.instrStep, relocal, Ref.callTarget, Ref.tableAt]
   all_goals first
+    | (rw [gcStep_generic hg] at h; cases h)
     | (obtain ⟨_, _, rfl, rfl, rfl, rfl⟩ := h; simp_all)
     | (obtain ⟨rfl, rfl, rfl, rfl⟩ := h; simp_all)
     | (obtain ⟨ft, hft, h⟩ := Option.bind_eq_some_iff.mp h

@@ -151,6 +151,16 @@ theorem InstrT.transport {C : Context} {i : Instr} {st : StackType} (hi : InstrT
   | refIsNull => exact .refIsNull
   | refFunc hf hr => exact .refFunc (by simpa only [← h.funcs] using hf) (h.refs _ hr)
   | refAsNonNull => exact .refAsNonNull
+  | refI31 => exact .refI31
+  | i31Get => exact .i31Get
+  | refEq => exact .refEq
+  | refTest hs hsub =>
+    exact .refTest (by simpa only [← h.types] using hs) (by simpa only [← h.types] using hsub)
+  | refCast hs hsub =>
+    simpa only [h.types] using InstrT.refCast (C := D) (by simpa only [← h.types] using hs)
+      (by simpa only [← h.types] using hsub)
+  | externConvertAny => exact .externConvertAny
+  | anyConvertExtern => exact .anyConvertExtern
   | drop => exact .drop
   | select hi => exact .select hi
   | selectT hs =>
@@ -204,6 +214,31 @@ theorem InstrT.transport {C : Context} {i : Instr} {st : StackType} (hi : InstrT
     obtain ⟨lim, hm'⟩ := h.mems _ _ hm
     exact .memoryInit hm' (Nat.lt_of_lt_of_le hd h.datas)
   | dataDrop hd => exact .dataDrop (Nat.lt_of_lt_of_le hd h.datas)
+  | structNew hx hc => exact .structNew (by simpa only [← h.types] using hx) hc
+  | structNewDefault hx hc hd => exact .structNewDefault (by simpa only [← h.types] using hx) hc hd
+  | structGet hx hc hi hsx => exact .structGet (by simpa only [← h.types] using hx) hc hi hsx
+  | structSet hx hc hi hm => exact .structSet (by simpa only [← h.types] using hx) hc hi hm
+  | arrayNew hx hc => exact .arrayNew (by simpa only [← h.types] using hx) hc
+  | arrayNewDefault hx hc hd => exact .arrayNewDefault (by simpa only [← h.types] using hx) hc hd
+  | arrayNewFixed hx hc hn => exact .arrayNewFixed (by simpa only [← h.types] using hx) hc hn
+  | arrayNewElem hx hc hy hs =>
+    exact .arrayNewElem (by simpa only [← h.types] using hx) hc
+      (by simpa only [← h.elems] using hy) hs
+  | arrayNewData hx hc hu hy =>
+    exact .arrayNewData (by simpa only [← h.types] using hx) hc hu (Nat.lt_of_lt_of_le hy h.datas)
+  | arrayGet hx hc hsx => exact .arrayGet (by simpa only [← h.types] using hx) hc hsx
+  | arraySet hx hc hm => exact .arraySet (by simpa only [← h.types] using hx) hc hm
+  | arrayLen => exact .arrayLen
+  | arrayFill hx hc hm => exact .arrayFill (by simpa only [← h.types] using hx) hc hm
+  | arrayCopy hx hc₁ hm hx₂ hc₂ hs =>
+    exact .arrayCopy (by simpa only [← h.types] using hx) hc₁ hm
+      (by simpa only [← h.types] using hx₂) hc₂ hs
+  | arrayInitElem hx hc hm hy hs =>
+    exact .arrayInitElem (by simpa only [← h.types] using hx) hc hm
+      (by simpa only [← h.elems] using hy) hs
+  | arrayInitData hx hc hm hu hy =>
+    exact .arrayInitData (by simpa only [← h.types] using hx) hc hm hu
+      (Nat.lt_of_lt_of_le hy h.datas)
   | nop => exact .nop
   | unreachable => exact .unreachable
   | block hb hs ih =>
@@ -218,6 +253,14 @@ theorem InstrT.transport {C : Context} {i : Instr} {st : StackType} (hi : InstrT
   | brTable hi => exact .brTable (by simpa only [← h.labels] using hi)
   | brOnNull hl => exact .brOnNull (by simpa only [← h.labels] using hl)
   | brOnNonNull hl => exact .brOnNonNull (by simpa only [← h.labels] using hl)
+  | brOnCast hl hs₁ hs₂ h₂₁ h₂ =>
+    simpa only [h.types] using InstrT.brOnCast (C := D) (by simpa only [← h.labels] using hl)
+      (by simpa only [← h.types] using hs₁) (by simpa only [← h.types] using hs₂)
+      (by simpa only [← h.types] using h₂₁) (by simpa only [← h.types] using h₂)
+  | brOnCastFail hl hs₁ hs₂ h₂₁ h₂ =>
+    simpa only [h.types] using InstrT.brOnCastFail (C := D) (by simpa only [← h.labels] using hl)
+      (by simpa only [← h.types] using hs₁) (by simpa only [← h.types] using hs₂)
+      (by simpa only [← h.types] using h₂₁) (by simpa only [← h.types] using h₂)
   | return_ hi => exact .return_ (by simpa only [← h.return_] using hi)
   | call hi => exact .call (by simpa only [Context.funcType, ← h.funcs] using hi)
   | callIndirect ht he hy =>

@@ -1,0 +1,521 @@
+# Pre-U31 P′ baseline; build source revision unconfirmed; binary SHA-256 below.
+# FVA_GCVALID_VERBOSE=1 FVA_GCVALID_BIN=<pre-U31 fvatest> scripts/test-gcvalid
+# wasm-tools validate --features=wasm2,-simd,exceptions,tail-call,function-references,gc,multi-memory,memory64 for each converted module payload; fvatest validate for all payloads; fvatest spec --engine machine for links.wast.
+# sha256 fvatest 6fccad455860f4c66747fe105c9b9bc2823979fd9354b91a82c3978415cfbcab
+wasmtime 50.0.0 (ebe5e8df1 2026-10-20)
+wasm-tools 1.262.0 (e22db44da 2026-10-13)
+
+# scripts/test-gcvalid --regen: per-command receipts in commands.tsv
+gcvalid: oracle accepted 121, rejected 325 as expected; 3 link-only commands; wasmtime links rc=0
+oracle regen rc=0
+oracle receipt cmp rc=0
+generated heap lattice cmp rc=0
+
+# fvatest validate + fvatest spec on the pre-U31 binary
+gcvalid: validator rc=1
+gcvalid: constants.wast:2 const-i31 expected=valid got=unsupported
+gcvalid: constants.wast:4 const-struct-new expected=valid got=unsupported
+gcvalid: constants.wast:7 const-struct-default expected=valid got=unsupported
+gcvalid: constants.wast:9 const-array-new expected=valid got=unsupported
+gcvalid: constants.wast:11 const-array-default expected=valid got=unsupported
+gcvalid: constants.wast:13 const-array-fixed expected=valid got=unsupported
+gcvalid: constants.wast:15 const-extern-convert expected=valid got=unsupported
+gcvalid: constants.wast:17 const-any-convert expected=valid got=unsupported
+gcvalid: constants.wast:20 const-prefix expected=valid got=unsupported
+gcvalid: constants.wast:26 const-self expected=invalid got=unsupported
+gcvalid: constants.wast:28 const-later expected=invalid got=unsupported
+gcvalid: constants.wast:30 const-var-defined expected=invalid got=unsupported
+gcvalid: constants.wast:32 const-var-imported expected=invalid got=invalid
+gcvalid: constants.wast:34 const-table-import expected=valid got=unsupported
+gcvalid: constants.wast:36 const-table-defined expected=invalid got=unsupported
+gcvalid: constants.wast:38 const-table-own-alloc expected=valid got=unsupported
+gcvalid: constants.wast:40 const-table-wrong-result expected=invalid got=unsupported
+gcvalid: constants.wast:42 const-elem-prefix expected=valid got=unsupported
+gcvalid: constants.wast:47 const-elem-type expected=invalid got=unsupported
+gcvalid: constants.wast:49 const-data-offset expected=invalid got=unsupported
+gcvalid: constants.wast:51 const-stack-extra expected=invalid got=unsupported
+gcvalid: constants.wast:53 const-arithmetic expected=invalid got=unsupported
+gcvalid: constants.wast:56 const-no-struct-get expected=invalid got=unsupported
+gcvalid: constants.wast:58 const-no-struct-get-s expected=invalid got=unsupported
+gcvalid: constants.wast:60 const-no-struct-get-u expected=invalid got=unsupported
+gcvalid: constants.wast:62 const-no-struct-set expected=invalid got=unsupported
+gcvalid: constants.wast:65 const-no-array-new-data expected=invalid got=unsupported
+gcvalid: constants.wast:68 const-no-array-new-elem expected=invalid got=unsupported
+gcvalid: constants.wast:71 const-no-array-get expected=invalid got=unsupported
+gcvalid: constants.wast:74 const-no-array-get-s expected=invalid got=unsupported
+gcvalid: constants.wast:77 const-no-array-get-u expected=invalid got=unsupported
+gcvalid: constants.wast:80 const-no-array-set expected=invalid got=unsupported
+gcvalid: constants.wast:83 const-no-array-len expected=invalid got=unsupported
+gcvalid: constants.wast:86 const-no-array-fill expected=invalid got=unsupported
+gcvalid: constants.wast:89 const-no-array-copy expected=invalid got=unsupported
+gcvalid: constants.wast:93 const-no-array-init-data expected=invalid got=unsupported
+gcvalid: constants.wast:97 const-no-array-init-elem expected=invalid got=unsupported
+gcvalid: constants.wast:101 const-no-i31-get-s expected=invalid got=unsupported
+gcvalid: constants.wast:103 const-no-i31-get-u expected=invalid got=unsupported
+gcvalid: constants.wast:105 const-no-eq expected=invalid got=unsupported
+gcvalid: constants.wast:107 const-no-test expected=invalid got=unsupported
+gcvalid: constants.wast:109 const-no-test-null expected=invalid got=unsupported
+gcvalid: constants.wast:111 const-no-cast expected=invalid got=unsupported
+gcvalid: constants.wast:113 const-no-cast-null expected=invalid got=unsupported
+gcvalid: constants.wast:115 const-no-branch expected=invalid got=unsupported
+gcvalid: constants.wast:117 const-no-branch-fail expected=invalid got=unsupported
+gcvalid: heaps.wast:4 heap-any-any expected=valid got=unsupported
+gcvalid: heaps.wast:7 heap-any-eq expected=invalid got=unsupported
+gcvalid: heaps.wast:10 heap-any-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:13 heap-any-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:16 heap-any-array expected=invalid got=unsupported
+gcvalid: heaps.wast:19 heap-any-none expected=invalid got=unsupported
+gcvalid: heaps.wast:22 heap-any-func expected=invalid got=unsupported
+gcvalid: heaps.wast:25 heap-any-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:28 heap-any-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:31 heap-any-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:34 heap-any-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:37 heap-any-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:40 heap-any-st expected=invalid got=unsupported
+gcvalid: heaps.wast:43 heap-any-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:46 heap-any-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:49 heap-eq-any expected=valid got=unsupported
+gcvalid: heaps.wast:52 heap-eq-eq expected=valid got=unsupported
+gcvalid: heaps.wast:55 heap-eq-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:58 heap-eq-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:61 heap-eq-array expected=invalid got=unsupported
+gcvalid: heaps.wast:64 heap-eq-none expected=invalid got=unsupported
+gcvalid: heaps.wast:67 heap-eq-func expected=invalid got=unsupported
+gcvalid: heaps.wast:70 heap-eq-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:73 heap-eq-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:76 heap-eq-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:79 heap-eq-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:82 heap-eq-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:85 heap-eq-st expected=invalid got=unsupported
+gcvalid: heaps.wast:88 heap-eq-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:91 heap-eq-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:94 heap-i31-any expected=valid got=unsupported
+gcvalid: heaps.wast:97 heap-i31-eq expected=valid got=unsupported
+gcvalid: heaps.wast:100 heap-i31-i31 expected=valid got=unsupported
+gcvalid: heaps.wast:103 heap-i31-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:106 heap-i31-array expected=invalid got=unsupported
+gcvalid: heaps.wast:109 heap-i31-none expected=invalid got=unsupported
+gcvalid: heaps.wast:112 heap-i31-func expected=invalid got=unsupported
+gcvalid: heaps.wast:115 heap-i31-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:118 heap-i31-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:121 heap-i31-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:124 heap-i31-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:127 heap-i31-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:130 heap-i31-st expected=invalid got=unsupported
+gcvalid: heaps.wast:133 heap-i31-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:136 heap-i31-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:139 heap-struct-any expected=valid got=unsupported
+gcvalid: heaps.wast:142 heap-struct-eq expected=valid got=unsupported
+gcvalid: heaps.wast:145 heap-struct-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:148 heap-struct-struct expected=valid got=unsupported
+gcvalid: heaps.wast:151 heap-struct-array expected=invalid got=unsupported
+gcvalid: heaps.wast:154 heap-struct-none expected=invalid got=unsupported
+gcvalid: heaps.wast:157 heap-struct-func expected=invalid got=unsupported
+gcvalid: heaps.wast:160 heap-struct-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:163 heap-struct-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:166 heap-struct-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:169 heap-struct-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:172 heap-struct-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:175 heap-struct-st expected=invalid got=unsupported
+gcvalid: heaps.wast:178 heap-struct-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:181 heap-struct-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:184 heap-array-any expected=valid got=unsupported
+gcvalid: heaps.wast:187 heap-array-eq expected=valid got=unsupported
+gcvalid: heaps.wast:190 heap-array-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:193 heap-array-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:196 heap-array-array expected=valid got=unsupported
+gcvalid: heaps.wast:199 heap-array-none expected=invalid got=unsupported
+gcvalid: heaps.wast:202 heap-array-func expected=invalid got=unsupported
+gcvalid: heaps.wast:205 heap-array-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:208 heap-array-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:211 heap-array-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:214 heap-array-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:217 heap-array-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:220 heap-array-st expected=invalid got=unsupported
+gcvalid: heaps.wast:223 heap-array-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:226 heap-array-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:229 heap-none-any expected=valid got=unsupported
+gcvalid: heaps.wast:232 heap-none-eq expected=valid got=unsupported
+gcvalid: heaps.wast:235 heap-none-i31 expected=valid got=unsupported
+gcvalid: heaps.wast:238 heap-none-struct expected=valid got=unsupported
+gcvalid: heaps.wast:241 heap-none-array expected=valid got=unsupported
+gcvalid: heaps.wast:244 heap-none-none expected=valid got=unsupported
+gcvalid: heaps.wast:247 heap-none-func expected=invalid got=unsupported
+gcvalid: heaps.wast:250 heap-none-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:253 heap-none-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:256 heap-none-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:259 heap-none-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:262 heap-none-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:265 heap-none-st expected=valid got=unsupported
+gcvalid: heaps.wast:268 heap-none-ar expected=valid got=unsupported
+gcvalid: heaps.wast:271 heap-none-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:274 heap-func-any expected=invalid got=unsupported
+gcvalid: heaps.wast:277 heap-func-eq expected=invalid got=unsupported
+gcvalid: heaps.wast:280 heap-func-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:283 heap-func-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:286 heap-func-array expected=invalid got=unsupported
+gcvalid: heaps.wast:289 heap-func-none expected=invalid got=unsupported
+gcvalid: heaps.wast:292 heap-func-func expected=valid got=unsupported
+gcvalid: heaps.wast:295 heap-func-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:298 heap-func-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:301 heap-func-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:304 heap-func-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:307 heap-func-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:310 heap-func-st expected=invalid got=unsupported
+gcvalid: heaps.wast:313 heap-func-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:316 heap-func-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:319 heap-nofunc-any expected=invalid got=unsupported
+gcvalid: heaps.wast:322 heap-nofunc-eq expected=invalid got=unsupported
+gcvalid: heaps.wast:325 heap-nofunc-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:328 heap-nofunc-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:331 heap-nofunc-array expected=invalid got=unsupported
+gcvalid: heaps.wast:334 heap-nofunc-none expected=invalid got=unsupported
+gcvalid: heaps.wast:337 heap-nofunc-func expected=valid got=unsupported
+gcvalid: heaps.wast:340 heap-nofunc-nofunc expected=valid got=unsupported
+gcvalid: heaps.wast:343 heap-nofunc-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:346 heap-nofunc-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:349 heap-nofunc-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:352 heap-nofunc-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:355 heap-nofunc-st expected=invalid got=unsupported
+gcvalid: heaps.wast:358 heap-nofunc-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:361 heap-nofunc-fn expected=valid got=unsupported
+gcvalid: heaps.wast:364 heap-extern-any expected=invalid got=unsupported
+gcvalid: heaps.wast:367 heap-extern-eq expected=invalid got=unsupported
+gcvalid: heaps.wast:370 heap-extern-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:373 heap-extern-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:376 heap-extern-array expected=invalid got=unsupported
+gcvalid: heaps.wast:379 heap-extern-none expected=invalid got=unsupported
+gcvalid: heaps.wast:382 heap-extern-func expected=invalid got=unsupported
+gcvalid: heaps.wast:385 heap-extern-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:388 heap-extern-extern expected=valid got=unsupported
+gcvalid: heaps.wast:391 heap-extern-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:394 heap-extern-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:397 heap-extern-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:400 heap-extern-st expected=invalid got=unsupported
+gcvalid: heaps.wast:403 heap-extern-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:406 heap-extern-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:409 heap-noextern-any expected=invalid got=unsupported
+gcvalid: heaps.wast:412 heap-noextern-eq expected=invalid got=unsupported
+gcvalid: heaps.wast:415 heap-noextern-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:418 heap-noextern-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:421 heap-noextern-array expected=invalid got=unsupported
+gcvalid: heaps.wast:424 heap-noextern-none expected=invalid got=unsupported
+gcvalid: heaps.wast:427 heap-noextern-func expected=invalid got=unsupported
+gcvalid: heaps.wast:430 heap-noextern-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:433 heap-noextern-extern expected=valid got=unsupported
+gcvalid: heaps.wast:436 heap-noextern-noextern expected=valid got=unsupported
+gcvalid: heaps.wast:439 heap-noextern-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:442 heap-noextern-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:445 heap-noextern-st expected=invalid got=unsupported
+gcvalid: heaps.wast:448 heap-noextern-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:451 heap-noextern-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:454 heap-exn-any expected=invalid got=unsupported
+gcvalid: heaps.wast:457 heap-exn-eq expected=invalid got=unsupported
+gcvalid: heaps.wast:460 heap-exn-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:463 heap-exn-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:466 heap-exn-array expected=invalid got=unsupported
+gcvalid: heaps.wast:469 heap-exn-none expected=invalid got=unsupported
+gcvalid: heaps.wast:472 heap-exn-func expected=invalid got=unsupported
+gcvalid: heaps.wast:475 heap-exn-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:478 heap-exn-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:481 heap-exn-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:484 heap-exn-exn expected=valid got=unsupported
+gcvalid: heaps.wast:487 heap-exn-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:490 heap-exn-st expected=invalid got=unsupported
+gcvalid: heaps.wast:493 heap-exn-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:496 heap-exn-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:499 heap-noexn-any expected=invalid got=unsupported
+gcvalid: heaps.wast:502 heap-noexn-eq expected=invalid got=unsupported
+gcvalid: heaps.wast:505 heap-noexn-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:508 heap-noexn-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:511 heap-noexn-array expected=invalid got=unsupported
+gcvalid: heaps.wast:514 heap-noexn-none expected=invalid got=unsupported
+gcvalid: heaps.wast:517 heap-noexn-func expected=invalid got=unsupported
+gcvalid: heaps.wast:520 heap-noexn-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:523 heap-noexn-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:526 heap-noexn-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:529 heap-noexn-exn expected=valid got=unsupported
+gcvalid: heaps.wast:532 heap-noexn-noexn expected=valid got=unsupported
+gcvalid: heaps.wast:535 heap-noexn-st expected=invalid got=unsupported
+gcvalid: heaps.wast:538 heap-noexn-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:541 heap-noexn-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:544 heap-st-any expected=valid got=unsupported
+gcvalid: heaps.wast:547 heap-st-eq expected=valid got=unsupported
+gcvalid: heaps.wast:550 heap-st-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:553 heap-st-struct expected=valid got=unsupported
+gcvalid: heaps.wast:556 heap-st-array expected=invalid got=unsupported
+gcvalid: heaps.wast:559 heap-st-none expected=invalid got=unsupported
+gcvalid: heaps.wast:562 heap-st-func expected=invalid got=unsupported
+gcvalid: heaps.wast:565 heap-st-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:568 heap-st-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:571 heap-st-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:574 heap-st-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:577 heap-st-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:580 heap-st-st expected=valid got=unsupported
+gcvalid: heaps.wast:583 heap-st-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:586 heap-st-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:589 heap-ar-any expected=valid got=unsupported
+gcvalid: heaps.wast:592 heap-ar-eq expected=valid got=unsupported
+gcvalid: heaps.wast:595 heap-ar-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:598 heap-ar-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:601 heap-ar-array expected=valid got=unsupported
+gcvalid: heaps.wast:604 heap-ar-none expected=invalid got=unsupported
+gcvalid: heaps.wast:607 heap-ar-func expected=invalid got=unsupported
+gcvalid: heaps.wast:610 heap-ar-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:613 heap-ar-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:616 heap-ar-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:619 heap-ar-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:622 heap-ar-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:625 heap-ar-st expected=invalid got=unsupported
+gcvalid: heaps.wast:628 heap-ar-ar expected=valid got=unsupported
+gcvalid: heaps.wast:631 heap-ar-fn expected=invalid got=unsupported
+gcvalid: heaps.wast:634 heap-fn-any expected=invalid got=unsupported
+gcvalid: heaps.wast:637 heap-fn-eq expected=invalid got=unsupported
+gcvalid: heaps.wast:640 heap-fn-i31 expected=invalid got=unsupported
+gcvalid: heaps.wast:643 heap-fn-struct expected=invalid got=unsupported
+gcvalid: heaps.wast:646 heap-fn-array expected=invalid got=unsupported
+gcvalid: heaps.wast:649 heap-fn-none expected=invalid got=unsupported
+gcvalid: heaps.wast:652 heap-fn-func expected=valid got=unsupported
+gcvalid: heaps.wast:655 heap-fn-nofunc expected=invalid got=unsupported
+gcvalid: heaps.wast:658 heap-fn-extern expected=invalid got=unsupported
+gcvalid: heaps.wast:661 heap-fn-noextern expected=invalid got=unsupported
+gcvalid: heaps.wast:664 heap-fn-exn expected=invalid got=unsupported
+gcvalid: heaps.wast:667 heap-fn-noexn expected=invalid got=unsupported
+gcvalid: heaps.wast:670 heap-fn-st expected=invalid got=unsupported
+gcvalid: heaps.wast:673 heap-fn-ar expected=invalid got=unsupported
+gcvalid: heaps.wast:676 heap-fn-fn expected=valid got=unsupported
+gcvalid: instructions.wast:2 ins-struct-valid expected=valid got=unsupported
+gcvalid: instructions.wast:9 ins-struct-wrong-kind expected=invalid got=unsupported
+gcvalid: instructions.wast:11 ins-struct-type-index expected=invalid got=unsupported
+gcvalid: instructions.wast:13 ins-struct-field-index expected=invalid got=unsupported
+gcvalid: instructions.wast:15 ins-struct-parent-prefix expected=invalid got=unsupported
+gcvalid: instructions.wast:18 ins-struct-arity expected=invalid got=unsupported
+gcvalid: instructions.wast:20 ins-struct-pack-operand expected=invalid got=unsupported
+gcvalid: instructions.wast:22 ins-struct-default-null expected=valid got=unsupported
+gcvalid: instructions.wast:24 ins-struct-default-nonnull expected=invalid got=unsupported
+gcvalid: instructions.wast:26 ins-struct-get-packed expected=invalid got=unsupported
+gcvalid: instructions.wast:28 ins-struct-gets-unpacked expected=invalid got=unsupported
+gcvalid: instructions.wast:30 ins-struct-getu-unpacked expected=invalid got=unsupported
+gcvalid: instructions.wast:32 ins-struct-set-constant expected=invalid got=unsupported
+gcvalid: instructions.wast:34 ins-struct-set-value expected=invalid got=unsupported
+gcvalid: instructions.wast:36 ins-struct-set-order expected=invalid got=unsupported
+gcvalid: instructions.wast:38 ins-function-kind expected=invalid got=unsupported
+gcvalid: instructions.wast:41 ins-array-valid expected=valid got=unsupported
+gcvalid: instructions.wast:46 ins-array-wrong-kind expected=invalid got=unsupported
+gcvalid: instructions.wast:48 ins-array-index expected=invalid got=unsupported
+gcvalid: instructions.wast:50 ins-array-packed-gets expected=valid got=unsupported
+gcvalid: instructions.wast:53 ins-array-get-packed expected=invalid got=unsupported
+gcvalid: instructions.wast:55 ins-array-gets-unpacked expected=invalid got=unsupported
+gcvalid: instructions.wast:57 ins-array-getu-unpacked expected=invalid got=unsupported
+gcvalid: instructions.wast:59 ins-array-set-constant expected=invalid got=unsupported
+gcvalid: instructions.wast:61 ins-array-len-struct expected=invalid got=unsupported
+gcvalid: instructions.wast:63 ins-array-default expected=valid got=unsupported
+gcvalid: instructions.wast:65 ins-array-default-nonnull expected=invalid got=unsupported
+gcvalid: instructions.wast:67 ins-array-fixed-typed expected=valid got=unsupported
+gcvalid: instructions.wast:70 ins-array-fixed-underflow expected=invalid got=unsupported
+gcvalid: instructions.wast:72 ins-array-fixed-extra expected=invalid got=unsupported
+gcvalid: instructions.wast:74 ins-array-fixed-kind expected=invalid got=unsupported
+gcvalid: instructions.wast:76 ins-array-fixed-bot-max expected=valid got=unsupported
+gcvalid: instructions.wast:78 ins-array-fixed-bot-typed expected=invalid got=unsupported
+gcvalid: instructions.wast:80 ins-array-fill-valid expected=valid got=unsupported
+gcvalid: instructions.wast:82 ins-array-fill-constant expected=invalid got=unsupported
+gcvalid: instructions.wast:84 ins-array-copy-valid expected=valid got=unsupported
+gcvalid: instructions.wast:87 ins-array-copy-reversed expected=invalid got=unsupported
+gcvalid: instructions.wast:90 ins-array-copy-constant expected=invalid got=unsupported
+gcvalid: instructions.wast:92 ins-array-copy-pack expected=invalid got=unsupported
+gcvalid: instructions.wast:95 ins-array-data-passive expected=valid got=unsupported
+gcvalid: instructions.wast:100 ins-array-data-active expected=valid got=unsupported
+gcvalid: instructions.wast:105 ins-array-data-ref expected=invalid got=unsupported
+gcvalid: instructions.wast:107 ins-array-data-index expected=invalid got=unsupported
+gcvalid: instructions.wast:109 ins-array-init-data-index expected=invalid got=unsupported
+gcvalid: instructions.wast:111 ins-array-init-data-constant expected=invalid got=unsupported
+gcvalid: instructions.wast:113 ins-array-init-data-ref expected=invalid got=unsupported
+gcvalid: instructions.wast:115 ins-array-elem-passive expected=valid got=unsupported
+gcvalid: instructions.wast:119 ins-array-elem-active expected=valid got=unsupported
+gcvalid: instructions.wast:123 ins-array-elem-declare expected=valid got=unsupported
+gcvalid: instructions.wast:127 ins-array-elem-type expected=invalid got=unsupported
+gcvalid: instructions.wast:129 ins-array-init-elem-type expected=invalid got=unsupported
+gcvalid: instructions.wast:131 ins-array-elem-count expected=invalid got=unsupported
+gcvalid: instructions.wast:133 ins-array-init-elem-count expected=invalid got=unsupported
+gcvalid: instructions.wast:135 ins-array-init-elem-constant expected=invalid got=unsupported
+gcvalid: instructions.wast:137 ins-array-elem-numeric expected=invalid got=unsupported
+gcvalid: instructions.wast:140 ins-i31-type expected=valid got=unsupported
+gcvalid: instructions.wast:142 ins-i31-not-i64 expected=invalid got=unsupported
+gcvalid: instructions.wast:144 ins-i31-get-ref expected=invalid got=unsupported
+gcvalid: instructions.wast:146 ins-eq-null expected=valid got=unsupported
+gcvalid: instructions.wast:148 ins-eq-not-any expected=invalid got=unsupported
+gcvalid: instructions.wast:150 ins-eq-not-func expected=invalid got=unsupported
+gcvalid: instructions.wast:152 ins-conv-nonnull expected=valid got=unsupported
+gcvalid: instructions.wast:155 ins-conv-nullable-extern expected=invalid got=unsupported
+gcvalid: instructions.wast:157 ins-conv-nullable-any expected=invalid got=unsupported
+gcvalid: instructions.wast:159 ins-conv-func expected=invalid got=unsupported
+gcvalid: instructions.wast:161 ins-conv-exn expected=invalid got=unsupported
+gcvalid: instructions.wast:163 ins-conv-other expected=invalid got=unsupported
+gcvalid: instructions.wast:165 ins-conv-bot expected=valid got=unsupported
+gcvalid: instructions.wast:169 ins-cast-anytop expected=valid got=unsupported
+gcvalid: instructions.wast:171 ins-cast-functop expected=valid got=unsupported
+gcvalid: instructions.wast:173 ins-cast-exntop expected=valid got=unsupported
+gcvalid: instructions.wast:175 ins-cast-externtop expected=valid got=unsupported
+gcvalid: instructions.wast:177 ins-test-cross expected=invalid got=unsupported
+gcvalid: instructions.wast:179 ins-cast-cross expected=invalid got=unsupported
+gcvalid: instructions.wast:181 ins-test-missing-type expected=invalid got=unsupported
+gcvalid: instructions.wast:183 ins-cast-missing-type expected=invalid got=unsupported
+gcvalid: instructions.wast:185 ins-branch-diff expected=valid got=unsupported
+gcvalid: instructions.wast:188 ins-branch-no-diff expected=invalid got=unsupported
+gcvalid: instructions.wast:191 ins-branch-fail-diff expected=valid got=unsupported
+gcvalid: instructions.wast:194 ins-branch-fail-no-diff expected=invalid got=unsupported
+gcvalid: instructions.wast:197 ins-branch-fail-fallthrough expected=valid got=unsupported
+gcvalid: instructions.wast:200 ins-branch-fail-fallthrough-null expected=invalid got=unsupported
+gcvalid: instructions.wast:203 ins-branch-annotations-wide expected=invalid got=unsupported
+gcvalid: instructions.wast:205 ins-branch-annotations-null expected=invalid got=unsupported
+gcvalid: instructions.wast:207 ins-branch-annotations-nonnull expected=valid got=unsupported
+gcvalid: instructions.wast:209 ins-branch-label-type expected=invalid got=unsupported
+gcvalid: instructions.wast:211 ins-branch-label-empty expected=invalid got=unsupported
+gcvalid: instructions.wast:213 ins-branch-label-depth expected=invalid got=unsupported
+gcvalid: instructions.wast:215 ins-branch-prefix expected=valid got=unsupported
+gcvalid: instructions.wast:217 ins-branch-prefix-wrong expected=invalid got=unsupported
+gcvalid: instructions.wast:220 ins-branch-source-missing expected=invalid got=unsupported
+gcvalid: instructions.wast:222 ins-branch-target-missing expected=invalid got=unsupported
+gcvalid: locals.wast:2 local-gc-nonnull-set expected=valid got=unsupported
+gcvalid: locals.wast:8 local-gc-unset expected=invalid got=unsupported
+gcvalid: locals.wast:10 local-gc-unset-unreachable expected=invalid got=unsupported
+gcvalid: locals.wast:13 local-gc-block-set expected=invalid got=unsupported
+gcvalid: locals.wast:17 local-gc-arm-scope expected=invalid got=unsupported
+gcvalid: locals.wast:20 local-gc-defaults expected=valid got=unsupported
+gcvalid: locals.wast:23 local-gc-bottom expected=valid got=valid
+gcvalid: locals.wast:25 local-gc-bottom-number expected=invalid got=invalid
+gcvalid: locals.wast:27 local-gc-none expected=invalid got=unsupported
+gcvalid: locals.wast:29 local-gc-none-i31 expected=valid got=unsupported
+gcvalid: locals.wast:31 local-gc-ref-bottom-i31 expected=valid got=unsupported
+gcvalid: locals.wast:33 local-gc-real-operands expected=invalid got=unsupported
+gcvalid: locals.wast:35 local-gc-br-bot expected=valid got=unsupported
+gcvalid: locals.wast:38 local-gc-br-none expected=invalid got=unsupported
+gcvalid: types.wast:2 struct-prefix-depth expected=valid got=unsupported
+gcvalid: types.wast:7 struct-empty-prefix expected=valid got=unsupported
+gcvalid: types.wast:9 struct-width-reverse expected=invalid got=unsupported
+gcvalid: types.wast:11 struct-prefix-order expected=invalid got=unsupported
+gcvalid: types.wast:13 struct-depth-reverse expected=invalid got=unsupported
+gcvalid: types.wast:15 struct-mutable-exact expected=valid got=unsupported
+gcvalid: types.wast:17 struct-mutable-narrow expected=invalid got=unsupported
+gcvalid: types.wast:19 struct-mutable-wide expected=invalid got=unsupported
+gcvalid: types.wast:21 struct-mutability-lost expected=invalid got=unsupported
+gcvalid: types.wast:23 struct-mutability-added expected=invalid got=unsupported
+gcvalid: types.wast:25 struct-pack-exact expected=valid got=unsupported
+gcvalid: types.wast:27 struct-pack-width expected=invalid got=unsupported
+gcvalid: types.wast:29 struct-pack-val expected=invalid got=unsupported
+gcvalid: types.wast:31 array-depth expected=valid got=unsupported
+gcvalid: types.wast:33 array-depth-reverse expected=invalid got=unsupported
+gcvalid: types.wast:35 array-mutable-exact expected=valid got=unsupported
+gcvalid: types.wast:37 array-mutable-narrow expected=invalid got=unsupported
+gcvalid: types.wast:39 array-mutable-wide expected=invalid got=unsupported
+gcvalid: types.wast:41 array-mutability expected=invalid got=unsupported
+gcvalid: types.wast:43 array-pack expected=invalid got=unsupported
+gcvalid: types.wast:45 func-variance expected=valid got=unsupported
+gcvalid: types.wast:49 func-param-covariance expected=invalid got=unsupported
+gcvalid: types.wast:51 func-result-contravariance expected=invalid got=unsupported
+gcvalid: types.wast:53 func-param-arity expected=invalid got=unsupported
+gcvalid: types.wast:55 func-result-arity expected=invalid got=unsupported
+gcvalid: types.wast:57 func-param-order expected=invalid got=unsupported
+gcvalid: types.wast:59 different-kind expected=invalid got=unsupported
+gcvalid: types.wast:61 func-not-empty-struct expected=invalid got=unsupported
+gcvalid: types.wast:63 super-final-explicit expected=invalid got=unsupported
+gcvalid: types.wast:65 super-final-bare expected=invalid got=unsupported
+gcvalid: types.wast:67 super-sibling-two expected=invalid got=unsupported
+gcvalid: types.wast:69 super-self expected=invalid got=unsupported
+gcvalid: types.wast:71 super-forward-same-rec expected=invalid got=unsupported
+gcvalid: types.wast:73 super-forward-other-rec expected=invalid got=unsupported
+gcvalid: types.wast:75 super-index-out expected=invalid got=unsupported
+gcvalid: types.wast:77 rec-provisional expected=valid got=unsupported
+gcvalid: types.wast:82 rec-provisional-array expected=valid got=unsupported
+gcvalid: types.wast:88 rec-provisional-mutable expected=invalid got=unsupported
+gcvalid: types.wast:92 rec-forward-layout expected=valid got=unsupported
+gcvalid: types.wast:94 rec-no-forward-layout expected=invalid got=unsupported
+gcvalid: types.wast:96 rec-empty expected=valid got=unsupported
+gcvalid: types.wast:98 rec-canonical expected=valid got=unsupported
+gcvalid: types.wast:105 rec-projection expected=invalid got=unsupported
+gcvalid: types.wast:109 rec-group-context expected=invalid got=unsupported
+gcvalid: types.wast:114 bare-explicit-final expected=valid got=unsupported
+gcvalid: types.wast:117 no-structural-edge expected=invalid got=unsupported
+gcvalid: links.wast:2 link-provider expected=valid got=unsupported
+gcvalid: links.wast:25 link-fn-forward expected=valid got=unsupported
+gcvalid: links.wast:34 link-fn-reversed expected=valid got=unsupported
+gcvalid: links.wast:41 link-fn-sibling expected=valid got=unsupported
+gcvalid: links.wast:47 link-tag-exact expected=valid got=unsupported
+gcvalid: links.wast:53 link-tag-not-covariant expected=valid got=unsupported
+gcvalid: links.wast:59 link-tag-not-contravariant expected=valid got=unsupported
+gcvalid: links.wast:65 link-global-covariant expected=valid got=unsupported
+gcvalid: links.wast:67 link-global-reversed expected=valid got=unsupported
+gcvalid: links.wast:69 link-global-mut-exact expected=valid got=unsupported
+gcvalid: links.wast:71 link-global-mut-widen expected=valid got=unsupported
+gcvalid: links.wast:73 link-global-mut-narrow expected=valid got=unsupported
+gcvalid: links.wast:75 link-global-mutability expected=valid got=unsupported
+gcvalid: links.wast:77 link-table-limits expected=valid got=unsupported
+gcvalid: links.wast:79 link-table-widen expected=valid got=unsupported
+gcvalid: links.wast:81 link-table-narrow expected=valid got=unsupported
+gcvalid: links.wast:83 link-table-min expected=valid got=unsupported
+gcvalid: links.wast:85 link-table-max expected=valid got=unsupported
+gcvalid: links.wast:87 link-memory-limits expected=valid got=valid
+gcvalid: links.wast:89 link-memory-min expected=valid got=valid
+gcvalid: links.wast:91 link-memory-max expected=valid got=valid
+gcvalid: links.wast:93 link-wrong-kind expected=valid got=unsupported
+gcvalid: links.wast:97 link-memory-current-min expected=valid got=valid
+gcvalid: 446 payloads; 7 match; 439 mismatch; 0 protocol errors
+gcvalid: oracle valid=121 invalid=325; FVA valid=5 invalid=2 malformed=0 unsupported=439 missing=0
+2	module	skip: line 2: outside P′: excluded: gc-types,gc-instructions
+22	register	skip: line 22: register rejected module: line 2
+25	module	skip: line 25: outside P′: excluded: gc-types,gc-instructions
+31	assert_return	skip: line 31: rejected module: line 25
+34	assert_unlinkable	skip: line 34: outside P′: excluded: gc-types
+41	assert_unlinkable	skip: line 41: outside P′: excluded: gc-types
+47	module	skip: line 47: outside P′: excluded: gc-types
+53	assert_unlinkable	skip: line 53: outside P′: excluded: gc-types
+59	assert_unlinkable	skip: line 59: outside P′: excluded: gc-types
+65	module	skip: line 65: outside P′: excluded: gc-types
+67	assert_unlinkable	skip: line 67: outside P′: excluded: gc-types
+69	module	skip: line 69: outside P′: excluded: gc-types
+71	assert_unlinkable	skip: line 71: outside P′: excluded: gc-types
+73	assert_unlinkable	skip: line 73: outside P′: excluded: gc-types
+75	assert_unlinkable	skip: line 75: outside P′: excluded: gc-types
+77	module	skip: line 77: outside P′: excluded: gc-types
+79	assert_unlinkable	skip: line 79: outside P′: excluded: gc-types
+81	assert_unlinkable	skip: line 81: outside P′: excluded: gc-types
+83	assert_unlinkable	skip: line 83: outside P′: excluded: gc-types
+85	assert_unlinkable	skip: line 85: outside P′: excluded: gc-types
+87	module	skip: line 87: unavailable import: line 2
+89	assert_unlinkable	skip: line 89: unavailable import: line 2
+91	assert_unlinkable	skip: line 91: unavailable import: line 2
+93	assert_unlinkable	skip: line 93: outside P′: excluded: gc-types
+95	assert_return	skip: line 95: rejected module: line 2
+97	module	skip: line 97: unavailable import: line 2
+gcvalid: links.wast 0/26 command outcomes matched, runner rc=0 (expected exact trace and rc 0)
+baseline rc=1
+
+# scripts/test-gcvalid --self-test
+ok gcvalid-driver.regen (rc 0)
+ok gcvalid-driver.green (rc 0)
+ok gcvalid-driver.wrong-positive (rc 1)
+ok gcvalid-driver.wrong-negative (rc 1)
+ok gcvalid-driver.skip (rc 1)
+ok gcvalid-driver.malformed (rc 1)
+ok gcvalid-driver.duplicate (rc 1)
+ok gcvalid-driver.extra (rc 1)
+ok gcvalid-driver.link-wrong (rc 1)
+ok gcvalid-driver.link-missing (rc 1)
+ok gcvalid-driver.link-extra (rc 1)
+ok gcvalid-driver.link-fail-rc (rc 1)
+ok gcvalid-driver.validation-setup (rc 2)
+ok gcvalid-driver.validation-crash (rc 3)
+ok gcvalid-driver.link-setup (rc 2)
+ok gcvalid-driver.link-crash (rc 3)
+ok gcvalid-driver.oracle-wrong (rc 2)
+ok gcvalid-driver.oracle-setup (rc 2)
+ok gcvalid-driver.oracle-crash (rc 3)
+ok gcvalid-driver.oracle-link-fail (rc 2)
+ok gcvalid-driver.convert-setup (rc 2)
+ok gcvalid-driver.convert-crash (rc 3)
+ok gcvalid-driver.missing-receipt (rc 2)
+ok gcvalid-driver.duplicate-receipt (rc 2)
+ok gcvalid-driver.wrong-receipt (rc 2)
+ok gcvalid-driver.changed-source (rc 2)
+gcvalid driver: 26 pass; 0 FAIL
+self-test rc=0

@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# U31 E2: static validation and dynamic linking are distinct checks.
+set -euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P) || exit 2
+suite=$root/FVATest/GcValid
+oracle=${FVA_GCVALID_WASM_TOOLS:-wasm-tools}
+bin=${FVA_GCVALID_BIN:-$root/.lake/build/bin/fvatest}
+export PATH="$root/.tools/bin:$PATH" LC_ALL=C
+# Pin the reviewed oracle flags, not any policy supplied by the candidate validator.
+features=wasm2,-simd,exceptions,tail-call,function-references,gc,multi-memory,memory64
+flags=(-W 'gc=y,function-references=y,exceptions=y,tail-call=y')
+manifest=$suite/commands.tsv
+setup() {
+	printf 'gcvalid: setup: %s\n' "$*" >&2
+	exit 2
+}
+mode=${1:-}
+(($# <= 1)) || setup 'usage: scripts/test-gcvalid [--regen|--self-test]'
+case $mode in
+'') [[ -x $bin ]] || setup "missing runner $bin" ;;
+--regen) ;;
+--self-test) exec "$suite/check-driver" ;;
+*) setup 'usage: scripts/test-gcvalid [--regen|--self-test]' ;;
+esac
+for tool in "$oracle" wasmtime jq awk cmp cut mktemp sha256sum timeout; do
+	command -v "$tool" >/dev/null || setup "missing $tool"
+done
+work=$(mktemp -d) || setup 'mktemp failed'
+trap 'rm -rf -- "$work"' EXIT
+: >"$work/hashes"
+rc=0
+"$suite/inventory" "$work" >"$work/inventory" || rc=$?
+((rc != 3)) || exit 3
+((rc == 0)) || setup "command extraction rc=$rc"
+while IFS=$'\t' read -r file line _ _ _ payload; do
+	[[ $payload == - || -f $payload ]] || setup "$file:$line missing payload"
+done <"$work/inventory"
+cut -f1-5 "$work/inventory" >"$work/identities"
+version() {
+	local rc=0
+	"$@" --version || rc=$?
+	((rc < 128)) || return 3
+	((rc == 0)) || return 2
+}
+for tool in "$oracle" wasmtime; do
+	rc=0
+	version "$tool" >"$work/version" || rc=$?
+	((rc != 3)) || exit 3
+	((rc == 0)) || setup "$tool --version failed"
+	if [[ $tool == wasmtime ]]; then
+		printf '# %s; link flags=%s\n' "$(<"$work/version")" "${flags[*]}"
+	else
+		printf '# %s; features=%s\n' "$(<"$work/version")" "$features"
+	fi
+done >"$work/versions"
+linksource=$root/FVATest/Gc/links.wast
+{
+	cat "$work/versions" "$work/hashes"
+	printf '# links.wast: every command passed wasmtime (rc 0)\n'
+	printf '# file\tline\ttype\tcase\tcovers\twasm-tools verdict\tdiagnostic\n'
+} >"$work/header"
+
+if [[ $mode == --regen ]]; then
+	valid=0 invalid=0 meta=0
+	while IFS=$'\t' read -r file line kind id covers payload; do
+		rc=0 diagnostic=-
+		if [[ $payload == - ]]; then
+			verdict=na
+			meta=$((meta + 1))
+		else
+			"$oracle" validate --features="$features" "$payload" >"$work/oracle.out" 2>"$work/oracle.err" || rc=$?
+			if ((rc >= 128)); then
+				cat "$work/oracle.err" >&2
+				exit 3
+			fi
+			if ((rc == 0)); then
+				verdict=valid
+				valid=$((valid + 1))
+			elif ((rc == 1)) && [[ -s $work/oracle.err ]]; then
+				verdict=invalid
+				invalid=$((invalid + 1))
+				diagnostic=$(awk '{$1=$1; printf "%s%s", NR==1?"":" ", $0}' "$work/oracle.err")
+			else
+				cat "$work/oracle.err" >&2
+				setup "$file:$line $id oracle failed rc=$rc"
+			fi
+			want=valid
+			[[ $kind != assert_invalid ]] || want=invalid
+			[[ $verdict == "$want" ]] || setup "$file:$line $id oracle $verdict; wanted $want ($diagnostic)"
+		fi
+		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$file" "$line" "$kind" "$id" "$covers" "$verdict" "$diagnostic"
+	done <"$work/inventory" >"$work/rows"
+	rc=0
+	timeout "${FVA_GCVALID_TIMEOUT:-60}s" wasmtime wast -C cache=n "${flags[@]}" "$linksource" >"$work/link.log" 2>&1 || rc=$?
+	if ((rc)); then
+		cat "$work/link.log" >&2
+		if ((rc == 124 || rc >= 128)); then exit 3; fi
+		setup "links.wast wasmtime oracle rc=$rc"
+	fi
+	cat "$work/header" "$work/rows" >"$work/commands.tsv"
+	mv "$work/commands.tsv" "$manifest"
+	printf 'gcvalid: oracle accepted %d, rejected %d as expected; %d link-only commands; wasmtime links rc=0\n' \
+		"$valid" "$invalid" "$meta"
+	exit 0
+fi
+
+[[ -s $manifest ]] || setup 'missing commands.tsv; run --regen'
+awk '/^#/' "$manifest" >"$work/pinned-header"
+cmp -s "$work/header" "$work/pinned-header" || setup 'oracle versions/features, fixture bytes, or link receipt changed; run --regen'
+awk -F '\t' '!/^#/ {
+  want=($3=="assert_invalid" ? "invalid" : ($3=="module" || $3=="assert_unlinkable" ? "valid" : "na"))
+  if (NF!=7 || $6!=want || (want=="invalid" ? ($7=="-" || $7=="") : $7!="-")) exit 1
+  print $1 "\t" $2 "\t" $3 "\t" $4 "\t" $5
+}' "$manifest" >"$work/pinned-identities" || setup 'invalid verdict receipt'
+cmp -s "$work/identities" "$work/pinned-identities" || setup 'missing, extra, or changed command receipt'
+mapfile -t payloads < <(awk -F '\t' '$6!="-" {print $6}' "$work/inventory")
+((${#payloads[@]})) || setup 'no payloads to validate'
+rc=0
+timeout "${FVA_GCVALID_TIMEOUT:-60}s" "$bin" validate "${payloads[@]}" >"$work/actual" 2>"$work/actual.err" || rc=$?
+if ((rc == 3 || rc == 124 || rc >= 128)); then
+	cat "$work/actual.err" >&2
+	printf 'gcvalid: validator crashed rc=%s\n' "$rc" >&2
+	exit 3
+fi
+if ((rc != 0 && rc != 1)); then
+	cat "$work/actual.err" >&2
+	setup "validator rc=$rc"
+fi
+printf 'gcvalid: validator rc=%s\n' "$rc"
+status=0
+awk -F '\t' '
+  FILENAME == ARGV[1] && $6!="-" {key[$6]=$1 ":" $2; id[$6]=$4; paths[++n]=$6; next}
+  FILENAME == ARGV[2] && !/^#/ {want[$1 ":" $2]=$6; next}
+  FILENAME == ARGV[3] {
+    if (NF!=2 || !($1 in key) || seen[$1]++) {print "gcvalid: extra/duplicate/malformed result: " $0; protocol++; next}
+    got[$1]=$2
+  }
+  END {
+    for (i=1; i<=n; i++) {
+      path=paths[i]; expected=want[key[path]]; actual=got[path]
+      if (actual=="") actual="missing"
+      if (actual==expected) pass++; else fail++
+      expected_n[expected]++; actual_n[actual]++
+      if (ENVIRON["FVA_GCVALID_VERBOSE"]=="1" || (actual!=expected && ++printed<=4))
+        printf "gcvalid: %s %s expected=%s got=%s\n",key[path],id[path],expected,actual
+    }
+    printf "gcvalid: %d payloads; %d match; %d mismatch; %d protocol errors\n",n,pass,fail,protocol
+    printf "gcvalid: oracle valid=%d invalid=%d; FVA valid=%d invalid=%d malformed=%d unsupported=%d missing=%d\n",
+      expected_n["valid"],expected_n["invalid"],actual_n["valid"],actual_n["invalid"],actual_n["malformed"],actual_n["unsupported"],actual_n["missing"]
+    exit (fail+protocol>0)
+  }' "$work/inventory" "$manifest" "$work/actual" || status=1
+
+# These binaries must validate, but each assert_unlinkable must still fail during linking.
+awk -F '\t' '$1=="links.wast" {print $2 "\t" $3 "\tpass"}' "$work/identities" >"$work/link.expected"
+: >"$work/link.actual"
+rc=0
+FVA_SPEC_VALIDATE_ONLY=0 FVA_SPEC_OUTCOMES="$work/link.actual" timeout "${FVA_GCVALID_TIMEOUT:-60}s" \
+	"$bin" spec --engine machine "$work/links/script.json" >"$work/link.run" 2>&1 || rc=$?
+if ((rc == 3 || rc == 124 || rc >= 128)); then
+	cat "$work/link.run" >&2
+	printf 'gcvalid: link runner crashed rc=%s\n' "$rc" >&2
+	exit 3
+fi
+((rc == 0 || rc == 1)) || setup "link runner rc=$rc"
+if [[ ${FVA_GCVALID_VERBOSE:-} == 1 ]]; then cat "$work/link.actual"; fi
+expected=$(wc -l <"$work/link.expected")
+if ((rc == 0)) && cmp -s "$work/link.expected" "$work/link.actual"; then
+	printf 'gcvalid: links.wast %d/%d command outcomes matched, rc=0\n' "$expected" "$expected"
+else
+	matched=$(awk 'FILENAME == ARGV[1] {want[FNR]=$0; next} $0 == want[FNR] {n++} END {print n+0}' \
+		"$work/link.expected" "$work/link.actual")
+	printf 'gcvalid: links.wast %s/%s command outcomes matched, runner rc=%s (expected exact trace and rc 0)\n' \
+		"$matched" "$expected" "$rc"
+	status=1
+fi
+exit "$status"

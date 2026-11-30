@@ -36,7 +36,7 @@ def constBits (w : Width) (n : Int) : Nat :=
 /-- One-byte opcodes without immediates (`Binstr`; numeric `0x45`–`0xC4`). -/
 def plainOps : List (UInt8 × Instr) :=
   [ (0x00, .unreachable), (0x01, .nop), (0x0A, .throwRef), (0x0F, .return_), (0x1A, .drop),
-    (0x1B, .select none), (0xD1, .refIsNull), (0xD4, .refAsNonNull),
+    (0x1B, .select none), (0xD1, .refIsNull), (0xD3, .refEq), (0xD4, .refAsNonNull),
     (0x45, .itestEqz .w32), (0x46, .irelop .w32 .eq), (0x47, .irelop .w32 .ne),
     (0x48, .irelop .w32 (.lt .s)), (0x49, .irelop .w32 (.lt .u)),
     (0x4A, .irelop .w32 (.gt .s)), (0x4B, .irelop .w32 (.gt .u)),
@@ -126,6 +126,27 @@ def idxOps : List (UInt8 × (Nat → Instr)) :=
 def fcIdxOps : List (Nat × (Nat → Instr)) :=
   [ (9, .dataDrop), (13, .elemDrop), (15, .tableGrow), (16, .tableSize), (17, .tableFill) ]
 
+/-- `0xFB`-prefixed opcodes without immediates (3.0 `Binstr/array`, `/extern`, `/i31`). -/
+def fbPlainOps : List (Nat × Instr) :=
+  [ (15, .arrayLen), (26, .anyConvertExtern), (27, .externConvertAny), (28, .refI31),
+    (29, .i31Get .s), (30, .i31Get .u) ]
+
+/-- `0xFB`-prefixed opcodes taking one `u32` index (a type index). -/
+def fbIdxOps : List (Nat × (Nat → Instr)) :=
+  [ (0, .structNew), (1, .structNewDefault), (6, .arrayNew), (7, .arrayNewDefault),
+    (11, .arrayGet none), (12, .arrayGet (some .s)), (13, .arrayGet (some .u)), (14, .arraySet),
+    (16, .arrayFill) ]
+
+/-- `0xFB`-prefixed opcodes taking two `u32` immediates (a type index, then a field index, a
+count, a segment index or a second type index). -/
+def fbIdx2Ops : List (Nat × (Nat → Nat → Instr)) :=
+  [ (2, .structGet none), (3, .structGet (some .s)), (4, .structGet (some .u)), (5, .structSet),
+    (8, .arrayNewFixed), (9, .arrayNewData), (10, .arrayNewElem), (17, .arrayCopy),
+    (18, .arrayInitData), (19, .arrayInitElem) ]
+
+/-- A cast's flags byte (`Bcastop`): bit 0 = the source type nullable, bit 1 = the target's. -/
+def castByte (n₁ n₂ : Bool) : UInt8 := (if n₁ then 1 else 0) + (if n₂ then 2 else 0)
+
 /-- `try_table` handler clauses (`Bcatch`). -/
 def CatchB : Catch → List UInt8 → Prop
   | .tag x l, bs => ∃ b₁ b₂, ULeb 32 x b₁ ∧ ULeb 32 l b₂ ∧ bs = 0x00 :: b₁ ++ b₂
@@ -140,6 +161,30 @@ inductive InstrB : Instr → List UInt8 → Prop where
   | plain {i : Instr} {op : UInt8} (h : (op, i) ∈ plainOps) : InstrB i [op]
   | fcPlain {i : Instr} {n : Nat} {b : List UInt8} (h : (n, i) ∈ fcPlainOps) (hn : ULeb 32 n b) :
       InstrB i (0xFC :: b)
+  | fbPlain {i : Instr} {n : Nat} {b : List UInt8} (h : (n, i) ∈ fbPlainOps) (hn : ULeb 32 n b) :
+      InstrB i (0xFB :: b)
+  | fbIdx {mk : Nat → Instr} {n x : Nat} {b₁ b₂ : List UInt8} (h : (n, mk) ∈ fbIdxOps)
+      (hn : ULeb 32 n b₁) (hx : ULeb 32 x b₂) : InstrB (mk x) (0xFB :: b₁ ++ b₂)
+  | fbIdx2 {mk : Nat → Nat → Instr} {n x y : Nat} {b₁ b₂ b₃ : List UInt8}
+      (h : (n, mk) ∈ fbIdx2Ops) (hn : ULeb 32 n b₁) (hx : ULeb 32 x b₂) (hy : ULeb 32 y b₃) :
+      InstrB (mk x y) (0xFB :: b₁ ++ b₂ ++ b₃)
+  /-- `0xFB 20:u32 ht` = `ref.test (ref ht)`, `0xFB 21:u32 ht` = `ref.test (ref null ht)`. -/
+  | refTest {null : Bool} {ht : HeapType} {b₁ b₂ : List UInt8}
+      (hn : ULeb 32 (if null then 21 else 20) b₁) (h : HeapTypeB ht b₂) :
+      InstrB (.refTest ⟨null, ht⟩) (0xFB :: b₁ ++ b₂)
+  /-- `0xFB 22:u32 ht` = `ref.cast (ref ht)`, `0xFB 23:u32 ht` = `ref.cast (ref null ht)`. -/
+  | refCast {null : Bool} {ht : HeapType} {b₁ b₂ : List UInt8}
+      (hn : ULeb 32 (if null then 23 else 22) b₁) (h : HeapTypeB ht b₂) :
+      InstrB (.refCast ⟨null, ht⟩) (0xFB :: b₁ ++ b₂)
+  /-- `0xFB 24:u32 castop l ht₁ ht₂` = `br_on_cast l (ref null₁? ht₁) (ref null₂? ht₂)`. -/
+  | brOnCast {l : Nat} {n₁ n₂ : Bool} {h₁ h₂ : HeapType} {b₁ b₂ b₃ b₄ : List UInt8}
+      (hn : ULeb 32 24 b₁) (hl : ULeb 32 l b₂) (hh₁ : HeapTypeB h₁ b₃) (hh₂ : HeapTypeB h₂ b₄) :
+      InstrB (.brOnCast l ⟨n₁, h₁⟩ ⟨n₂, h₂⟩) (0xFB :: b₁ ++ [castByte n₁ n₂] ++ b₂ ++ b₃ ++ b₄)
+  /-- `0xFB 25:u32 castop l ht₁ ht₂` = `br_on_cast_fail l (ref null₁? ht₁) (ref null₂? ht₂)`. -/
+  | brOnCastFail {l : Nat} {n₁ n₂ : Bool} {h₁ h₂ : HeapType} {b₁ b₂ b₃ b₄ : List UInt8}
+      (hn : ULeb 32 25 b₁) (hl : ULeb 32 l b₂) (hh₁ : HeapTypeB h₁ b₃) (hh₂ : HeapTypeB h₂ b₄) :
+      InstrB (.brOnCastFail l ⟨n₁, h₁⟩ ⟨n₂, h₂⟩)
+        (0xFB :: b₁ ++ [castByte n₁ n₂] ++ b₂ ++ b₃ ++ b₄)
   | mem {mk : MemArg → Instr} {op : UInt8} {m : MemArg} {b : List UInt8}
       (h : (op, mk) ∈ memOps) (hm : MemArgB m b) : InstrB (mk m) (op :: b)
   | idx {mk : Nat → Instr} {op : UInt8} {x : Nat} {b : List UInt8}

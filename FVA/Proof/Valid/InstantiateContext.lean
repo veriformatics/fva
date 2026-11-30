@@ -96,7 +96,7 @@ theorem alloc_instance {s : Store} {m : Module} {imports : List ExternVal}
   have hmem_len : (moduleContext m).mems.length = mems.length :=
     (alloc_mems hm gvals trefs erefs).length_eq.symm.trans hm'.length_eq
   refine ⟨C, ?_, ?_⟩
-  · refine ⟨rfl, defTypes_closed hv.types, htags, hfuncs, ht, hm', hglobals,
+  · refine ⟨rfl, defTypes_ok hv.types hv.groups, htags, hfuncs, ht, hm', hglobals,
       helems, ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · constructor
       · simp [C, allocModule, moduleContext]

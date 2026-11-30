@@ -16,9 +16,11 @@ theorem callScale_holds : callScale := by
   refine ⟨instantiable_alloc rfl rfl rfl rfl rfl rfl, ?_⟩
   intro H s inst h
   have ha := instance_alloc rfl rfl rfl rfl rfl h
-  have hf1 : s.funcs[1]? = some (.wasm ⟨[⟨[.num .i32], [.num .i32]⟩], 0⟩ inst Lifted.func1) := by
+  have hf1 : s.funcs[1]? =
+      some (.wasm ⟨[.ofFunc ⟨[.num .i32], [.num .i32]⟩], 0⟩ inst Lifted.func1) := by
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj ha; rfl
-  have hf2 : s.funcs[2]? = some (.wasm ⟨[⟨[.num .i32], [.num .i32]⟩], 0⟩ inst Lifted.func2) := by
+  have hf2 : s.funcs[2]? =
+      some (.wasm ⟨[.ofFunc ⟨[.num .i32], [.num .i32]⟩], 0⟩ inst Lifted.func2) := by
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj ha; rfl
   have hi2 : inst.funcs[2]? = some 2 := by
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj ha; rfl
@@ -38,7 +40,7 @@ theorem classify_holds : classify := by
   refine ⟨instantiable_alloc rfl rfl rfl rfl rfl rfl, ?_⟩
   intro H s inst h
   have ha := instance_alloc rfl rfl rfl rfl rfl h
-  have hf : s.funcs[3]? = some (.wasm ⟨[⟨[.num .i32, .num .i32], [.num .i32]⟩],
+  have hf : s.funcs[3]? = some (.wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32], [.num .i32]⟩],
       0⟩ inst Lifted.func3) := by
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj ha; rfl
   have he : inst.exportFunc "classify" = some 3 := by
@@ -122,7 +124,7 @@ theorem arraySum_holds : arraySum := by
     exact ⟨_, rfl, by rw [le32s_length]; simpa [MemInst.size] using hp⟩
   intro H s inst h hfit
   have ha := instance_alloc rfl rfl rfl rfl rfl h
-  have hf : s.funcs[0]? = some (.wasm ⟨[⟨[.num .i32, .num .i32], [.num .i32]⟩],
+  have hf : s.funcs[0]? = some (.wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32], [.num .i32]⟩],
       0⟩ inst Lifted.func0) := by
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj ha; rfl
   have he : inst.exportFunc "array_sum" = some 0 := by

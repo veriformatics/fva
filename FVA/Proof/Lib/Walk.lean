@@ -192,6 +192,85 @@ theorem must_of_walk_final {H : HostSem} {Q : Outcome → Prop} {k : Nat} {c c' 
 @[wasm_step] theorem seqThrow_cons_val (vs : List Val) (v : Val) (rest : List AInstr) :
     seqThrow vs (v.instr :: rest) = seqThrow (v :: vs) rest := by
   rw [seqThrow, toVal_instr]
+-- literal reference values at the head (the stepper's outputs `[.refAnyAddr …]` etc. match no
+-- `v.instr` pattern): the same pushes, stated on the literal forms
+@[wasm_step] theorem seq_cons_refNull (s : Store) (f : Frame) (vs : List Val)
+    (rest : List AInstr) :
+    seq s f vs (.refNullAddr :: rest) =
+      seq s f ((Val.ref .null) :: vs) rest :=
+  seq_cons_val s f vs (Val.ref .null) rest
+@[wasm_step] theorem seqUnique_cons_refNull (s : Store) (f : Frame) (vs : List Val)
+    (rest : List AInstr) :
+    seqUnique false s f vs (.refNullAddr :: rest) =
+      seqUnique false s f ((Val.ref .null) :: vs) rest :=
+  seqUnique_cons_val s f vs (Val.ref .null) rest
+@[wasm_step] theorem seqTraps_cons_refNull (rest : List AInstr) :
+    seqTraps (.refNullAddr :: rest) = seqTraps rest := seqTraps_cons_val (Val.ref .null) rest
+@[wasm_step] theorem seqThrow_cons_refNull (vs : List Val) (rest : List AInstr) :
+    seqThrow vs (.refNullAddr :: rest) = seqThrow ((Val.ref .null) :: vs) rest :=
+  seqThrow_cons_val vs (Val.ref .null) rest
+@[wasm_step] theorem seq_cons_refFunc (s : Store) (f : Frame) (vs : List Val) (a : Nat)
+    (rest : List AInstr) :
+    seq s f vs ((.refFuncAddr a) :: rest) =
+      seq s f ((Val.ref (.func a)) :: vs) rest :=
+  seq_cons_val s f vs (Val.ref (.func a)) rest
+@[wasm_step] theorem seqUnique_cons_refFunc (s : Store) (f : Frame) (vs : List Val) (a : Nat)
+    (rest : List AInstr) :
+    seqUnique false s f vs ((.refFuncAddr a) :: rest) =
+      seqUnique false s f ((Val.ref (.func a)) :: vs) rest :=
+  seqUnique_cons_val s f vs (Val.ref (.func a)) rest
+@[wasm_step] theorem seqTraps_cons_refFunc (a : Nat) (rest : List AInstr) :
+    seqTraps ((.refFuncAddr a) :: rest) = seqTraps rest :=
+  seqTraps_cons_val (Val.ref (.func a)) rest
+@[wasm_step] theorem seqThrow_cons_refFunc (vs : List Val) (a : Nat) (rest : List AInstr) :
+    seqThrow vs ((.refFuncAddr a) :: rest) = seqThrow ((Val.ref (.func a)) :: vs) rest :=
+  seqThrow_cons_val vs (Val.ref (.func a)) rest
+@[wasm_step] theorem seq_cons_refExn (s : Store) (f : Frame) (vs : List Val) (a : Nat)
+    (rest : List AInstr) :
+    seq s f vs ((.refExnAddr a) :: rest) =
+      seq s f ((Val.ref (.exn a)) :: vs) rest :=
+  seq_cons_val s f vs (Val.ref (.exn a)) rest
+@[wasm_step] theorem seqUnique_cons_refExn (s : Store) (f : Frame) (vs : List Val) (a : Nat)
+    (rest : List AInstr) :
+    seqUnique false s f vs ((.refExnAddr a) :: rest) =
+      seqUnique false s f ((Val.ref (.exn a)) :: vs) rest :=
+  seqUnique_cons_val s f vs (Val.ref (.exn a)) rest
+@[wasm_step] theorem seqTraps_cons_refExn (a : Nat) (rest : List AInstr) :
+    seqTraps ((.refExnAddr a) :: rest) = seqTraps rest := seqTraps_cons_val (Val.ref (.exn a)) rest
+@[wasm_step] theorem seqThrow_cons_refExn (vs : List Val) (a : Nat) (rest : List AInstr) :
+    seqThrow vs ((.refExnAddr a) :: rest) = seqThrow ((Val.ref (.exn a)) :: vs) rest :=
+  seqThrow_cons_val vs (Val.ref (.exn a)) rest
+@[wasm_step] theorem seq_cons_refAny (s : Store) (f : Frame) (vs : List Val) (v : AnyVal)
+    (rest : List AInstr) :
+    seq s f vs ((.refAnyAddr v) :: rest) =
+      seq s f ((Val.ref (.any v)) :: vs) rest :=
+  seq_cons_val s f vs (Val.ref (.any v)) rest
+@[wasm_step] theorem seqUnique_cons_refAny (s : Store) (f : Frame) (vs : List Val) (v : AnyVal)
+    (rest : List AInstr) :
+    seqUnique false s f vs ((.refAnyAddr v) :: rest) =
+      seqUnique false s f ((Val.ref (.any v)) :: vs) rest :=
+  seqUnique_cons_val s f vs (Val.ref (.any v)) rest
+@[wasm_step] theorem seqTraps_cons_refAny (v : AnyVal) (rest : List AInstr) :
+    seqTraps ((.refAnyAddr v) :: rest) = seqTraps rest := seqTraps_cons_val (Val.ref (.any v)) rest
+@[wasm_step] theorem seqThrow_cons_refAny (vs : List Val) (v : AnyVal) (rest : List AInstr) :
+    seqThrow vs ((.refAnyAddr v) :: rest) = seqThrow ((Val.ref (.any v)) :: vs) rest :=
+  seqThrow_cons_val vs (Val.ref (.any v)) rest
+@[wasm_step] theorem seq_cons_refExtern (s : Store) (f : Frame) (vs : List Val) (v : AnyVal)
+    (rest : List AInstr) :
+    seq s f vs ((.refExternAddr v) :: rest) =
+      seq s f ((Val.ref (.extern v)) :: vs) rest :=
+  seq_cons_val s f vs (Val.ref (.extern v)) rest
+@[wasm_step] theorem seqUnique_cons_refExtern (s : Store) (f : Frame) (vs : List Val) (v : AnyVal)
+    (rest : List AInstr) :
+    seqUnique false s f vs ((.refExternAddr v) :: rest) =
+      seqUnique false s f ((Val.ref (.extern v)) :: vs) rest :=
+  seqUnique_cons_val s f vs (Val.ref (.extern v)) rest
+@[wasm_step] theorem seqTraps_cons_refExtern (v : AnyVal) (rest : List AInstr) :
+    seqTraps ((.refExternAddr v) :: rest) = seqTraps rest :=
+  seqTraps_cons_val (Val.ref (.extern v)) rest
+@[wasm_step] theorem seqThrow_cons_refExtern (vs : List Val) (v : AnyVal) (rest : List AInstr) :
+    seqThrow vs ((.refExternAddr v) :: rest) = seqThrow ((Val.ref (.extern v)) :: vs) rest :=
+  seqThrow_cons_val vs (Val.ref (.extern v)) rest
 @[wasm_step] theorem seq_cons_i32 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
     (rest : List AInstr) (h : n < 2 ^ 32) :
     seq s f vs (.plain (.iconst .w32 n) :: rest) =
@@ -432,6 +511,41 @@ attribute [wasm_step] eq_self List.flatMap_cons List.flatMap_nil List.replicate_
   simp [toVal, Nat.blt_eq, this]
 @[wasm_step] theorem toVal_refNull (ht : HeapType) : toVal (.plain (.refNull ht)) = none := id rfl
 @[wasm_step] theorem toVal_refNullAddr : toVal .refNullAddr = some (.ref .null) := id rfl
+@[wasm_step] theorem toVal_refAnyAddr (v : AnyVal) : toVal (.refAnyAddr v) = some (.ref (.any v)) :=
+  id rfl
+@[wasm_step] theorem toVal_refExternAddr (v : AnyVal) :
+    toVal (.refExternAddr v) = some (.ref (.extern v)) := id rfl
+@[wasm_step] theorem toVal_refEq : toVal (.plain .refEq) = none := id rfl
+@[wasm_step] theorem toVal_refTest {t} : toVal (.plain (.refTest t)) = none := id rfl
+@[wasm_step] theorem toVal_refCast {t} : toVal (.plain (.refCast t)) = none := id rfl
+@[wasm_step] theorem toVal_brOnCast {l t₁ t₂} : toVal (.plain (.brOnCast l t₁ t₂)) = none := id rfl
+@[wasm_step] theorem toVal_brOnCastFail {l t₁ t₂} : toVal (.plain (.brOnCastFail l t₁ t₂)) = none :=
+  id rfl
+@[wasm_step] theorem toVal_structNew {x} : toVal (.plain (.structNew x)) = none := id rfl
+@[wasm_step] theorem toVal_structNewDefault {x} : toVal (.plain (.structNewDefault x)) = none :=
+  id rfl
+@[wasm_step] theorem toVal_structGet {sx x i} : toVal (.plain (.structGet sx x i)) = none := id rfl
+@[wasm_step] theorem toVal_structSet {x i} : toVal (.plain (.structSet x i)) = none := id rfl
+@[wasm_step] theorem toVal_arrayNew {x} : toVal (.plain (.arrayNew x)) = none := id rfl
+@[wasm_step] theorem toVal_arrayNewDefault {x} : toVal (.plain (.arrayNewDefault x)) = none :=
+  id rfl
+@[wasm_step] theorem toVal_arrayNewFixed {x n} : toVal (.plain (.arrayNewFixed x n)) = none :=
+  id rfl
+@[wasm_step] theorem toVal_arrayNewData {x y} : toVal (.plain (.arrayNewData x y)) = none := id rfl
+@[wasm_step] theorem toVal_arrayNewElem {x y} : toVal (.plain (.arrayNewElem x y)) = none := id rfl
+@[wasm_step] theorem toVal_arrayGet {sx x} : toVal (.plain (.arrayGet sx x)) = none := id rfl
+@[wasm_step] theorem toVal_arraySet {x} : toVal (.plain (.arraySet x)) = none := id rfl
+@[wasm_step] theorem toVal_arrayLen : toVal (.plain .arrayLen) = none := id rfl
+@[wasm_step] theorem toVal_arrayFill {x} : toVal (.plain (.arrayFill x)) = none := id rfl
+@[wasm_step] theorem toVal_arrayCopy {x y} : toVal (.plain (.arrayCopy x y)) = none := id rfl
+@[wasm_step] theorem toVal_arrayInitData {x y} : toVal (.plain (.arrayInitData x y)) = none :=
+  id rfl
+@[wasm_step] theorem toVal_arrayInitElem {x y} : toVal (.plain (.arrayInitElem x y)) = none :=
+  id rfl
+@[wasm_step] theorem toVal_refI31 : toVal (.plain .refI31) = none := id rfl
+@[wasm_step] theorem toVal_i31Get {sx} : toVal (.plain (.i31Get sx)) = none := id rfl
+@[wasm_step] theorem toVal_anyConvertExtern : toVal (.plain .anyConvertExtern) = none := id rfl
+@[wasm_step] theorem toVal_externConvertAny : toVal (.plain .externConvertAny) = none := id rfl
 @[wasm_step] theorem toVal_refExnAddr (a : Nat) : toVal (.refExnAddr a) = some (.ref (.exn a)) :=
   id rfl
 
@@ -463,8 +577,15 @@ attribute [wasm_step] eq_self List.flatMap_cons List.flatMap_nil List.replicate_
 @[wasm_step] theorem toVal_trap : toVal .trap = none := id rfl
 
 attribute [wasm_step] walk uniqueStep instrUnique numUnique step runDet
-  instrStep numStep toVal_instr isTrapOnly_vals
-attribute [wasm_step] BlockType.expand DefType.expand FuncType.mapHeap ValType.mapHeap
+  instrStep numStep toVal_instr isTrapOnly_vals gcStep arrayFillStep arrayCopyStep
+  arrayInitElemStep arrayInitDataStep initDataSrc lacks refHasType StorageType.sx
+  Valid.Check.defSub_self
+attribute [wasm_step] StorageType.byteWidth StorageType.ofBytes StorageType.packVal
+  StorageType.unpacked FieldVal.unpackAs packFields bytesLE NumType.bytes NumType.val
+  PackType.width Store.addStruct Store.addArray Store.setStruct Store.setArray ValType.default
+attribute [wasm_step] BlockType.expand DefType.expand DefType.comp DefType.unroll
+  SubType.subst CompType.mapHeap FieldType.mapHeap StorageType.mapHeap HeapType.mapUse
+  FuncType.mapHeap ValType.mapHeap
   Option.join_some Option.join_none
   Func.localDefaults ValType.default mem0 tableAt callTarget
   numOut iunop ibinop irelop NumType.val NumType.bytes PackSize.bits packedVal
