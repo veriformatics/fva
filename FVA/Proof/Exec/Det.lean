@@ -144,6 +144,16 @@ theorem seq_block_retInvoke (s : Store) (f : Frame) (args : List Val) {a : Nat} 
     simp only [List.append_nil] at hx
     simp only [hx]
 
+/-- Packing succeeds only for as many values as fields. -/
+theorem packFields_length : ∀ {fts : List FieldType} {vs : List Val} {fvs : List FieldVal},
+    packFields fts vs = some fvs → vs.length = fts.length
+  | [], [], _, _ => rfl
+  | _ :: _, _ :: _, _, h => by
+    simp only [packFields, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+    obtain ⟨_, _, _, h, _⟩ := h
+    simp [packFields_length h]
+  | [], _ :: _, _, h | _ :: _, [], _, h => by simp [packFields] at h
+
 set_option maxHeartbeats 1000000 in
 theorem seq_complete {H : HostSem} {fits : Bool} {c c' : Config} (h : StepP H fits c c') :
     ∀ (stk : List Val) (rest : List AInstr),
@@ -184,6 +194,61 @@ theorem seq_complete {H : HostSem} {fits : Bool} {c c' : Config} (h : StepP H fi
     simp_all [toVal, atInstr, instrStep, tableAt, mem0, Bool.cond_eq_ite, Nat.blt_eq,
       Nat.beq_eq, Nat.ble_eq]
     all_goals split_ifs <;> first | omega | simp_all
+  case structNewDefault | structGetNull | structGet | structSetNull | structSet | arrayNew |
+      arrayNewDefault | arrayNewElemTrap | arrayNewElem | arrayNewDataTrap | arrayNewData |
+      arrayGetNull | arrayGetTrap | arrayGet | arraySetNull | arraySetTrap | arraySet |
+      arrayLenNull | arrayLen =>
+    left
+    simp only [List.cons_append, List.nil_append, seq, toVal_instr]
+    simp_all [toVal, atInstr, instrStep, gcStep, Bool.cond_eq_ite, Nat.blt_eq, Nat.ble_eq]
+    all_goals split_ifs <;> first | omega | simp_all
+  case arrayCopyNull₂ r =>
+    left
+    simp only [List.cons_append, List.nil_append, seq, toVal_instr]
+    cases r <;> simp [toVal, atInstr, instrStep, gcStep]
+  case arrayFillNull | arrayFillTrap | arrayFillZero | arrayFill | arrayCopyNull₁ |
+      arrayCopyTrap₁ | arrayCopyTrap₂ | arrayCopyZero | arrayCopyLe |
+      arrayCopyGt | arrayInitElemNull | arrayInitElemTrap₁ | arrayInitElemTrap₂ |
+      arrayInitElemZero | arrayInitElem | arrayInitDataNull | arrayInitDataTrap₁ |
+      arrayInitDataTrap₂ | arrayInitDataZero | arrayInitData | refI31 | i31GetNull |
+      externConvertAnyNull | externConvertAny | anyConvertExternNull | anyConvertExtern =>
+    left
+    simp only [List.cons_append, List.nil_append, seq, toVal_instr]
+    simp_all [toVal, atInstr, instrStep, gcStep, arrayFillStep, arrayCopyStep,
+      arrayInitElemStep, arrayInitDataStep, initDataSrc, lacks, Bool.cond_eq_ite, Nat.blt_eq,
+      Nat.beq_eq, Nat.ble_eq]
+    all_goals split_ifs <;> first | omega | simp_all
+  case i31Get sx _ =>
+    left
+    cases sx <;> simp [seq, toVal, Val.instr, atInstr, instrStep, gcStep]
+  case refEq =>
+    left
+    simp only [List.cons_append, List.nil_append, seq, toVal_instr]
+    simp [toVal, atInstr, instrStep, gcStep]
+  case refTest hv | refCast hv | brOnCast hv | brOnCastFailFall hv =>
+    left
+    simp only [List.cons_append, List.nil_append, seq, toVal_instr]
+    simp [toVal, atInstr, instrStep, gcStep, refHasType_iff.2 hv]
+  case refTestFail hv | refCastTrap hv | brOnCastFall hv | brOnCastFail hv =>
+    left
+    have hb := Bool.eq_false_iff.2 fun h => hv (refHasType_iff.1 h)
+    simp only [List.cons_append, List.nil_append, seq, toVal_instr]
+    simp [toVal, atInstr, instrStep, gcStep, hb]
+  case structNew s f x dt fts vs fvs hx hc hp =>
+    left
+    have hlen := packFields_length hp
+    simp only [List.append_assoc, seq_vals, List.singleton_append, seq, toVal, atInstr,
+      instrStep, gcStep, hx, hc]
+    simp only [← hlen, Bool.cond_eq_ite, Nat.blt_eq, List.length_append,
+      List.length_reverse, stack_take, stack_drop, List.reverse_reverse, hp]
+    simp
+  case arrayNewFixed s f x n dt ft vs fvs hx hc hlen hm =>
+    left
+    simp only [List.append_assoc, seq_vals, List.singleton_append, seq, toVal, atInstr,
+      instrStep, gcStep, hx, hc]
+    simp only [← hlen, Bool.cond_eq_ite, Nat.blt_eq, List.length_append,
+      List.length_reverse, stack_take, stack_drop, List.reverse_reverse, hm]
+    simp
   case memoryGrow s f a mem mem' n hma hm hg =>
     left
     simp only [List.cons_append, List.nil_append, seq, toVal_instr]

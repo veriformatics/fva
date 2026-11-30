@@ -18,9 +18,8 @@ open FVA.Wasm FVA.Wasm.Exec
 returns with no value and no step was a choice point. -/
 def instantiateU (fuel : Nat) (s : MStore) (m : Module) (imports : List ExternVal) :
     Option (MStore × ModuleInst) := do
-  let (gvals, trefs, erefs) ← Ref.initCandidates fuel s.abs m imports
-  guard (Ref.initAgrees fuel s.abs m imports gvals trefs erefs)
-  let (s₁, inst) := s.alloc m imports gvals trefs erefs
+  let (s₃, gvals, trefs, erefs) ← Ref.prepareVals fuel s.abs m imports
+  let (s₁, inst) := s.alloc s₃ m imports gvals trefs erefs
   match MState.runU false fuel
       { store := s₁, frame := ⟨[], inst⟩, stack := [], code := (initCode m).map .plain, ctl := [] }
   with

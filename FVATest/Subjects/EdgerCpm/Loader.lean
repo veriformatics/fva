@@ -24,21 +24,10 @@ theorem initFinal_frame : initFinal.frame = ⟨[], allocation.2⟩ := by kernel_
 
 theorem initialized (H : HostSem) :
     Instantiated H Lifted.module env imports initFinal.store allocation.2 := by
-  refine ⟨env_matches, globalValues, [], elementValues, allocation.1, ?_, ?_, ?_, ?_, ?_⟩
-  · kernel_rfl
-  · apply (forall₂_mapM globals_eq).imp
-    intro g v hv
-    exact evalConst_sound hv
-  · exact .nil
-  · apply (forall₂_mapM elements_eq).imp
-    intro e rs hers
-    apply (forall₂_mapM hers).imp
-    intro ex r hex
-    simp only [bind, Option.bind_eq_some_iff] at hex
-    rcases hex with ⟨v, hv, hvr⟩
-    cases v <;> simp only [asRef, reduceCtorEq, Option.some.injEq] at hvr
-    subst r
-    exact evalConst_sound hv
+  refine ⟨env_matches, allocation.1, ?_, ?_⟩
+  · have hp := prepareVals_sound prepared_eq
+    rw [allocation_eq] at hp
+    exact hp
   · have hp : Steps H initConfig initPrefix :=
       steps_of_walk initPrefix_eq
     have hf : Steps H afterData initFinal :=

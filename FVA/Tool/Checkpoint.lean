@@ -20,7 +20,8 @@ successor (`track`), printing the memories of the last refresh.
 namespace FVA.Tool.Checkpoint
 
 open FVA.Wasm FVA.Wasm.Exec FVA.Wasm.Exec.Machine FVA.Wasi
-open FVA.Tool.Lift (list app instr instrs defType globalType tableType refType catch_ dataBytes)
+open FVA.Tool.Lift (list app instr instrs defType globalType tableType refType catch_ dataBytes
+  packType)
 
 /-! ## Printing -/
 
@@ -38,12 +39,20 @@ def pair (a b : String) : String := s!"({a}, {b})"
 /-- A byte string as the `leBytes` numeral the decoder produces. -/
 def bytes (b : Bytes) : String := dataBytes b
 
+/-- An `any`-hierarchy payload. -/
+def anyVal : AnyVal → String
+  | .struct a => app "AnyVal.struct" [toString a]
+  | .array a => app "AnyVal.array" [toString a]
+  | .i31 v => app "AnyVal.i31" [s!"(BitVec.ofNat 31 {v.toNat})"]
+  | .host a => app "AnyVal.host" [toString a]
+
 /-- A reference. -/
 def ref : Ref → String
   | .null => "Ref.null"
   | .func a => app "Ref.func" [toString a]
-  | .extern a => app "Ref.extern" [toString a]
   | .exn a => app "Ref.exn" [toString a]
+  | .any v => app "Ref.any" [anyVal v]
+  | .extern v => app "Ref.extern" [anyVal v]
 
 /-- A value; numbers as `BitVec.ofNat` of their bits. -/
 def val : Val → String
@@ -82,7 +91,8 @@ def frame (f : Frame) : String :=
 partial def ai : AInstr → String
   | .plain i => app "AInstr.plain" [instr i]
   | .refFuncAddr a => app "AInstr.refFuncAddr" [toString a]
-  | .refExternAddr a => app "AInstr.refExternAddr" [toString a]
+  | .refExternAddr v => app "AInstr.refExternAddr" [anyVal v]
+  | .refAnyAddr v => app "AInstr.refAnyAddr" [anyVal v]
   | .refNullAddr => "AInstr.refNullAddr"
   | .refExnAddr a => app "AInstr.refExnAddr" [toString a]
   | .trap => "AInstr.trap"
@@ -94,6 +104,16 @@ partial def ai : AInstr → String
 
 /-- A global instance. -/
 def glob (g : GlobalInst) : String := app "GlobalInst.mk" [globalType g.type, val g.value]
+/-- A stored field value; packed bits at their width. -/
+def fieldVal : FieldVal → String
+  | .val v => app "FieldVal.val" [val v]
+  | .pack p b => app "FieldVal.pack" [packType p, s!"(BitVec.ofNat {p.width} {b.toNat})"]
+/-- A struct instance. -/
+def structInst (si : StructInst) : String :=
+  app "StructInst.mk" [defType si.type, ls fieldVal si.fields]
+/-- An array instance. -/
+def arrayInst (ai : ArrayInst) : String :=
+  app "ArrayInst.mk" [defType ai.type, ls fieldVal ai.elems]
 /-- A table instance. -/
 def tab (t : TableInst) : String := app "TableInst.mk" [tableType t.type, ls ref t.elem]
 /-- An element instance. -/
@@ -257,16 +277,10 @@ def blankStore (s : MStore) : MStore := { s with base := { s.base with mems := [
 def track (m m' : MState) (bm : Option (List MMem)) : MState × Option (List MMem) :=
   if m'.store.base.mems.isEmpty then (m', bm) else (blank m', some m.store.mems)
 
-/-- An instantiation stepped here, `base.mems` tracked: the initializer candidates, the
-allocated store (blank) + instance, the initialization run cut every `L` steps (each cut's
-machine + last refresh), each segment's fuel (the last ends where the run stops: its steps + 1). -/
+/-- An instantiation stepped here, `base.mems` tracked: the prepared + allocated store (blank) +
+instance, the initialization run cut every `L` steps (each cut's machine + last refresh), each
+segment's fuel (the last ends where the run stops: its steps + 1). -/
 structure Inst where
-  /-- Global values. -/
-  gvals : List Val
-  /-- Table initial references. -/
-  trefs : List Ref
-  /-- Element segment references. -/
-  erefs : List (List Ref)
   /-- The allocated store, blank. -/
   s₁ : MStore
   /-- The instance. -/
@@ -280,15 +294,14 @@ structure Inst where
 def instTracked (fuel L : Nat) (md : Module) : Option Inst := do
   let s := hostMStore md
   let imports := hostImports md
-  let (gvals, trefs, erefs) ← Ref.initCandidates fuel s.abs md imports
-  guard (Ref.initAgrees fuel s.abs md imports gvals trefs erefs)
-  let (s₁, inst) := s.alloc md imports gvals trefs erefs
+  let (s₃, gvals, trefs, erefs) ← Ref.prepareVals fuel s.abs md imports
+  let (s₁, inst) := s.alloc s₃ md imports gvals trefs erefs
   let m₀ : MState :=
     { store := s₁, frame := ⟨[], inst⟩, stack := [], code := (initCode md).map .plain, ctl := [] }
   let (cuts, fuels) ← go L fuel (blank m₀) none 0 #[] #[]
   let some (mf, _) := cuts.back? | none
   match mf.ending with
-  | .returned [] => some { gvals, trefs, erefs, s₁ := blankStore s₁, inst, cuts, fuels }
+  | .returned [] => some { s₁ := blankStore s₁, inst, cuts, fuels }
   | _ => none
 where
   /-- `runU false` with tracking, cutting every `L` steps; `none` when fuel runs out. -/
@@ -503,8 +516,12 @@ def storeExpr (s : MStore) (bm : Option (List MMem)) (nm : Named) : PM (String �
   let elems ← intern "List ElemInst" (ls elem b.elems)
   let datas ← intern "List DataInst" (ls data b.datas)
   let exns ← intern "List ExnInst" (ls exn b.exns)
+  -- the heap only grows: an empty one is `fixedBase`'s (also empty), a non-empty one prints whole
+  let heap := if b.heap.structs.isEmpty && b.heap.arrays.isEmpty then ""
+    else s!", heap := \{ structs := {ls structInst b.heap.structs}, " ++
+      s!"arrays := {ls arrayInst b.heap.arrays} }"
   let baseE ← intern "Store" (s!"\{ fixedBase with tables := {tables}, globals := {globals}, " ++
-    s!"elems := {elems}, datas := {datas}, exns := {exns}, mems := {baseMems} }") true
+    s!"elems := {elems}, datas := {datas}, exns := {exns}, mems := {baseMems}{heap} }") true
   return (s!"\{ base := {baseE}, mems := {list mems} }", ⟨cur, baseNt⟩)
 
 /-- A machine state (blank `m`, `base.mems` = `bm`'s abstraction). -/
@@ -656,9 +673,6 @@ def modules (c : Ctx) (r : RunFacts) (md : Module) (ii : Inst) (batch : Nat) :
     s!"{fixedBase L ii.s₁.base md.imports.length}\n\n" ++
     s!"/-- The memories as allocated. -/\n" ++
     s!"noncomputable def baseMems0 : List MemInst := {allocMems}\n\n" ++
-    s!"/-- The initializer values. -/\nnoncomputable def gv : List Val := {ls val ii.gvals}\n\n" ++
-    s!"noncomputable def tr : List Ref := {ls ref ii.trefs}\n\n" ++
-    s!"noncomputable def er : List (List Ref) := {ls (ls ref) ii.erefs}\n\n" ++
     s1Pool ++
     s!"\n/-- The store as allocated. -/\nnoncomputable def S1 : MStore := {s1}\n\n" ++
     "/-- The initialization run's start. -/\nnoncomputable def I0 : MState :=\n" ++
@@ -673,18 +687,18 @@ def modules (c : Ctx) (r : RunFacts) (md : Module) (ii : Inst) (batch : Nat) :
     s!"(start, MState.ofInvoke ms {r.addr} [])\n")
   -- Launch: the instantiation, proved in segments, and the exports
   files := files.push ("Launch.lean", leanFile c [s!"{c.mods}.Start", "FVA.Proof.Exec.Compose"] <|
-    s!"theorem cand_eq : Ref.initCandidates {r.fuel} (hostMStore {L}.module).abs {L}.module " ++
-    s!"(hostImports {L}.module) = some (gv, tr, er) := by\n  kernel_rfl\n\n" ++
-    s!"theorem agree_eq : Ref.initAgrees {r.fuel} (hostMStore {L}.module).abs {L}.module " ++
-    s!"(hostImports {L}.module) gv tr er = true := by\n  decide +kernel\n\n" ++
-    s!"theorem alloc_eq : (hostMStore {L}.module).alloc {L}.module (hostImports {L}.module) " ++
-    "gv tr er = (S1, inst) := by\n  kernel_rfl\n\n" ++
+    s!"theorem alloc_eq : (Ref.prepareVals {r.fuel} (hostMStore {L}.module).abs {L}.module " ++
+    s!"(hostImports {L}.module)).map (fun p => (hostMStore {L}.module).alloc p.1 {L}.module " ++
+    s!"(hostImports {L}.module) p.2.1 p.2.2.1 p.2.2.2) = some (S1, inst) := by\n" ++
+    "  kernel_rfl\n\n" ++
     ileaves ++
     s!"theorem init_run : MState.runU false {total} I0 = (I{n}, false) :=\n  {ijoin}\n\n" ++
     s!"theorem init_ending : (I{n}).ending = .returned [] := by\n  kernel_rfl\n\n" ++
     s!"theorem inst_eq : instantiateU {r.fuel} (hostMStore {L}.module) {L}.module " ++
     s!"(hostImports {L}.module) = some (ms, inst) :=\n" ++
-    "  instantiateU_of_run cand_eq agree_eq alloc_eq init_run init_ending\n\n" ++
+    (if r.fuel == total then "  instantiateU_of_run alloc_eq init_run init_ending\n\n"
+      else s!"  instantiateU_of_run alloc_eq " ++
+        s!"(runU_stop false {total} {r.fuel - total} init_run) init_ending\n\n") ++
     s!"theorem start_export : inst.exportFunc \"_start\" = some {r.addr} := " ++
     s!"by decide +kernel\n\n" ++
     s!"theorem memory_export : inst.exportMem \"memory\" = some {r.mem} := by decide +kernel\n")
@@ -939,7 +953,16 @@ def run (args : List String) : IO UInt32 := do
     | note s!"{wasm}: the tracked instantiation disagrees with instantiateU"; return 2
   -- the statement names the exact fuel the initialization run spends (its steps + 1): then the
   -- composed segments state it with no arithmetic left for the elaborator to unfold
-  let fuel := ii.fuels.foldl (· + ·) 0
+  let total := ii.fuels.foldl (· + ·) 0
+  -- the preparation runs each initializer on that fuel too: a GC constant expression can take more
+  -- steps than the whole initialization run (an empty one takes 1), so the statement's fuel = the
+  -- least one from `total` up that prepares (`Launch` extends `init_run` by `runU_stop`)
+  let some fuel := Id.run do
+      for k in [0:fuel + 1] do
+        if (Ref.prepareVals (total + k) (hostMStore md).abs md (hostImports md)).isSome then
+          return some (total + k)
+      return none
+    | note s!"{wasm}: the preparation fails at every fuel up to {fuel}"; return 2
   let some ii := instTracked fuel o.leaf md
     | note s!"{wasm}: instantiation with the run's exact fuel {fuel} fails"; return 2
   unless (instantiateU fuel (hostMStore md) md (hostImports md)).isSome do

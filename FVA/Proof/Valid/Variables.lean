@@ -16,8 +16,9 @@ theorem ASeqT.refFunc {s : Store} {f : Frame} {C : Context} {x addr : Nat}
       cases hi with | refFunc hx _ =>
         obtain ⟨addr', fi, ha', hfi, hdt⟩ := hf.funcs hx
         have haddr := Option.some.inj (ha'.symm.trans ha)
-        subst addr' hdt
-        exact .single (.refFuncAddr hfi)
+        subst addr'
+        exact ASeqT.single_sub (.refFuncAddr hfi) (Matches.refl [])
+          (.cons (show OpType.Matches _ _ from ⟨id, .def_ hdt⟩) .nil)
 
 theorem ASeqT.refNull {s : Store} {C : Context} {ht : HeapType} {a b : List OpType}
     (h : ASeqT s C [.plain (.refNull ht)] ⟨a, b⟩) : ASeqT s C [.refNullAddr] ⟨a, b⟩ := by
@@ -105,8 +106,8 @@ theorem ASeqT.globalSet {s : Store} {f : Frame} {C : Context} {x addr : Nat}
         subst addr'
         have heqg := Option.some.inj (hgi.symm.trans hg)
         subst gi
-        have hval : g.type.val = _ := ht.2
-        exact ⟨ht.1, by simpa only [hval, HasOpType] using hv, hp.trans (by simpa using hout)⟩
+        exact ⟨ht.1, Val.HasType.sub (by simpa only [HasOpType] using hv) ht.2.2,
+          hp.trans (by simpa using hout)⟩
 
 theorem ASeqT.refAsNonNull {s : Store} {C : Context} {r : Ref} {a b : List OpType}
     (hr : r ≠ .null) (h : ASeqT s C [(Val.ref r).instr, .plain .refAsNonNull] ⟨a, b⟩) :

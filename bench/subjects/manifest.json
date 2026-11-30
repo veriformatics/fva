@@ -239,6 +239,19 @@
       "places": [
         "FVATest/Subjects/Bustools/bustools-count.wasm"
       ]
+    },
+    {
+      "id": "java-reverse-wasm",
+      "file": "FVATest/Subjects/JavaReverse/r1.wasm",
+      "sha256": "414c14fe9977f7944ad5c1c8803426c95862424a361ba274afa3d0f697283ca9",
+      "license": "Apache-2.0",
+      "upstream": "https://github.com/google/j2cl",
+      "version": "3472ba92f047c1765019260c044758d2b0aad6c1",
+      "source": "FVATest/Subjects/JavaReverse/build (J2Wasm: J2CL 3472ba92 jre/java/java/lang/Integer.java + FVA's u30/R1.java wrapper, Bazel 8.3.1, the frozen dependency closure v5: SHA256SUMS b96207fe7bd316d08d3304d8b191e4ea5af6ed579e995268db1bfbcdc49f838a = fva-artifacts j2wasm-closure-v5 + its GPL parts from their publishers)",
+      "url": "https://github.com/veriformatics/fva-artifacts/releases/download/subject-builds-v3/r1.wasm",
+      "places": [
+        "FVATest/Subjects/JavaReverse/r1.wasm"
+      ]
     }
   ],
   "archives": [

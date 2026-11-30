@@ -1,5 +1,6 @@
 import FVA.Impl.Valid
 import FVA.Proof.Valid.Entails
+import FVA.Proof.Valid.Sub
 
 namespace FVA.Wasm.Valid
 
@@ -8,7 +9,7 @@ open FVA.Wasm Check
 theorem _root_.FVA.Wasm.ValType.sub_refl (t : ValType) : t.Sub t := by
   cases t with
   | num _ => rfl
-  | ref _ => exact ⟨id, .inl rfl⟩
+  | ref t => exact ⟨id, .refl t.heap⟩
 
 theorem OpType.matches_refl (t : OpType) : t.Matches t := by
   cases t with
@@ -18,40 +19,14 @@ theorem OpType.matches_refl (t : OpType) : t.Matches t := by
 namespace ValidatorProof
 
 theorem heapSrc_sound {k : Nat} {h : HeapType} (hs : heapSrc k h = true) : h.Src k := by
-  cases h <;> simp_all [heapSrc, HeapType.Src, Nat.blt_eq]
+  rcases h with _ | (_ | _ | _) <;> simp_all [heapSrc, HeapType.Src, Nat.blt_eq]
 
 theorem valSrc_sound {k : Nat} {t : ValType} (hs : valSrc k t = true) : t.Src k := by
   cases t with
   | num _ => trivial
   | ref r => exact heapSrc_sound hs
 
-theorem defFunc_sound {h₁ h₂ : HeapType} (h : defFunc h₁ h₂ = true) :
-    ∃ d, h₁ = .def_ d ∧ h₂ = .abs .func := by
-  cases h₁ with
-  | def_ d =>
-    cases h₂ with
-    | abs a => cases a <;> simp_all [defFunc]
-    | _ => simp [defFunc] at h
-  | _ => simp [defFunc] at h
-
-theorem subType_sound {t u : ValType} (h : subType t u = true) : t.Sub u := by
-  cases t with
-  | num a =>
-    cases u with
-    | num b => simpa [subType, ValType.Sub] using h
-    | ref _ => simp [subType] at h
-  | ref r =>
-    cases u with
-    | num _ => simp [subType] at h
-    | ref r' =>
-      rcases r with ⟨n₁, h₁⟩
-      rcases r' with ⟨n₂, h₂⟩
-      simp only [subType, Bool.and_eq_true, Bool.or_eq_true] at h
-      refine ⟨fun hn => ?_, ?_⟩
-      · cases n₁ <;> cases n₂ <;> simp_all
-      · rcases h.2 with h' | h'
-        · exact .inl (HeapType.eq_of_beq h')
-        · exact .inr (defFunc_sound h')
+theorem subType_sound {t u : ValType} (h : subType t u = true) : t.Sub u := subType_iff.1 h
 
 theorem subTypes_sound {ts us : List ValType} (h : subTypes ts us = true) : ResultSub ts us := by
   induction ts generalizing us with
@@ -78,6 +53,35 @@ theorem matchType_sound {a b : OpType} (h : matchType a b = true) : a.Matches b 
     cases b with
     | val u => exact subType_sound h
     | _ => simp [matchType] at h
+
+theorem pops_unreachable (ts : List OpType) : ∃ as, pops ts ⟨[], true⟩ = some (as, ⟨[], true⟩) := by
+  induction ts with
+  | nil => exact ⟨[], rfl⟩
+  | cons t ts ih =>
+    obtain ⟨as, h⟩ := ih
+    exact ⟨.bot :: as, by simp [pops, pop, matchType, h]⟩
+
+/-- The lazy pop is `pops` over the listed signature. -/
+theorem popMany_eq (t : OpType) : ∀ (n : Nat) (s : Stack),
+    popMany t n s = (pops (List.replicate n t) s).map (·.2)
+  | 0, s => by simp [popMany, pops]
+  | n + 1, ⟨[], true⟩ => by
+    obtain ⟨as, h⟩ := pops_unreachable (List.replicate n t)
+    simp [popMany, List.replicate_succ, pops, pop, matchType, h]
+  | n + 1, ⟨[], false⟩ => by simp [popMany, List.replicate_succ, pops, pop]
+  | n + 1, ⟨a :: as, u⟩ => by
+    simp only [popMany, List.replicate_succ, pops, pop]
+    cases matchType a t
+    · simp
+    · simp only [Bool.cond_true, popMany_eq t n ⟨as, u⟩]
+      cases pops (List.replicate n t) ⟨as, u⟩ <;> simp
+
+/-- `array.new_fixed`'s lazy check = `apply` over its listed signature. -/
+theorem popMany_apply (t : OpType) (n : Nat) (outs : List OpType) (s : Stack) :
+    (popMany t n s).map (push outs) = apply ⟨List.replicate n t, outs⟩ s := by
+  rw [popMany_eq]
+  simp only [apply, List.reverse_replicate]
+  cases pops (List.replicate n t) s <;> simp
 
 theorem matchTypeList_sound {as bs : List OpType} (h : matchTypeList as bs = true) :
     Matches as bs := by

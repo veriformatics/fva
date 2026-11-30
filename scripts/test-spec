@@ -129,7 +129,7 @@ table_copy 1728 0 0
 table_fill 45 0 0
 table_get 16 0 0
 table_grow 61 0 0
-table_init 790 0 2
+table_init 792 0 0
 table_set 26 0 0
 table_size 39 0 0
 token 35 0 26
@@ -151,13 +151,70 @@ ref_as_non_null 7 0 0
 local_init 10 0 0
 type-canon 2 0 0
 type-equivalence 32 0 0
-type-rec 6 0 21
+type-rec 27 0 0
+array 54 0 0
+array_copy 35 0 0
+array_fill 30 0 0
+array_init_data 46 0 0
+array_init_elem 36 0 0
+array_new_data 28 0 0
+array_new_elem 24 0 0
+binary-gc 1 0 0
+br_on_cast 37 0 0
+br_on_cast_fail 37 0 0
+cast 5 0 0
+extern 18 0 0
+i31 73 0 0
+ref_cast 45 0 0
+ref_eq 89 0 0
+ref_null 34 0 0
+ref_test 71 0 0
+struct 29 0 1
+type-subtyping 131 0 0
 br_table 186 0 0
 ref 13 0 0
 ref_is_null 22 0 0
 table-sub 3 0 0
 unreached-invalid 121 0 0"
-coverage="differential address 4 0 0 0
+coverage="differential array 7 6 0 0
+validation array 7 0 0 6 0 0 0
+differential array_copy 1 4 0 0
+validation array_copy 1 0 0 4 0 0 0
+differential array_fill 1 3 0 0
+validation array_fill 1 0 0 3 0 0 0
+differential array_init_data 2 2 0 0
+validation array_init_data 2 0 0 2 0 0 0
+differential array_init_elem 3 3 0 0
+validation array_init_elem 3 0 0 3 0 0 0
+differential array_new_data 5 0 0 0
+validation array_new_data 5 0 0 0 0 0 0
+differential array_new_elem 5 0 0 0
+validation array_new_elem 5 0 0 0 0 0 0
+differential binary-gc 0 0 0 0
+validation binary-gc 0 0 0 0 1 0 0
+differential br_on_cast 3 6 0 0
+validation br_on_cast 3 0 0 6 0 0 0
+differential br_on_cast_fail 3 6 0 0
+validation br_on_cast_fail 3 0 0 6 0 0 0
+differential cast 1 0 0 0
+validation cast 1 0 0 0 0 0 0
+differential extern 1 0 0 0
+validation extern 1 0 0 0 0 0 0
+differential i31 7 0 0 0
+validation i31 7 0 0 0 0 0 0
+differential ref_cast 2 0 0 0
+validation ref_cast 2 0 0 0 0 0 0
+differential ref_eq 1 6 0 0
+validation ref_eq 1 0 0 6 0 0 0
+differential ref_null 2 0 0 0
+validation ref_null 2 0 0 0 0 0 0
+differential ref_test 2 0 0 0
+validation ref_test 2 0 0 0 0 0 0
+differential struct 6 4 0 0
+validation struct 6 0 0 4 1 0 0
+differential type-subtyping 54 37 0 0
+validation type-subtyping 46 8 0 37 0 0 0
+differential address 4 0 0 0
 validation address 4 0 0 1 0 0 0
 differential align 25 44 0 0
 validation align 25 0 0 44 48 0 0
@@ -325,8 +382,8 @@ differential table_get 1 5 0 0
 validation table_get 1 0 0 5 0 0 0
 differential table_grow 9 7 0 0
 validation table_grow 9 0 0 7 0 0 0
-differential table_init 40 67 1 0
-validation table_init 40 0 0 67 0 1 0
+differential table_init 41 67 0 0
+validation table_init 41 0 0 67 0 0 0
 differential table_set 1 7 0 0
 validation table_set 1 0 0 7 0 0 0
 differential table_size 1 2 0 0
@@ -349,8 +406,8 @@ differential type-canon 2 0 0 0
 validation type-canon 2 0 0 0 0 0 0
 differential type-equivalence 21 1 0 0
 validation type-equivalence 21 0 0 1 0 0 0
-differential type-rec 3 4 16 0
-validation type-rec 2 1 0 4 0 16 0
+differential type-rec 13 10 0 0
+validation type-rec 11 2 0 10 0 0 0
 differential unreachable 1 0 0 0
 validation unreachable 1 0 0 0 0 0 0
 differential unreached-invalid 0 121 0 0

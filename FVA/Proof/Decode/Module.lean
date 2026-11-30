@@ -422,6 +422,9 @@ theorem usesData_iff_all :
       simp only [usesData, ih]; exact ⟨.tryTable, fun h => by cases h; assumption⟩
     | memoryInit x => simp only [usesData]; exact ⟨fun _ => .init x, fun _ => trivial⟩
     | dataDrop x => simp only [usesData]; exact ⟨fun _ => .drop x, fun _ => trivial⟩
+    | arrayNewData x y => simp only [usesData]; exact ⟨fun _ => .arrayNew x y, fun _ => trivial⟩
+    | arrayInitData x y =>
+      simp only [usesData]; exact ⟨fun _ => .arrayInit x y, fun _ => trivial⟩
     | _ => simp only [usesData]; constructor <;> intro h <;> cases h
   refine ⟨hi, fun is => ?_⟩
   induction is with

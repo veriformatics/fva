@@ -20,7 +20,7 @@ def i32 : ValType := .num .i32
 
 /-- The command, `fd_write` imported at type `fdWriteTy`. -/
 def cmdWith (fdWriteTy : Nat) : Module :=
-  { types := [[⟨[i32, i32, i32, i32], [i32]⟩], [⟨[i32], []⟩], [⟨[], []⟩]]
+  { types := [[.ofFunc ⟨[i32, i32, i32, i32], [i32]⟩], [.ofFunc ⟨[i32], []⟩], [.ofFunc ⟨[], []⟩]]
     imports := [⟨"wasi_snapshot_preview1", "fd_write", .func fdWriteTy⟩,
       ⟨"wasi_snapshot_preview1", "proc_exit", .func 1⟩]
     funcs := [⟨2, [], [.iconst .w32 0, .call 1]⟩]
@@ -76,7 +76,7 @@ theorem mistyped_no_launch : ¬ ∃ c mem, Launch (cmdWith 2) "_start" [] c mem 
 /-- `fd_write` imported at its parameters without its result (`[i32, i32, i32, i32] → []`). -/
 def noResult : Module :=
   { cmd with
-    types := cmd.types ++ [[⟨[i32, i32, i32, i32], []⟩]]
+    types := cmd.types ++ [[.ofFunc ⟨[i32, i32, i32, i32], []⟩]]
     imports := [⟨"wasi_snapshot_preview1", "fd_write", .func 3⟩] }
 
 /-- Parameters and results both decide: `noResult`'s import binds no call (wasmtime 50.0.0 refuses

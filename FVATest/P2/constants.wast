@@ -1,4 +1,4 @@
-;; U28c R1 = B: a global initializer reads the imported and the earlier defined globals; element
+;; Sequential globals (U31 C4): a global initializer reads the imported and the earlier defined globals; element
 ;; initializers and segment offsets read every global.
 (module $constants
   (type $v (func (result i32)))

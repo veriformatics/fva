@@ -77,7 +77,7 @@ fi
 lake --wfail build FVATest.Certs FVATest.Certs.Custom.Rev >/dev/null || exit 2
 subjects=()
 for m in FVA.Impl.Decode FVA.Impl.Decode.Reader FVA.Impl.Decode.Instr FVA.Impl.Decode.Module \
-	FVA.Impl.Exec.Ref FVA.Impl.Exec.Det FVA.Impl.Numerics.Float FVA.Trust.Verdict \
+	FVA.Impl.Exec.Ref FVA.Impl.Exec.Prepare FVA.Impl.Exec.Det FVA.Impl.Numerics.Float FVA.Trust.Verdict \
 	FVA.Impl.Cert.Sort FVA.Impl.Cert.Compile FVA.Impl.Valid; do
 	subjects+=(--subject "$m")
 done

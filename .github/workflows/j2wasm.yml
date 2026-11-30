@@ -1,0 +1,35 @@
+# The Java subject's rebuild on the schedule (U31 I6; user ruling: the closure published, its GPL
+# parts fetched from their publishers): FVATest/Subjects/JavaReverse/build assembles the closure
+# (fva-artifacts j2wasm-closure-v5 + the Azul, Bazel and Maven Central downloads, every file checked
+# against its pins), builds r1.wasm offline (Bazel 8.3.1) and must emit the published bytes.
+# Weekly, on demand, at each phase close (MAIN dispatches it) and on a `ci/j2wasm-*` push; per
+# commit, scripts/fetch-subjects checks the published r1.wasm against its sha256 pin alone.
+name: j2wasm
+
+on:
+  push:
+    branches: ["ci/j2wasm-**"]
+  schedule:
+    - cron: "17 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools + sandbox
+        run: |
+          sudo apt-get install -y -qq bubblewrap zstd unzip
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Rebuild r1.wasm
+        run: |
+          scripts/fetch-subjects
+          FVATest/Subjects/JavaReverse/build "$RUNNER_TEMP/r1.wasm"
+          cmp "$RUNNER_TEMP/r1.wasm" FVATest/Subjects/JavaReverse/r1.wasm

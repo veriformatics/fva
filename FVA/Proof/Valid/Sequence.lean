@@ -260,7 +260,10 @@ theorem value_inv {s : Store} {C : Context} {v : Val} {a b : List OpType}
     | func a =>
       cases h with
       | refFuncAddr h => exact ⟨_, rfl, rfl, _, h, ValType.Sub.refl _⟩
-    | extern a => cases h; exact ⟨_, rfl, rfl, rfl⟩
+    | any v =>
+      cases h with
+      | refAnyAddr h => exact ⟨_, rfl, rfl, _, h, ValType.Sub.refl _⟩
+    | extern v => cases h with | refExternAddr h => exact ⟨_, rfl, rfl, h, rfl⟩
     | exn a => cases h with | refExnAddr h => exact ⟨_, rfl, rfl, h, rfl⟩
 
 /-- A value instruction at any type its value has (its own type, widened). -/
@@ -296,17 +299,19 @@ theorem value {s : Store} {C : Context} {v : Val} {t : ValType} (h : v.HasType s
       | func a =>
         obtain ⟨fi, hfi, hsub⟩ := h
         exact .sub (.single (.refFuncAddr hfi)) (.cons hsub .nil)
-      | extern a =>
-        simp only [Val.HasType] at h
-        subst h
-        exact .sub (.single .refExternAddr)
-          (.cons (by simp [OpType.Matches, ValType.Sub]) .nil)
+      | any v =>
+        obtain ⟨h', hh, hsub⟩ := h
+        exact .sub (.single (.refAnyAddr hh)) (.cons hsub .nil)
+      | extern v =>
+        obtain ⟨hv, hh⟩ := h
+        simp only at hh
+        subst hh
+        exact .sub (.single (.refExternAddr hv)) (.cons ⟨(fun h => by cases h), .refl _⟩ .nil)
       | exn a =>
         obtain ⟨ha, hh⟩ := h
         simp only at hh
         subst hh
-        exact .sub (.single (.refExnAddr ha))
-          (.cons (by simp [OpType.Matches, ValType.Sub]) .nil)
+        exact .sub (.single (.refExnAddr ha)) (.cons ⟨(fun h => by cases h), .refl _⟩ .nil)
 
 end AInstrT
 
@@ -360,7 +365,7 @@ theorem throwing_typed {s : Store} {C : Context} {a : Nat} (h : a < s.exns.lengt
   have h1 := (ASeqT.single (s := s) (C := C) (AInstrT.refExnAddr h)).frame x
   simp only [List.append_nil] at h1
   have hm : Matches (x ++ [.val (.ref ⟨false, .abs .exn⟩)]) (x ++ [.val (.ref .exnref)]) :=
-    (Matches.refl x).append (.cons ⟨fun _ => rfl, .inl rfl⟩ .nil)
+    (Matches.refl x).append (.cons ⟨fun _ => rfl, .refl _⟩ .nil)
   have h2 := ASeqT.snoc (t₀ := []) (by simpa using h1) hm
     (AInstrT.plain (C := C.after [.refExnAddr a]) (InstrT.throwRef (t₁ := x) (t₂ := y)))
   simpa using h2

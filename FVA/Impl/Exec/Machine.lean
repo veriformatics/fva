@@ -1,4 +1,4 @@
-import FVA.Impl.Exec.Det
+import FVA.Impl.Exec.Prepare
 import FVA.Impl.Exec.Chunks
 
 /-!
@@ -381,19 +381,20 @@ def MMem.ofMemInst (m : MemInst) : MMem :=
 /-- A spec store with its memories as tries. -/
 def MStore.ofStore (s : Store) : MStore := { base := s, mems := s.mems.map MMem.ofMemInst }
 
-/-- `allocModule` with fresh memories as empty tries. -/
-def MStore.alloc (s : MStore) (m : Module) (imports : List ExternVal) (gvals : List Val)
-    (trefs : List Ref) (erefs : List (List Ref)) : MStore × ModuleInst :=
-  let (s', inst) := allocModule s.abs m imports gvals trefs erefs
+/-- `allocModule` after a preparation (`Ref.prepareVals`), fresh memories as empty tries: over
+the evaluated store `s₃` (its memories = `s`'s: constant expressions touch none) with `s`'s
+globals. -/
+def MStore.alloc (s : MStore) (s₃ : Store) (m : Module) (imports : List ExternVal)
+    (gvals : List Val) (trefs : List Ref) (erefs : List (List Ref)) : MStore × ModuleInst :=
+  let (s', inst) := allocModule { s₃ with globals := s.abs.globals } m imports gvals trefs erefs
   ({ base := s', mems := s.mems ++ m.mems.map fun lim => MMem.alloc lim.min lim.max }, inst)
 
-/-- The initialization run of `m` (§4.5.4) after allocation with evaluated initializers, as in
-`Ref.instantiate`: the final state or `none` when an initializer fails or disagrees. -/
+/-- The initialization run of `m` (§4.5.4) after its preparation, as in `Ref.instantiate`: the
+final state or `none` when an initializer fails. -/
 def initRun (fuel : Nat) (s : MStore) (m : Module) (imports : List ExternVal) :
     Option (MState × Bool) := do
-  let (gvals, trefs, erefs) ← Ref.initCandidates fuel s.abs m imports
-  guard (Ref.initAgrees fuel s.abs m imports gvals trefs erefs)
-  let (s₁, inst) := s.alloc m imports gvals trefs erefs
+  let (s₃, gvals, trefs, erefs) ← Ref.prepareVals fuel s.abs m imports
+  let (s₁, inst) := s.alloc s₃ m imports gvals trefs erefs
   some (MState.run fuel
     { store := s₁, frame := ⟨[], inst⟩, stack := [], code := (initCode m).map .plain, ctl := [] })
 

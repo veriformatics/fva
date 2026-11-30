@@ -1,4 +1,5 @@
 import FVA.Proof.Valid.Exception
+import FVA.Proof.Valid.Aggregate
 import FVA.Proof.Valid.Memory
 import FVA.Proof.Valid.Variables
 
@@ -155,8 +156,8 @@ theorem fragment_preservation {H : HostSem} (hH : TypeSoundHost H) {c c' : Confi
   case brIfFalse => exact same_pure hok hf ht.brIfFalse
   case brTable => exact same_pure hok hf ht.brTable
   case return_ L hlen => exact same_pure hok hf (ht.return_ L hlen)
-  case call ha => exact same_pure hok hf (ht.call hf ha)
-  case callIndirect htarget => exact same_pure hok hf (ht.callIndirect hf htarget)
+  case call ha => exact same_pure hok hf (ht.call hok hf ha)
+  case callIndirect htarget => exact same_pure hok hf (ht.callIndirect hok hf htarget)
   case callIndirectTrap => exact same_pure hok hf (.single .trap)
   case invoke hfi hft hlen => exact same_pure hok hf (ht.invoke hok hfi hft hlen)
   case frameExit => exact same_pure hok hf ht.frameExit
@@ -251,11 +252,16 @@ theorem fragment_preservation {H : HostSem} (hH : TypeSoundHost H) {c c' : Confi
     obtain ⟨p, x, y, z, hin, hout, hm, hi⟩ := ASeqT.single_iff.mp ht
     cases hi with | plain hi =>
       cases hi with | returnCall hft hr hs =>
-        obtain ⟨a', fi, ha', hfi, he⟩ := hf.funcType hft
+        obtain ⟨a', fi, dt, ha', hfi, hsub, he⟩ := hf.funcType hft
         have heq := Option.some.inj (ha'.symm.trans ha)
         subst heq
+        obtain ⟨ft', he', hp', hr'⟩ :=
+          (hok.funcs fi (List.mem_of_getElem? hfi)).type_ok.expand_sub hsub he
         exact same_pure hok hf (ASeqT.single_iff.mpr
-          ⟨p, x, _, _, hin, hout, hm, .returnInvoke hfi he hr hs⟩)
+          ⟨p, x, _, _, hin, hout, hm.trans ((Matches.refl _).append (matches_ops hp')),
+            .returnInvoke hfi he' hr
+              (forall₂_trans (R := ValType.Sub) (fun _ _ _ h h' => ValType.Sub.trans h h') hr'
+                hs)⟩)
   case throwRefNull | returnCallRefNull | returnCallIndirectTrap | callRefNull | refAsNonNullNull =>
     exact same hok hf (.single .trap) (Context.Entails.to_dead_after _ _ (by simp [AInstr.dead]))
   case refAsNonNull hr => exact same_pure hok hf (ht.refAsNonNull hr)
@@ -282,32 +288,34 @@ theorem fragment_preservation {H : HostSem} (hH : TypeSoundHost H) {c c' : Confi
     cases hi with | plain hi =>
       cases hi with | @callRef _ _ dt ft hy he =>
         refine ⟨ops ft.params, _, rfl, fun hv => ?_⟩
-        obtain ⟨fi, hfi, -, hh⟩ := hv
-        have hdt : fi.type = dt := by
-          rcases hh with hh | ⟨d, hd, hf'⟩
-          · simpa using hh
-          · simp at hf'
-        exact .single (.invoke hfi (hdt ▸ he))
+        obtain ⟨fi, hfi, -, hsub⟩ := hv
+        obtain ⟨ft', hi', hy', hz⟩ := AInstrT.invoke_sub (C := C) hok hfi hsub.def_inv he
+        exact ASeqT.single_sub hi' hy' hz
   case returnCallRef =>
     refine same_pure hok hf (ASeqT.drop_top_to (v := .ref (.func _)) ht fun hi => ?_)
     cases hi with | plain hi =>
       cases hi with | @returnCallRef _ _ dt ft rs t₃ t₄ hy he hr hs =>
         refine ⟨t₃ ++ ops ft.params, _, rfl, fun hv => ?_⟩
-        obtain ⟨fi, hfi, -, hh⟩ := hv
-        have hdt : fi.type = dt := by
-          rcases hh with hh | ⟨d, hd, hf'⟩
-          · simpa using hh
-          · simp at hf'
-        exact .single (.returnInvoke hfi (hdt ▸ he) hr hs)
+        obtain ⟨fi, hfi, -, hsub⟩ := hv
+        obtain ⟨ft', he', hp', hr'⟩ :=
+          (hok.funcs fi (List.mem_of_getElem? hfi)).type_ok.expand_sub hsub.def_inv he
+        exact ASeqT.single_sub (.returnInvoke hfi he' hr
+            (forall₂_trans (R := ValType.Sub) (fun _ _ _ h h' => ValType.Sub.trans h h') hr' hs))
+          ((Matches.refl _).append (matches_ops hp')) (Matches.refl _)
   case returnCallIndirect htarget =>
     refine same_pure hok hf (ht.drop_selector fun hi => ?_)
     cases hi with | plain hi =>
       cases hi with | @returnCallIndirect _ _ _ tt ft rs t₃ t₄ htt he hy hr hs =>
-        obtain ⟨ta, ti, fi, dt, _, _, _, hfi, hdt, hfd⟩ := htarget
+        obtain ⟨ta, ti, fi, dt, _, _, _, hfi, hdt, hsub⟩ := htarget
         have hb := hy
         rw [Context.typeAt, hf.types, hdt, Option.bind_some] at hb
+        obtain ⟨ft', he', hp', hr'⟩ :=
+          (hok.funcs fi (List.mem_of_getElem? hfi)).type_ok.expand_sub hsub hb
         exact ⟨t₃ ++ ops ft.params, by simp [List.append_assoc],
-          .single (.returnInvoke hfi (by rw [hfd]; exact hb) hr hs)⟩
+          ASeqT.single_sub (.returnInvoke hfi he' hr
+              (forall₂_trans (R := ValType.Sub) (fun _ _ _ h h' => ValType.Sub.trans h h') hr'
+                hs))
+            ((Matches.refl _).append (matches_ops hp')) (Matches.refl _)⟩
   case brOnNonNull hr =>
     refine same_pure hok hf (ASeqT.drop_top_to ht fun hi => ?_)
     cases hi with | plain hi =>
@@ -318,7 +326,7 @@ theorem fragment_preservation {H : HostSem} (hH : TypeSoundHost H) {c c' : Confi
         have hm : Matches (ops ts ++ [.val (.ref ⟨false, hh⟩)]) (ops (ts ++ [.ref ⟨n, hh⟩])) := by
           simpa [ops] using (Matches.refl (ops ts)).append
             (.cons (show OpType.Matches (.val (.ref ⟨false, hh⟩)) (.val (.ref ⟨n, hh⟩)) from
-              ⟨(fun h => nomatch h), .inl rfl⟩) .nil)
+              ⟨(fun h => nomatch h), .refl _⟩) .nil)
         have h2 := ASeqT.snoc (t₀ := []) h1 hm (by
           rw [ASeqT.after_pure C (by simp [↓Val.instr_sets']) (by simp [↓Val.instr_dead'])]
           exact .plain (.br (t₁ := []) (t₂ := ops ts) hl))
@@ -340,6 +348,66 @@ theorem fragment_preservation {H : HostSem} (hH : TypeSoundHost H) {c c' : Confi
         (Context.Entails.to_dead_after _ _ (by simp [AInstr.dead]))
   case returnInvoke L hfn hft hlen =>
     exact same_pure hok hf (ht.returnInvoke L hfn hft hlen)
+  -- aggregates (3.0 `4.3`; `FVA.Proof.Valid.Aggregate`)
+  case structNew hx hc hp =>
+    exact grown (ht.structNew_store hok hf hx hc hp) hf
+      (fun _ _ _ => ht.structNew hf hx hc hp (by simp [AnyVal.heapType, Store.addStruct]))
+  case structNewDefault hx hc hd => exact same_pure hok hf (ht.structNewDefault hf hx hc hd)
+  case structGet hx hc hi hsi hfv hv =>
+    exact same_pure hok hf (ht.structGet hok hf hx hc hi hsi hfv hv)
+  case structSet hx hc hi hsi _ hpk =>
+    obtain ⟨hs, hm⟩ := ht.structSet hok hf hx hc hi hsi hpk
+    exact changed hs hf (ASeqT.nil_iff.mpr hm)
+  case arrayNew => exact same_pure hok hf ht.arrayNew
+  case arrayNewDefault hx hc hd => exact same_pure hok hf (ht.arrayNewDefault hf hx hc hd)
+  case arrayNewFixed hx hc hlen hm =>
+    exact grown (ht.arrayNewFixed_store hok hf hx hc hlen hm) hf
+      (fun _ _ _ => ht.arrayNewFixed hf hx hlen (by simp [AnyVal.heapType, Store.addArray]))
+  case arrayNewElem hea he hle => exact same_pure hok hf (ht.arrayNewElem hok hf hea he hle)
+  case arrayNewData hx hc _ _ _ _ hvs => exact same_pure hok hf (ht.arrayNewData hf hx hc hvs)
+  case arrayGet hx hc hai hfv hv => exact same_pure hok hf (ht.arrayGet hok hf hx hc hai hfv hv)
+  case arraySet hx hc hai _ hpk =>
+    obtain ⟨hs, hm⟩ := ht.arraySet hok hf hx hc hai hpk
+    exact changed hs hf (ASeqT.nil_iff.mpr hm)
+  case arrayLen => exact same_pure hok hf (ht.arrayLen _)
+  case arrayFillZero =>
+    exact same_pure hok hf (ht.bulkZero (vs := [.ref (.any (.array _)), .i32 _, _, .i32 0])
+      (i := .arrayFill _) fun hi => by cases hi; exact ⟨rfl, rfl⟩)
+  case arrayFill => exact same_pure hok hf ht.arrayFill
+  case arrayCopyZero =>
+    exact same_pure hok hf (ht.bulkZero
+      (vs := [.ref (.any (.array _)), .i32 _, .ref (.any (.array _)), .i32 _, .i32 0])
+      (i := .arrayCopy _ _) fun hi => by cases hi; exact ⟨rfl, rfl⟩)
+  case arrayCopyLe hx hc => exact same_pure hok hf (ht.arrayCopyLe hf hx hc)
+  case arrayCopyGt hx hc => exact same_pure hok hf (ht.arrayCopyGt hf hx hc)
+  case arrayInitElemZero =>
+    exact same_pure hok hf (ht.bulkZero (vs := [.ref (.any (.array _)), .i32 _, .i32 _, .i32 0])
+      (i := .arrayInitElem _ _) fun hi => by cases hi; exact ⟨rfl, rfl⟩)
+  case arrayInitElem hea he _ _ _ hr => exact same_pure hok hf (ht.arrayInitElem hok hf hea he hr)
+  case arrayInitDataZero =>
+    exact same_pure hok hf (ht.bulkZero (vs := [.ref (.any (.array _)), .i32 _, .i32 _, .i32 0])
+      (i := .arrayInitData _ _) fun hi => by cases hi; exact ⟨rfl, rfl⟩)
+  case arrayInitData hx hc _ _ _ _ _ _ hv => exact same_pure hok hf (ht.arrayInitData hf hx hc hv)
+  case structGetNull | structSetNull | arrayNewElemTrap | arrayNewDataTrap | arrayGetNull |
+      arrayGetTrap | arraySetNull | arraySetTrap | arrayLenNull | arrayFillNull | arrayFillTrap |
+      arrayCopyNull₁ | arrayCopyNull₂ | arrayCopyTrap₁ | arrayCopyTrap₂ | arrayInitElemNull |
+      arrayInitElemTrap₁ | arrayInitElemTrap₂ | arrayInitDataNull | arrayInitDataTrap₁ |
+      arrayInitDataTrap₂ | i31GetNull | refCastTrap =>
+    exact same_pure hok hf (.single .trap)
+  -- scalar, cast + external references
+  case refI31 => exact same_pure hok hf ht.refI31
+  case i31Get => exact same_pure hok hf (ht.i31Get _)
+  case refEq => exact same_pure hok hf (ht.refEq _)
+  case refTest | refTestFail => exact same_pure hok hf (ht.refTest _)
+  case refCast hv => exact same_pure hok hf (ht.refCast hf hv)
+  case brOnCast hv => exact same_pure hok hf (ht.brOnCast hf hv)
+  case brOnCastFall hv => exact same_pure hok hf (ht.brOnCastFall hf hv)
+  case brOnCastFail hv => exact same_pure hok hf (ht.brOnCastFail hf hv)
+  case brOnCastFailFall hv => exact same_pure hok hf (ht.brOnCastFailFall hf hv)
+  case externConvertAnyNull => exact same_pure hok hf ht.externConvertAnyNull
+  case externConvertAny => exact same_pure hok hf ht.externConvertAny
+  case anyConvertExternNull => exact same_pure hok hf ht.anyConvertExternNull
+  case anyConvertExtern => exact same_pure hok hf (ht.anyConvertExtern hok)
 
 theorem preservation : Preservation := by
   intro H c c' ts hH hok hs

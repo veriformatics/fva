@@ -33,7 +33,7 @@ theorem must_free {H : HostSem} {Q : Outcome → Prop} {alloc free cap k a z : N
     {s : Store} {f : Frame} {es : List AInstr} {p : BitVec 32}
     (hA : Allocator H alloc free heap cap blocks ready) (hr : ready k s)
     (hp : (p.toNat, z) ∈ blocks s)
-    (hf : s.funcs[a]? = some (.host ⟨[⟨[.num .i32], []⟩], 0⟩ free))
+    (hf : s.funcs[a]? = some (.host ⟨[.ofFunc ⟨[.num .i32], []⟩], 0⟩ free))
     (hfocus : seqFocus (HostAt a 1 [.i32 p]) [] es)
     (hk : ∀ s', Freed heap blocks ready k s s' p →
       Must H Q ⟨s', f, seqPlug 1 [] [] es⟩) : Must H Q ⟨s, f, es⟩ := by

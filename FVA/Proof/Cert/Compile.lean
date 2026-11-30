@@ -67,7 +67,7 @@ theorem toyBody_eq {m : Module} {body : List Instr} (h : toyBody m = some body) 
   unfold toyBody at h
   split at h
   · rename_i f hf
-    cases hb : (decide (m.types = [[⟨[.num .i32], [.num .i32]⟩]]) && Nat.beq f.type 0 &&
+    cases hb : (decide (m.types = [[.ofFunc ⟨[.num .i32], [.num .i32]⟩]]) && Nat.beq f.type 0 &&
         f.locals.isEmpty && m.tables.isEmpty && m.mems.isEmpty && m.tags.isEmpty &&
         m.globals.isEmpty && m.elems.isEmpty && m.datas.isEmpty && m.start.isNone &&
         m.imports.isEmpty && decide (m.exports = [⟨"f", .func 0⟩]))
@@ -206,7 +206,8 @@ theorem toy_returns (body : List Instr) (t : Arith) (hv : ToyValid body)
   refine ⟨instantiable_alloc rfl rfl rfl rfl rfl rfl, ?_⟩
   intro H s inst h
   have ha := instance_alloc rfl rfl rfl rfl rfl h
-  have hf : s.funcs[0]? = some (.wasm ⟨[⟨[.num .i32], [.num .i32]⟩], 0⟩ inst ⟨0, [], body⟩) := by
+  have hf : s.funcs[0]? =
+      some (.wasm ⟨[.ofFunc ⟨[.num .i32], [.num .i32]⟩], 0⟩ inst ⟨0, [], body⟩) := by
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj ha; rfl
   have he : inst.exportFunc "f" = some 0 := by
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj ha; rfl

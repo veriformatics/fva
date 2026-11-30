@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P) || exit 2
+export PATH="$root/.tools/bin:$PATH"
+real_wasmtime=$(command -v wasmtime) || exit 2
+export real_wasmtime
+work=$(mktemp -d) || exit 2
+trap 'rm -rf -- "$work"' EXIT
+fixture=$work/FVATest/Gc
+mkdir -p "$fixture" "$work/scripts" "$work/.tools/bin"
+cp "$root/scripts/test-gcexec" "$work/scripts/"
+cp "$root/FVATest/Gc/make-commands" "$fixture/"
+cat >"$fixture/probe.wast" <<'WAST'
+;; @case module B1 positive control
+(module (func (export "n") (result i32) i32.const 31))
+;; @case call B1 second trace row
+(assert_return (invoke "n") (i32.const 31))
+WAST
+pins=$fixture/commands.tsv
+"$fixture/make-commands" >"$pins"
+cp "$pins" "$work/pins.clean"
+cat >"$work/runner" <<'RUNNER'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $# == 4 && $1 == spec && $2 == --engine ]] || exit 2
+mode=${MODE:-good}
+case $mode in
+setup) exit 2 ;;
+crash) exit 3 ;;
+esac
+jq -r '.commands[] | [.line,.type,"pass"] | @tsv' "$4" >"$FVA_SPEC_OUTCOMES"
+case $mode in
+wrong) sed -i '1s/pass$/fail: planted/' "$FVA_SPEC_OUTCOMES" ;;
+missing) sed -i '$d' "$FVA_SPEC_OUTCOMES" ;;
+extra) printf '99\tmodule\tpass\n' >>"$FVA_SPEC_OUTCOMES" ;;
+reorder) tac "$FVA_SPEC_OUTCOMES" >"$FVA_SPEC_OUTCOMES.reversed"; mv "$FVA_SPEC_OUTCOMES.reversed" "$FVA_SPEC_OUTCOMES" ;;
+diverge) if [[ $3 == machine ]]; then sed -i '2s/pass$/skip: planted/' "$FVA_SPEC_OUTCOMES"; fi ;;
+assertion-rc) exit 1 ;;
+esac
+RUNNER
+cat >"$work/.tools/bin/wasmtime" <<'ORACLE'
+#!/usr/bin/env bash
+set -euo pipefail
+case ${MODE:-good} in
+oracle-fail) echo 'planted oracle failure' >&2; exit 1 ;;
+oracle-setup) exit 127 ;;
+esac
+exec "$real_wasmtime" "$@"
+ORACLE
+chmod +x "$work/runner" "$work/.tools/bin/wasmtime"
+passed=0 failed=0
+check() {
+	local label=$1 want=$2 mode=$3 marker=$4 runner=${5:-$work/runner} rc=0
+	MODE=$mode FVA_GCEXEC_BIN=$runner "$work/scripts/test-gcexec" >"$work/out" 2>&1 || rc=$?
+	if ((rc == want)) && grep -F -- "$marker" "$work/out" >/dev/null; then
+		printf 'ok gcexec-driver.%s (rc %s)\n' "$label" "$rc"
+		passed=$((passed + 1))
+	else
+		printf 'FAIL gcexec-driver.%s: got rc %s; want %s with %s\n' "$label" "$rc" "$want" "$marker"
+		cat "$work/out"
+		failed=$((failed + 1))
+	fi
+}
+check green 0 good '2 commands/engine; 1 oracle passes; rc=0'
+check wrong-outcome 1 wrong 'got [2'
+check missing-outcome 1 missing 'missing 1 outcomes'
+check extra-outcome 1 extra 'extra-3'
+check reordered-outcomes 1 reorder 'expected ['
+check diverging-engines 1 diverge 'engines differ per command'
+check wrong-runner-rc 1 assertion-rc 'runner probe.wast ref rc=1'
+check oracle-failure 1 oracle-fail 'planted oracle failure'
+check oracle-setup 2 oracle-setup 'setup: probe.wast oracle rc=127'
+check missing-runner 2 good 'missing runner' "$work/not-executable"
+check runner-setup 2 setup 'setup: probe.wast ref runner rc=2'
+check runner-crash 3 crash 'runner crashed rc=3'
+sed '$d' "$work/pins.clean" >"$pins"
+check missing-pin 1 good 'missing, extra, or changed command pin'
+cp "$work/pins.clean" "$pins"
+tail -n 1 "$work/pins.clean" >>"$pins"
+check extra-pin 1 good 'missing, extra, or changed command pin'
+sed '2s/\tpass\t/\tfail\t/' "$work/pins.clean" >"$pins"
+check wrong-pin 1 good 'missing, extra, or changed command pin'
+printf 'gcexec driver: %d pass; %d FAIL\n' "$passed" "$failed"
+((failed == 0))

@@ -7,7 +7,7 @@ open FVA.Wasm FVA.Wasm.Valid
 /-- A function fixture keeps its local runs compressed. -/
 def one (body : Expr) (params results : List ValType := [])
     (locals : List (Nat × ValType) := []) : Module :=
-  { types := [[⟨params, results⟩]], funcs := [⟨0, locals, body⟩] }
+  { types := [[.ofFunc ⟨params, results⟩]], funcs := [⟨0, locals, body⟩] }
 
 #guard validate {}
 #guard validate (one [.iconst .w32 7] [] [.num .i32])
@@ -36,10 +36,10 @@ def one (body : Expr) (params results : List ValType := [])
 #guard validate (one [.loop (.val (.num .i32)) [.br 0]] [] [.num .i32])
 #guard !validate (one [.loop (.val (.num .i32)) []] [] [.num .i32])
 #guard validate {
-  types := [[⟨[], []⟩], [⟨[.num .i32], []⟩]]
+  types := [[.ofFunc ⟨[], []⟩], [.ofFunc ⟨[.num .i32], []⟩]]
   funcs := [⟨0, [], [.iconst .w32 0, .loop (.idx 1) [.br 0]]⟩] }
 #guard !validate {
-  types := [[⟨[], []⟩], [⟨[.num .i32], []⟩]]
+  types := [[.ofFunc ⟨[], []⟩], [.ofFunc ⟨[.num .i32], []⟩]]
   funcs := [⟨0, [], [.iconst .w32 0, .loop (.idx 1) [.drop, .br 0]]⟩] }
 
 #guard !validate (one [.refFunc 0, .drop])
@@ -80,11 +80,11 @@ def one (body : Expr) (params results : List ValType := [])
 
 -- P′ (U28c): recursive groups, tags, typed references, non-defaultable locals, table
 -- initializers; element segments typed at their declared type
-#guard validate { types := [[⟨[], []⟩, ⟨[], []⟩]] }
-#guard validate { types := [[⟨[], []⟩]], tags := [⟨0⟩] }
-#guard !validate { types := [[⟨[], [.num .i32]⟩]], tags := [⟨0⟩] }
+#guard validate { types := [[.ofFunc ⟨[], []⟩, .ofFunc ⟨[], []⟩]] }
+#guard validate { types := [[.ofFunc ⟨[], []⟩]], tags := [⟨0⟩] }
+#guard !validate { types := [[.ofFunc ⟨[], [.num .i32]⟩]], tags := [⟨0⟩] }
 #guard validate {
-  types := [[⟨[], []⟩]]
+  types := [[.ofFunc ⟨[], []⟩]]
   imports := [⟨"m", "t", .tag 0⟩]
   exports := [⟨"t", .tag 0⟩] }
 #guard !validate { exports := [⟨"t", .tag 0⟩] }
@@ -99,12 +99,12 @@ def one (body : Expr) (params results : List ValType := [])
 -- raw source annotations: closed forms are never source; indices name existing types, inside
 -- unreachable code too; a group names earlier types or its own members
 #guard !validate (one [.refNull (.rec_ 0), .drop])
-#guard !validate (one [.refNull (.def_ ⟨[⟨[], []⟩], 0⟩), .drop])
+#guard !validate (one [.refNull (.def_ ⟨[.ofFunc ⟨[], []⟩], 0⟩), .drop])
 #guard !validate (one [.unreachable, .refNull (.idx 5), .drop])
 #guard !validate (one [.unreachable, .block (.idx 5) []])
-#guard validate { types := [[⟨[.ref ⟨true, .idx 0⟩], []⟩]] }
-#guard !validate { types := [[⟨[.ref ⟨true, .idx 1⟩], []⟩]] }
-#guard !validate { types := [[⟨[.ref ⟨true, .rec_ 0⟩], []⟩]] }
+#guard validate { types := [[.ofFunc ⟨[.ref ⟨true, .idx 0⟩], []⟩]] }
+#guard !validate { types := [[.ofFunc ⟨[.ref ⟨true, .idx 1⟩], []⟩]] }
+#guard !validate { types := [[.ofFunc ⟨[.ref ⟨true, .rec_ 0⟩], []⟩]] }
 -- initialization: a non-defaultable local reads only after a write in its block or before;
 -- unreachable code initializes nothing; a block's writes end with it; a 2^32 − 1 run stays one
 #guard validate (one [.refNull (.abs .func), .refAsNonNull, .localSet 0, .localGet 0, .drop]
@@ -131,18 +131,18 @@ def one (body : Expr) (params results : List ValType := [])
 #guard Check.matchType .refBot (.val (.ref .funcref))
 #guard Check.matchType .bot .refBot
 #guard !Check.matchType (.val (.ref .funcref)) .refBot
-#guard Check.expr { labels := [[.ref ⟨false, .def_ ⟨[⟨[], []⟩], 0⟩⟩],
-    [.ref ⟨false, .def_ ⟨[⟨[.num .i32], []⟩], 0⟩⟩]] }
+#guard Check.expr { labels := [[.ref ⟨false, .def_ ⟨[.ofFunc ⟨[], []⟩], 0⟩⟩],
+    [.ref ⟨false, .def_ ⟨[.ofFunc ⟨[.num .i32], []⟩], 0⟩⟩]] }
   [.unreachable, .refAsNonNull, .iconst .w32 0, .brTable [0] 1] []
-#guard !Check.expr { labels := [[.ref ⟨false, .def_ ⟨[⟨[], []⟩], 0⟩⟩],
-    [.ref ⟨false, .def_ ⟨[⟨[.num .i32], []⟩], 0⟩⟩]] }
+#guard !Check.expr { labels := [[.ref ⟨false, .def_ ⟨[.ofFunc ⟨[], []⟩], 0⟩⟩],
+    [.ref ⟨false, .def_ ⟨[.ofFunc ⟨[.num .i32], []⟩], 0⟩⟩]] }
   [.unreachable, .refAsNonNull, .brTable [0] 1] []
 -- typed calls pop the reference first, then the parameters
 #guard validate {
-  types := [[⟨[.num .i32], []⟩]]
+  types := [[.ofFunc ⟨[.num .i32], []⟩]]
   funcs := [⟨0, [], [.localGet 0, .refNull (.idx 0), .callRef 0]⟩] }
 #guard !validate {
-  types := [[⟨[.num .i32], []⟩]]
+  types := [[.ofFunc ⟨[.num .i32], []⟩]]
   funcs := [⟨0, [], [.refNull (.idx 0), .localGet 0, .callRef 0]⟩] }
 
 #guard !validate (one [.iconst .w32 (2 ^ 32)] [] [.num .i32])

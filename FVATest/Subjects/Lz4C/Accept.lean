@@ -104,25 +104,25 @@ theorem matched_prep : (store0.prep matched.prep).isSome := by decide +kernel
 theorem malformed_prep : (store0.prep malformed.prep).isSome := by decide +kernel
 
 theorem literal_invoke : InvokeOK literal.store 2 literal.args := by
-  refine ⟨.wasm ⟨[⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
+  refine ⟨.wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
     alloc.2 Lifted.func2, ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩,
     by kernel_rfl, rfl, ?_⟩
   exact .cons trivial (.cons trivial (.cons trivial (.cons trivial .nil)))
 
 theorem empty_invoke : InvokeOK empty.store 2 empty.args := by
-  refine ⟨.wasm ⟨[⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
+  refine ⟨.wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
     alloc.2 Lifted.func2, ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩,
     by kernel_rfl, rfl, ?_⟩
   exact .cons trivial (.cons trivial (.cons trivial (.cons trivial .nil)))
 
 theorem matched_invoke : InvokeOK matched.store 2 matched.args := by
-  refine ⟨.wasm ⟨[⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
+  refine ⟨.wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
     alloc.2 Lifted.func2, ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩,
     by kernel_rfl, rfl, ?_⟩
   exact .cons trivial (.cons trivial (.cons trivial (.cons trivial .nil)))
 
 theorem malformed_invoke : InvokeOK malformed.store 2 malformed.args := by
-  refine ⟨.wasm ⟨[⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
+  refine ⟨.wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
     alloc.2 Lifted.func2, ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩,
     by kernel_rfl, rfl, ?_⟩
   exact .cons trivial (.cons trivial (.cons trivial (.cons trivial .nil)))
@@ -233,13 +233,13 @@ theorem insideDst_prep : (store0.prep insideDst.prep).isSome := by decide +kerne
 theorem insideSrc_prep : (store0.prep insideSrc.prep).isSome := by decide +kernel
 
 theorem insideDst_invoke : InvokeOK insideDst.store 2 insideDst.args := by
-  refine ⟨.wasm ⟨[⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
+  refine ⟨.wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
     alloc.2 Lifted.func2, ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩,
     by kernel_rfl, rfl, ?_⟩
   exact .cons trivial (.cons trivial (.cons trivial (.cons trivial .nil)))
 
 theorem insideSrc_invoke : InvokeOK insideSrc.store 2 insideSrc.args := by
-  refine ⟨.wasm ⟨[⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
+  refine ⟨.wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩
     alloc.2 Lifted.func2, ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩,
     by kernel_rfl, rfl, ?_⟩
   exact .cons trivial (.cons trivial (.cons trivial (.cons trivial .nil)))

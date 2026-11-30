@@ -3,10 +3,10 @@ p-tail	p-prime	-
 p-funcref	p-prime	-
 p-rec	p-prime	-
 p-wasm2	p-prime	-
-x-gc-types-struct	gc-types	-
-x-gc-types-sub	gc-types	-
-x-bottom-types	bottom-types	-
-x-gc-instrs	gc-instructions	-
+p-gc-struct	p-prime	-
+p-gc-sub	p-prime	-
+p-bottom	p-prime	-
+p-gc-instrs	p-prime	-
 x-simd	simd	-
 x-threads	threads	-
 x-memory64	memory64	-

@@ -159,6 +159,59 @@ theorem instr_complete {C : Context} {i : Instr} {st : StackType} (hi : InstrT C
   | @brOnNonNull C l ts n hh hl =>
     obtain ⟨out, ho, hc⟩ := apply_complete h
     exact ⟨out, by simpa [instr, fixed, hl] using ho, hc⟩
+  | @brOnCast C l ts rt rt₁ rt₂ hl hs₁ hs₂ h₂₁ h₂ =>
+    obtain ⟨out, ho, hc⟩ := apply_complete h
+    have e₁ := subType_complete (t := .ref (rt₂.close C.types)) (u := .ref (rt₁.close C.types))
+      h₂₁
+    have e₂ := subType_complete (t := .ref (rt₂.close C.types)) (u := .ref rt) h₂
+    exact ⟨out, by simpa [instr, fixed, hl, heapSrc_complete hs₁, heapSrc_complete hs₂, e₁, e₂]
+      using ho, hc⟩
+  | @brOnCastFail C l ts rt rt₁ rt₂ hl hs₁ hs₂ h₂₁ h₂ =>
+    obtain ⟨out, ho, hc⟩ := apply_complete h
+    have e₁ := subType_complete (t := .ref (rt₂.close C.types)) (u := .ref (rt₁.close C.types))
+      h₂₁
+    have e₂ := subType_complete
+      (t := .ref ((rt₁.close C.types).diff (rt₂.close C.types))) (u := .ref rt) h₂
+    exact ⟨out, by simpa [instr, fixed, hl, heapSrc_complete hs₁, heapSrc_complete hs₂, e₁, e₂]
+      using ho, hc⟩
+  | @arrayNewFixed C x n dt ft hx hc hn =>
+    obtain ⟨out, ho, hc'⟩ := apply_complete h
+    have ha : arrayAt C x = some (dt, ft) := by simp [arrayAt, hx, hc]
+    have hb : Nat.blt n (2 ^ 32) = true := Nat.blt_eq ▸ hn
+    refine ⟨out, ?_, hc'⟩
+    simp only [instr, ha, hb, Bool.cond_true, popMany_apply]
+    exact ho
+  | @refTest C rt rt' hs hsub =>
+    have hm : OpType.Matches (.val (.ref rt'))
+        (.val (.ref ⟨true, heapTop (rt.close C.types).heap⟩)) := ⟨fun _ => rfl, top_above hsub.2⟩
+    obtain ⟨out, ho, hc⟩ := apply_complete
+      (st := ⟨[.val (.ref ⟨true, heapTop (rt.close C.types).heap⟩)], [i32]⟩) (pre := pre)
+      (conforms_mono h (matches_append (matches_refl pre) (.cons hm .nil)))
+    exact ⟨out, by simpa [instr, fixed, heapSrc_complete hs] using ho, hc⟩
+  | @refCast C rt rt' hs hsub =>
+    have hm : OpType.Matches (.val (.ref rt'))
+        (.val (.ref ⟨true, heapTop (rt.close C.types).heap⟩)) := ⟨fun _ => rfl, top_above hsub.2⟩
+    obtain ⟨out, ho, hc⟩ := apply_complete
+      (st := ⟨[.val (.ref ⟨true, heapTop (rt.close C.types).heap⟩)],
+        [.val (.ref (rt.close C.types))]⟩) (pre := pre)
+      (conforms_mono h (matches_append (matches_refl pre) (.cons hm .nil)))
+    exact ⟨out, by simpa [instr, fixed, heapSrc_complete hs] using ho, hc⟩
+  | @externConvertAny C n =>
+    obtain ⟨a, rest, hp, ha, hr⟩ := conforms_pop h
+    obtain ⟨n', hn', ha', hout⟩ := refNullOf_complete (h' := .abs .extern) ha
+    obtain ⟨out, ho, hc⟩ := apply_complete
+      (st := ⟨[.val (.ref ⟨n', .abs .any⟩)], [.val (.ref ⟨n', .abs .extern⟩)]⟩) (pre := pre)
+      (conforms_snoc hp hr ha')
+    refine ⟨out, by simp [instr, hp, hn', ho], ?_⟩
+    exact conforms_mono hc (matches_append (matches_refl pre) (.cons hout .nil))
+  | @anyConvertExtern C n =>
+    obtain ⟨a, rest, hp, ha, hr⟩ := conforms_pop h
+    obtain ⟨n', hn', ha', hout⟩ := refNullOf_complete (h' := .abs .any) ha
+    obtain ⟨out, ho, hc⟩ := apply_complete
+      (st := ⟨[.val (.ref ⟨n', .abs .extern⟩)], [.val (.ref ⟨n', .abs .any⟩)]⟩) (pre := pre)
+      (conforms_snoc hp hr ha')
+    refine ⟨out, by simp [instr, hp, hn', ho], ?_⟩
+    exact conforms_mono hc (matches_append (matches_refl pre) (.cons hout .nil))
   | callIndirect ht he hy =>
     obtain ⟨out, ho, hc⟩ := apply_complete h
     exact ⟨out, by simpa [instr, fixed, ht, hy, subType_complete he] using ho, hc⟩
@@ -169,7 +222,8 @@ theorem instr_complete {C : Context} {i : Instr} {st : StackType} (hi : InstrT C
     obtain ⟨out, ho, hc⟩ := apply_complete h
     refine ⟨out, ?_, hc⟩
     simp_all [instr, fixed, local_eq, Nat.blt_eq, unary_complete, packed_complete,
-      memArg_num_complete, memArg_pack_complete, List.any_eq_true, Nat.beq_eq]
+      memArg_num_complete, memArg_pack_complete, List.any_eq_true, Nat.beq_eq, structAt, arrayAt,
+      numericStorage, storageSub_iff, List.all_eq_true]
 
 theorem seq_complete {C : Context} {is : List Instr} {st : StackType} (hs : SeqT C is st)
     {s : Stack} {pre : List OpType} (h : Conforms s (pre ++ st.ins)) :

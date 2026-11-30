@@ -1,5 +1,6 @@
 import FVA.Proof.Valid.Store
 import FVA.Proof.Exec.SoundLemmas
+import FVA.Proof.Exec.ConstNumeric
 
 namespace FVA.Wasm.Valid
 

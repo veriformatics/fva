@@ -3,8 +3,8 @@ import FVA.Spec.Exec.Step
 /-!
 # Instruction typing (reviewed spec; contracts U6 T1, U28c V1–V4)
 
-Transcribes WebAssembly 3.0 SpecTec `859d3232` `2.3` (validation of instructions) for profile P′,
-rule by rule, SIMD and GC excluded. Contexts hold closed types (`docs/contracts/U28a-profile.md`
+Transcribes WebAssembly 3.0 SpecTec `859d3232` `2.3` (validation of instructions) for profile P″,
+rule by rule, SIMD excluded. Contexts hold closed types (`docs/contracts/U28a-profile.md`
 A2): a source annotation is valid when it names defined types by index in range (`ValType.Src`),
 and typing closes it (`Context.close`). Stack types range over operand types: a value type, `⊥`
 (3.0 valtype `BOT`: unconstrained in unreachable code), or the non-null reference of the bottom
@@ -48,6 +48,10 @@ def ops (ts : List ValType) : List OpType := ts.map .val
 def refOp (null : Bool) : Option HeapType → OpType
   | some h => .val (.ref ⟨null, h⟩)
   | none => .refBot
+
+/-- `$diffrt`: what a failed cast to `t₂` leaves of `t₁` — non-null when `t₂` admits null. -/
+def _root_.FVA.Wasm.RefType.diff (t₁ t₂ : RefType) : RefType :=
+  if t₂.null then ⟨false, t₁.heap⟩ else t₁
 
 /-- Stack types `[t₁*] → [t₂*]` (3.0 `instrtype`), operands bottom first. An instruction's
 initialization effect (3.0 `->_(x*)`) is its syntax's (`Instr.sets`), so stack types carry none
@@ -102,6 +106,22 @@ def _root_.FVA.Wasm.IUnOp.Legal : Width → IUnOp → Prop
 def _root_.FVA.Wasm.PackSize.Legal : Width → PackSize → Prop
   | .w32, .p32 => False
   | _, _ => True
+
+/-- A value type with a default value (numbers, nullable references; `Defaultable`). -/
+def _root_.FVA.Wasm.ValType.defaultable : ValType → Bool
+  | .num _ => true
+  | .ref t => t.null
+
+/-- `$is_packtype`: a packed storage type. -/
+def _root_.FVA.Wasm.StorageType.isPacked : StorageType → Bool
+  | .pack _ => true
+  | .val _ => false
+
+/-- The non-null reference to the closed defined type `dt` (the result of an allocation). -/
+abbrev refTo (dt : DefType) : OpType := .val (.ref ⟨false, .def_ dt⟩)
+
+/-- The nullable reference to the closed defined type `dt` (an aggregate operand). -/
+abbrev refNullTo (dt : DefType) : OpType := .val (.ref ⟨true, .def_ dt⟩)
 
 /-- A local's type and initialization state (3.0 `localtype` = `init t`). -/
 structure LocalType where
@@ -229,6 +249,22 @@ inductive InstrT : Context → Instr → StackType → Prop where
       (hr : x ∈ C.refs) : InstrT C (.refFunc x) ⟨[], [.val (.ref ⟨false, .def_ dt⟩)]⟩
   | refAsNonNull {C} {h : Option HeapType} :
       InstrT C .refAsNonNull ⟨[refOp true h], [refOp false h]⟩
+  -- scalar, cast + external references (3.0 `2.3`; an annotation names source heap types,
+  -- closed under `C.types`; the operand of a test or cast is any reference type above its target)
+  | refI31 {C} : InstrT C .refI31 ⟨[i32], [.val (.ref ⟨false, .abs .i31⟩)]⟩
+  | i31Get {C} {sx : Sx} : InstrT C (.i31Get sx) ⟨[.val (.ref ⟨true, .abs .i31⟩)], [i32]⟩
+  | refEq {C} :
+      InstrT C .refEq ⟨[.val (.ref ⟨true, .abs .eq⟩), .val (.ref ⟨true, .abs .eq⟩)], [i32]⟩
+  | refTest {C : Context} {rt rt' : RefType} (hs : rt.heap.Src C.types.length)
+      (hsub : RefType.Sub (rt.close C.types) rt') :
+      InstrT C (.refTest rt) ⟨[.val (.ref rt')], [i32]⟩
+  | refCast {C : Context} {rt rt' : RefType} (hs : rt.heap.Src C.types.length)
+      (hsub : RefType.Sub (rt.close C.types) rt') :
+      InstrT C (.refCast rt) ⟨[.val (.ref rt')], [.val (.ref (rt.close C.types))]⟩
+  | externConvertAny {C} {n : Bool} :
+      InstrT C .externConvertAny ⟨[.val (.ref ⟨n, .abs .any⟩)], [.val (.ref ⟨n, .abs .extern⟩)]⟩
+  | anyConvertExtern {C} {n : Bool} :
+      InstrT C .anyConvertExtern ⟨[.val (.ref ⟨n, .abs .extern⟩)], [.val (.ref ⟨n, .abs .any⟩)]⟩
   -- parametric
   | drop {C} {t : OpType} : InstrT C .drop ⟨[t], []⟩
   | select {C} {t : OpType} (h : t = .bot ∨ ∃ n, t = .val (.num n)) :
@@ -289,6 +325,65 @@ inductive InstrT : Context → Instr → StackType → Prop where
   | memoryInit {C : Context} {x : Nat} {lim : Limits} (hm : C.mems[0]? = some lim)
       (hd : x < C.datas) : InstrT C (.memoryInit x) ⟨[i32, i32, i32], []⟩
   | dataDrop {C : Context} {x : Nat} (hd : x < C.datas) : InstrT C (.dataDrop x) ⟨[], []⟩
+  -- aggregate (3.0 `2.3` structure + array instructions; `x` names `C.types[x]`, `Expand` =
+  -- `DefType.comp`)
+  | structNew {C : Context} {x : Nat} {dt : DefType} {fts : List FieldType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.struct fts)) :
+      InstrT C (.structNew x) ⟨ops (fts.map (·.storage.unpacked)), [refTo dt]⟩
+  | structNewDefault {C : Context} {x : Nat} {dt : DefType} {fts : List FieldType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.struct fts))
+      (hd : ∀ ft ∈ fts, ft.storage.unpacked.defaultable = true) :
+      InstrT C (.structNewDefault x) ⟨[], [refTo dt]⟩
+  | structGet {C : Context} {sx : Option Sx} {x i : Nat} {dt : DefType} {fts : List FieldType}
+      {ft : FieldType} (hx : C.types[x]? = some dt) (hc : dt.comp = some (.struct fts))
+      (hi : fts[i]? = some ft) (hsx : sx.isSome = ft.storage.isPacked) :
+      InstrT C (.structGet sx x i) ⟨[refNullTo dt], [.val ft.storage.unpacked]⟩
+  | structSet {C : Context} {x i : Nat} {dt : DefType} {fts : List FieldType} {ft : FieldType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.struct fts)) (hi : fts[i]? = some ft)
+      (hm : ft.mutable = true) :
+      InstrT C (.structSet x i) ⟨[refNullTo dt, .val ft.storage.unpacked], []⟩
+  | arrayNew {C : Context} {x : Nat} {dt : DefType} {ft : FieldType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.array ft)) :
+      InstrT C (.arrayNew x) ⟨[.val ft.storage.unpacked, i32], [refTo dt]⟩
+  | arrayNewDefault {C : Context} {x : Nat} {dt : DefType} {ft : FieldType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.array ft))
+      (hd : ft.storage.unpacked.defaultable = true) :
+      InstrT C (.arrayNewDefault x) ⟨[i32], [refTo dt]⟩
+  | arrayNewFixed {C : Context} {x n : Nat} {dt : DefType} {ft : FieldType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.array ft)) (hn : n < 2 ^ 32) :
+      InstrT C (.arrayNewFixed x n) ⟨List.replicate n (.val ft.storage.unpacked), [refTo dt]⟩
+  | arrayNewElem {C : Context} {x y : Nat} {dt : DefType} {ft : FieldType} {rt : RefType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.array ft))
+      (hy : C.elems[y]? = some rt) (hs : StorageType.Sub (.val (.ref rt)) ft.storage) :
+      InstrT C (.arrayNewElem x y) ⟨[i32, i32], [refTo dt]⟩
+  | arrayNewData {C : Context} {x y : Nat} {dt : DefType} {ft : FieldType} {t : NumType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.array ft))
+      (hu : ft.storage.unpacked = .num t) (hy : y < C.datas) :
+      InstrT C (.arrayNewData x y) ⟨[i32, i32], [refTo dt]⟩
+  | arrayGet {C : Context} {sx : Option Sx} {x : Nat} {dt : DefType} {ft : FieldType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.array ft))
+      (hsx : sx.isSome = ft.storage.isPacked) :
+      InstrT C (.arrayGet sx x) ⟨[refNullTo dt, i32], [.val ft.storage.unpacked]⟩
+  | arraySet {C : Context} {x : Nat} {dt : DefType} {ft : FieldType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.array ft)) (hm : ft.mutable = true) :
+      InstrT C (.arraySet x) ⟨[refNullTo dt, i32, .val ft.storage.unpacked], []⟩
+  | arrayLen {C : Context} : InstrT C .arrayLen ⟨[.val (.ref ⟨true, .abs .array⟩)], [i32]⟩
+  | arrayFill {C : Context} {x : Nat} {dt : DefType} {ft : FieldType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.array ft)) (hm : ft.mutable = true) :
+      InstrT C (.arrayFill x) ⟨[refNullTo dt, i32, .val ft.storage.unpacked, i32], []⟩
+  | arrayCopy {C : Context} {x₁ x₂ : Nat} {dt₁ dt₂ : DefType} {ft₁ ft₂ : FieldType}
+      (hx₁ : C.types[x₁]? = some dt₁) (hc₁ : dt₁.comp = some (.array ft₁))
+      (hm : ft₁.mutable = true) (hx₂ : C.types[x₂]? = some dt₂)
+      (hc₂ : dt₂.comp = some (.array ft₂)) (hs : StorageType.Sub ft₂.storage ft₁.storage) :
+      InstrT C (.arrayCopy x₁ x₂) ⟨[refNullTo dt₁, i32, refNullTo dt₂, i32, i32], []⟩
+  | arrayInitElem {C : Context} {x y : Nat} {dt : DefType} {ft : FieldType} {rt : RefType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.array ft)) (hm : ft.mutable = true)
+      (hy : C.elems[y]? = some rt) (hs : StorageType.Sub (.val (.ref rt)) ft.storage) :
+      InstrT C (.arrayInitElem x y) ⟨[refNullTo dt, i32, i32, i32], []⟩
+  | arrayInitData {C : Context} {x y : Nat} {dt : DefType} {ft : FieldType} {t : NumType}
+      (hx : C.types[x]? = some dt) (hc : dt.comp = some (.array ft)) (hm : ft.mutable = true)
+      (hu : ft.storage.unpacked = .num t) (hy : y < C.datas) :
+      InstrT C (.arrayInitData x y) ⟨[refNullTo dt, i32, i32, i32], []⟩
   -- control
   | nop {C} : InstrT C .nop ⟨[], []⟩
   | unreachable {C} {t₁ t₂ : List OpType} : InstrT C .unreachable ⟨t₁, t₂⟩
@@ -318,6 +413,20 @@ inductive InstrT : Context → Instr → StackType → Prop where
   | brOnNonNull {C : Context} {l : Nat} {ts : List ValType} {n : Bool} {h : HeapType}
       (hl : C.labels[l]? = some (ts ++ [.ref ⟨n, h⟩])) :
       InstrT C (.brOnNonNull l) ⟨ops ts ++ [.val (.ref ⟨true, h⟩)], ops ts⟩
+  | brOnCast {C : Context} {l : Nat} {ts : List ValType} {rt rt₁ rt₂ : RefType}
+      (hl : C.labels[l]? = some (ts ++ [.ref rt])) (hs₁ : rt₁.heap.Src C.types.length)
+      (hs₂ : rt₂.heap.Src C.types.length)
+      (h₂₁ : RefType.Sub (rt₂.close C.types) (rt₁.close C.types))
+      (h₂ : RefType.Sub (rt₂.close C.types) rt) :
+      InstrT C (.brOnCast l rt₁ rt₂) ⟨ops ts ++ [.val (.ref (rt₁.close C.types))],
+        ops ts ++ [.val (.ref ((rt₁.close C.types).diff (rt₂.close C.types)))]⟩
+  | brOnCastFail {C : Context} {l : Nat} {ts : List ValType} {rt rt₁ rt₂ : RefType}
+      (hl : C.labels[l]? = some (ts ++ [.ref rt])) (hs₁ : rt₁.heap.Src C.types.length)
+      (hs₂ : rt₂.heap.Src C.types.length)
+      (h₂₁ : RefType.Sub (rt₂.close C.types) (rt₁.close C.types))
+      (h₂ : RefType.Sub ((rt₁.close C.types).diff (rt₂.close C.types)) rt) :
+      InstrT C (.brOnCastFail l rt₁ rt₂) ⟨ops ts ++ [.val (.ref (rt₁.close C.types))],
+        ops ts ++ [.val (.ref (rt₂.close C.types))]⟩
   | return_ {C : Context} {ts : List ValType} {t₁ t₂ : List OpType} (h : C.return_ = some ts) :
       InstrT C .return_ ⟨t₁ ++ ops ts, t₂⟩
   | call {C : Context} {x : Nat} {ft : FuncType} (h : C.funcType x = some ft) :
@@ -374,6 +483,10 @@ def ExprT (C : Context) (e : Expr) (ts : List ValType) : Prop :=
 `global.get` of an immutable global of the context. -/
 def ConstInstr (C : Context) : Instr → Prop
   | .iconst _ _ | .fconst _ _ | .refNull _ | .refFunc _ => True
+  -- 3.0 `Instr_const`: the GC constructors + conversions (extended constant arithmetic lies
+  -- outside the profile)
+  | .refI31 | .structNew _ | .structNewDefault _ | .arrayNew _ | .arrayNewDefault _
+  | .arrayNewFixed _ _ | .anyConvertExtern | .externConvertAny => True
   | .globalGet x => ∃ t, C.globals[x]? = some ⟨.const, t⟩
   | _ => False
 

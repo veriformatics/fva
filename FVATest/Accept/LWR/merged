@@ -56,3 +56,5 @@ D28.oracle-files
 D28.oracle-exit7
 D29.cpp-trust-default
 D29.cpp-trust-paranoid
+D51.java-all-input
+D51.gc-conformance

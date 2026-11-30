@@ -77,18 +77,20 @@ theorem blockType {s : Store} {f : Frame} {C : Context} (h : FrameCtx s f C)
 
 theorem funcs {s : Store} {f : Frame} {C : Context} (h : FrameCtx s f C)
     {x : Nat} {dt : DefType} (hx : C.funcs[x]? = some dt) :
-    ∃ a fi, f.inst.funcs[x]? = some a ∧ s.funcs[a]? = some fi ∧ fi.type = dt := by
+    ∃ a fi, f.inst.funcs[x]? = some a ∧ s.funcs[a]? = some fi ∧ DefType.Sub fi.type dt := by
   obtain ⟨C₀, ls, ret, ⟨C₁, ts, hi, _, rfl⟩, rfl⟩ := h
   obtain ⟨a, ha, fi, hfi, hft⟩ := forall₂_lookup_right hi.funcs hx
   exact ⟨a, fi, ha, hfi, hft⟩
 
+/-- A function index's declared signature: the function at it has a defined subtype of it. -/
 theorem funcType {s : Store} {f : Frame} {C : Context} (h : FrameCtx s f C)
     {x : Nat} {ft : FuncType} (hx : C.funcType x = some ft) :
-    ∃ a fi, f.inst.funcs[x]? = some a ∧ s.funcs[a]? = some fi ∧ fi.type.expand = some ft := by
+    ∃ a fi dt, f.inst.funcs[x]? = some a ∧ s.funcs[a]? = some fi ∧ DefType.Sub fi.type dt ∧
+      dt.expand = some ft := by
   simp only [Context.funcType, Option.bind_eq_some_iff] at hx
   obtain ⟨dt, hdt, he⟩ := hx
-  obtain ⟨a, fi, ha, hfi, rfl⟩ := h.funcs hdt
-  exact ⟨a, fi, ha, hfi, he⟩
+  obtain ⟨a, fi, ha, hfi, hsub⟩ := h.funcs hdt
+  exact ⟨a, fi, dt, ha, hfi, hsub, he⟩
 
 theorem tags {s : Store} {f : Frame} {C : Context} (h : FrameCtx s f C)
     {x : Nat} {dt : DefType} (hx : C.tags[x]? = some dt) :
@@ -165,5 +167,34 @@ theorem FrameCtx.locals {s : Store} {f : Frame} {C : Context} (h : FrameCtx s f 
   cases ov with
   | some v => exact ⟨v, hov, hl.2.2⟩
   | none => rw [hl.1] at hr; cases hr
+
+theorem matches_ops {ts ts' : List ValType} (h : List.Forall₂ ValType.Sub ts ts') :
+    Matches (ops ts) (ops ts') := by
+  induction h with
+  | nil => exact .nil
+  | cons h _ ih => exact .cons h ih
+
+theorem FuncInstOK.type_ok {s : Store} {fi : FuncInst} (h : FuncInstOK s fi) : fi.type.Ok := by
+  cases fi with
+  | wasm dt inst code => exact h.1
+  | host dt id => exact h.1
+
+/-- `invoke` of a function whose defined type is below `dt`: typed at a signature whose
+parameters accept `dt`'s and whose results meet `dt`'s (contract U31 C2: calls through a
+supertype). -/
+theorem AInstrT.invoke_sub {s : Store} {C : Context} {a : Nat} {fi : FuncInst} {dt : DefType}
+    {ft : FuncType} (hok : StoreOK s) (hfi : s.funcs[a]? = some fi)
+    (hsub : DefType.Sub fi.type dt) (he : dt.expand = some ft) :
+    ∃ ft' : FuncType, AInstrT s C (.invoke a) ⟨ops ft'.params, ops ft'.results⟩ ∧
+      Matches (ops ft.params) (ops ft'.params) ∧ Matches (ops ft'.results) (ops ft.results) := by
+  have hfok : fi.type.Ok := (hok.funcs fi (List.mem_of_getElem? hfi)).type_ok
+  obtain ⟨ft', he', hp, hr⟩ := hfok.expand_sub hsub he
+  exact ⟨ft', .invoke hfi he', matches_ops hp, matches_ops hr⟩
+
+/-- One instruction typed at a narrower signature serves the wider one. -/
+theorem ASeqT.single_sub {s : Store} {C : Context} {e : AInstr} {y z y' z' : List OpType}
+    (h : AInstrT s C e ⟨y', z'⟩) (hy : Matches y y') (hz : Matches z' z) :
+    ASeqT s C [e] ⟨y, z⟩ :=
+  ASeqT.single_iff.mpr ⟨[], y, y', z', by simpa using Matches.refl y, by simpa using hz, hy, h⟩
 
 end FVA.Wasm.Valid

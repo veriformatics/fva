@@ -25,7 +25,7 @@ noncomputable def func0 : Func :=
 
 /-- The decoded module. -/
 noncomputable def module : Module :=
-  { types := [[(FuncType.mk [(ValType.num NumType.i32), (ValType.num NumType.i32), (ValType.num NumType.i32)] [(ValType.num NumType.i32)])]],
+  { types := [[(SubType.ofFunc (FuncType.mk [(ValType.num NumType.i32), (ValType.num NumType.i32), (ValType.num NumType.i32)] [(ValType.num NumType.i32)]))]],
     funcs := [func0],
     tables := [],
     mems := [(Limits.mk 1 none)],

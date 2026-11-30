@@ -24,7 +24,7 @@ def final (n : Nat) (c : Config) : Option (List AInstr) := (Ref.run n c).map (·
 def inst (ta fa : List Nat) : ModuleInst := { tags := ta, funcs := fa }
 
 /-- `[] → []`. -/
-def unitT : DefType := ⟨[⟨[], []⟩], 0⟩
+def unitT : DefType := ⟨[.ofFunc ⟨[], []⟩], 0⟩
 
 /-- A store with tag 0 of type `[] → []` and function 0 (body `nop`). -/
 def store : Store :=
@@ -50,7 +50,7 @@ def store : Store :=
 
 -- a tag whose type has results (no valid module has one): `throw` has no rule (SpecTec 4.3
 -- `Step/throw` expands the tag type to `FUNC t^n -> eps`; the interpreter asserts `ts2 = []`)
-#guard (next ⟨{ tags := [⟨⟨[⟨[], [.num .i32]⟩], 0⟩⟩] }, ⟨[], inst [0] []⟩,
+#guard (next ⟨{ tags := [⟨⟨[.ofFunc ⟨[], [.num .i32]⟩], 0⟩⟩] }, ⟨[], inst [0] []⟩,
   [.plain (.throw 0)]⟩).isNone
 
 -- a tagged clause whose tag index or exception lookup fails does not match: the next clause

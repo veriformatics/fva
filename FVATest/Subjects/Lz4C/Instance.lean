@@ -48,32 +48,19 @@ theorem init_run : runDet 1000 initConfig = some ⟨store0, ⟨[], alloc.2⟩, [
     ((congrArg (fun f => Config.mk store0 f ((runDet 1000 initConfig).get init_some).instrs)
       hf).trans (congrArg (fun es => Config.mk store0 ⟨[], alloc.2⟩ es) init_instrs)))
 
+/-- The preparation: the stack-pointer global evaluates at once, allocating nothing. -/
+theorem prepareVals_eq : prepareVals 4 {} Lifted.module [] =
+    some ({ globals := alloc.1.globals }, [.i32 65536], [], []) := by
+  rfl
+
 /-- `(store0, alloc.2)` is a fresh instance. -/
-theorem instance_store0 (H : HostSem) : Instance Lifted.module H store0 alloc.2 := by
-  refine ⟨?_, [.i32 65536], [], [], alloc.1, rfl, ?_, ?_, ?_, ?_⟩
-  · exact .nil
-  · exact .cons .refl .nil
-  · exact .nil
-  · exact .nil
-  · exact runDet_steps init_run
+theorem instance_store0 (H : HostSem) : Instance Lifted.module H store0 alloc.2 :=
+  instance_of_prepared rfl prepareVals_eq (runDet_steps init_run)
 
 /-- Every fresh instance is `(store0, alloc.2)`. -/
 theorem instance_eq {H : HostSem} {s : Store} {inst : ModuleInst}
     (h : Instance Lifted.module H s inst) : s = store0 ∧ inst = alloc.2 := by
-  obtain ⟨-, gvals, trefs, erefs, s₁, halloc, hg, ht, he, hinit⟩ := h
-  obtain ⟨v, rfl⟩ : ∃ v, gvals = [v] := by
-    cases hg with
-    | cons _ hn => cases hn; exact ⟨_, rfl⟩
-  have hv : v = .i32 65536 := by
-    obtain ⟨hstep, -⟩ := List.forall₂_cons.mp hg
-    have hc := Ref.steps_values (H := H) (vs := [.i32 65536])
-      (show Steps H ⟨s₁, ⟨[], inst⟩, vals [.i32 65536]⟩ ⟨s₁, ⟨[], inst⟩, [v.instr]⟩ from hstep)
-    exact Val.instr_inj.mp (List.singleton_inj.mp (congrArg Config.instrs hc))
-  subst hv
-  obtain rfl : trefs = [] := by cases ht; rfl
-  obtain rfl : erefs = [] := by cases he; rfl
-  have hai : (s₁, inst) = alloc := halloc.symm
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hai
+  obtain ⟨rfl, hinit⟩ := instance_prepared prepareVals_eq h
   have ho := (init_must H).outcome hinit (o := .returned s []) ⟨rfl, rfl⟩
   exact ⟨(Outcome.returned.inj ho).1, rfl⟩
 

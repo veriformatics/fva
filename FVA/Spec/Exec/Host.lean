@@ -38,18 +38,33 @@ def ElemInst.Extends (e₁ e₂ : ElemInst) : Prop :=
 def DataInst.Extends (d₁ d₂ : DataInst) : Prop :=
   d₂.data = d₁.data ∨ d₂.data = []
 
+/-- Struct instance extension (3.0 `Extend_structinst`): the same type and field count; under a
+struct type, every immutable field unchanged. -/
+def StructInst.Extends (a₁ a₂ : StructInst) : Prop :=
+  a₂.type = a₁.type ∧ a₂.fields.length = a₁.fields.length ∧
+    ∀ fs, a₁.type.comp = some (.struct fs) → ∀ (i : Nat) (f : FieldType), fs[i]? = some f →
+      f.mutable = false → a₂.fields[i]? = a₁.fields[i]?
+
+/-- Array instance extension (3.0 `Extend_arrayinst`): the same type and length; under an
+immutable array type, the elements unchanged. -/
+def ArrayInst.Extends (a₁ a₂ : ArrayInst) : Prop :=
+  a₂.type = a₁.type ∧ a₂.elems.length = a₁.elems.length ∧
+    ∀ f, a₁.type.comp = some (.array f) → f.mutable = false → a₂.elems = a₁.elems
+
 /-- `xs₂` keeps every entry of `xs₁` extended by `R`, possibly with more after them. -/
 def ListExtends {α : Type} (R : α → α → Prop) (xs₁ xs₂ : List α) : Prop :=
   ∀ (i : Nat) (x : α), xs₁[i]? = some x → ∃ y, xs₂[i]? = some y ∧ R x y
 
 /-- Store extension `S₁ ⪯ S₂` (appendix "Soundness"; 3.0 `7.1` `Extend_store`: tags and
-exceptions unchanged, new ones after them). -/
+exceptions unchanged, new ones after them; struct + array instances extended). -/
 def Store.Extends (s₁ s₂ : Store) : Prop :=
   ListExtends (· = ·) s₁.funcs s₂.funcs ∧ ListExtends TableInst.Extends s₁.tables s₂.tables ∧
   ListExtends MemInst.Extends s₁.mems s₂.mems ∧
   ListExtends GlobalInst.Extends s₁.globals s₂.globals ∧
   ListExtends ElemInst.Extends s₁.elems s₂.elems ∧ ListExtends DataInst.Extends s₁.datas s₂.datas ∧
-  ListExtends (· = ·) s₁.tags s₂.tags ∧ ListExtends (· = ·) s₁.exns s₂.exns
+  ListExtends (· = ·) s₁.tags s₂.tags ∧ ListExtends (· = ·) s₁.exns s₂.exns ∧
+  ListExtends StructInst.Extends s₁.heap.structs s₂.heap.structs ∧
+  ListExtends ArrayInst.Extends s₁.heap.arrays s₂.heap.arrays
 
 /-- A host outcome allowed for a call with result types `ts` from store `s`. -/
 def HostOutcome.Allowed (s : Store) (ts : List ValType) : HostOutcome → Prop

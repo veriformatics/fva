@@ -50,4 +50,22 @@ theorem ishl_eq {N : Nat} (a b : BitVec N) (h : b.toNat < N) : ishl a b = a <<< 
 
 theorem ixor_eq {N : Nat} (a b : BitVec N) : ixor a b = a ^^^ b := rfl
 
+theorem ishrU_eq {N : Nat} (a b : BitVec N) (h : b.toNat < N) : ishrU a b = a >>> b.toNat := by
+  apply BitVec.eq_of_toNat_eq
+  rw [ishrU, BitVec.toNat_ofNat, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
+    Nat.mod_eq_of_lt h, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) a.isLt)]
+
+theorem ishrS_eq {N : Nat} (a b : BitVec N) (h : b.toNat < N) :
+    ishrS a b = a.sshiftRight b.toNat := by
+  have hN : 0 < N := by omega
+  rw [ishrS, ofSigned, signed_eq_toInt, Nat.mod_eq_of_lt h,
+    Int.fdiv_eq_ediv_of_nonneg _ (by positivity)]
+  apply BitVec.eq_of_toInt_eq
+  rw [BitVec.toInt_sshiftRight]
+  have hs := BitVec.toInt_ofInt_eq_self hN (n := a.toInt >>> b.toNat) BitVec.le_toInt_shiftRight
+    BitVec.toInt_shiftRight_lt
+  rw [Int.shiftRight_eq_div_pow] at hs ⊢
+  push_cast at hs ⊢
+  exact hs
+
 end FVA.Wasm.Num

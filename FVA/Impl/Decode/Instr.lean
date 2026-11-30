@@ -23,16 +23,13 @@ def numTypeOf (b : Nat) : Option NumType :=
   bif Nat.beq b 0x7F then some .i32 else bif Nat.beq b 0x7E then some .i64
   else bif Nat.beq b 0x7D then some .f32 else bif Nat.beq b 0x7C then some .f64 else none
 
-/-- Abstract heap type of a byte inside P′ (`0x70` func, `0x6F` extern, `0x69` exn). -/
-def absHeapOf (b : Nat) : Option AbsHeapType :=
-  bif Nat.beq b 0x70 then some .func else bif Nat.beq b 0x6F then some .extern
-  else bif Nat.beq b 0x69 then some .exn else none
+/-- The abstract heap types by byte from `0x69` (3.0 `Babsheaptype`: one contiguous range). -/
+def absHeapTable : List AbsHeapType :=
+  [.exn, .array, .struct, .i31, .eq, .any, .extern, .func, .none, .noextern, .nofunc, .noexn]
 
-/-- The class of an abstract heap type byte outside P′: `0x6A`–`0x6E` (array, struct, i31, eq,
-any) and `0x71` (none) are GC types, `0x72`–`0x74` (noextern, nofunc, noexn) bottom types. -/
-def absHeapExcluded (b : Nat) : Option FVA.Profile.Excluded :=
-  bif (Nat.ble 0x6A b && Nat.ble b 0x6E) || Nat.beq b 0x71 then some .gcTypes
-  else bif Nat.ble 0x72 b && Nat.ble b 0x74 then some .bottomTypes else none
+/-- Abstract heap type of a byte (`0x69`–`0x74`). -/
+def absHeapOf (b : Nat) : Option AbsHeapType :=
+  bif Nat.ble 0x69 b && Nat.ble b 0x74 then nth absHeapTable (b - 0x69) else none
 
 /-- A heap type: an abstract type's byte, or a type index as a non-negative `s33`. -/
 def heapType (v n : Nat) : Res HeapType :=
@@ -43,11 +40,8 @@ def heapType (v n : Nat) : Res HeapType :=
     match absHeapOf b with
     | some a => .ok (.abs a) (Nat.shiftRight v 8) n'
     | none =>
-      match absHeapExcluded b with
-      | some c => excluded c (n' + 1) "heap type"
-      | none =>
-        (sleb 5 33 v (n' + 1)).bind fun x v n =>
-        bif Nat.blt x (2 ^ 32) then .ok (.idx x) v n else .bad (n' + 1) "malformed heap type"
+      (sleb 5 33 v (n' + 1)).bind fun x v n =>
+      bif Nat.blt x (2 ^ 32) then .ok (.idx x) v n else .bad (n' + 1) "malformed heap type"
 
 /-- A reference type: `0x63 ht` (nullable), `0x64 ht` (non-null), or an abstract heap type's
 byte alone (nullable). -/
@@ -57,10 +51,7 @@ def refType (v n : Nat) : Res RefType :=
   else bif Nat.beq b 0x64 then (heapType v' n').bind fun ht v n => .ok ⟨false, ht⟩ v n
   else match absHeapOf b with
     | some a => .ok ⟨true, .abs a⟩ v' n'
-    | none =>
-      match absHeapExcluded b with
-      | some c => excluded c n "reference type"
-      | none => .bad n "malformed reference type"
+    | none => .bad n "malformed reference type"
 
 /-- A value type: a number type's byte, `v128` (outside P′) or a reference type. -/
 def valType (v n : Nat) : Res ValType :=
@@ -72,8 +63,7 @@ def valType (v n : Nat) : Res ValType :=
     | some t => .ok (.num t) (Nat.shiftRight v 8) n'
     | none =>
       bif Nat.beq b 0x7B then excluded .simd (n' + 1) "v128 value type"
-      else bif Nat.beq b 0x63 || Nat.beq b 0x64 || (absHeapOf b).isSome ||
-          (absHeapExcluded b).isSome then
+      else bif Nat.beq b 0x63 || Nat.beq b 0x64 || (absHeapOf b).isSome then
         (refType v (n' + 1)).bind fun t v n => .ok (.ref t) v n
       else .bad (n' + 1) "malformed value type"
 
@@ -81,7 +71,7 @@ def valType (v n : Nat) : Res ValType :=
 such bytes are one-byte negative `s33` values, so the two never overlap. -/
 def valTypeStart (b : Nat) : Bool :=
   (numTypeOf b).isSome || Nat.beq b 0x7B || Nat.beq b 0x63 || Nat.beq b 0x64 ||
-    (absHeapOf b).isSome || (absHeapExcluded b).isSome
+    (absHeapOf b).isSome
 
 /-- A block type: `0x40`, a value type, or a non-negative `s33` type index. -/
 def blockType (v n : Nat) : Res BlockType :=
@@ -216,6 +206,56 @@ def fcInstr (v n : Nat) : Res Instr :=
   else bif Nat.beq k 17 then withIdx .tableFill v n
   else .bad n "illegal opcode"
 
+/-- Two `u32` immediates, then the instruction. -/
+def withIdx2 (mk : Nat → Nat → Instr) (v n : Nat) : Res Instr :=
+  (u32 v n).bind fun x v n => (u32 v n).bind fun y v n => .ok (mk x y) v n
+
+/-- `0xFB`-prefixed instructions (after the prefix byte; 3.0 `Binstr/struct`, `/array`, the
+casts of `/ref`, `/extern`, `/i31`): a `u32` sub-opcode 0–30. A cast's flags byte: bit 0 = the
+source type nullable, bit 1 = the target's; any other bit is malformed. -/
+def fbInstr (v n : Nat) : Res Instr :=
+  (u32 v n).bind fun k v n =>
+  bif Nat.blt k 6 then
+    (bif Nat.beq k 0 then withIdx .structNew v n
+     else bif Nat.beq k 1 then withIdx .structNewDefault v n
+     else bif Nat.beq k 2 then withIdx2 (.structGet none) v n
+     else bif Nat.beq k 3 then withIdx2 (.structGet (some .s)) v n
+     else bif Nat.beq k 4 then withIdx2 (.structGet (some .u)) v n
+     else withIdx2 .structSet v n)
+  else bif Nat.blt k 16 then
+    (bif Nat.beq k 6 then withIdx .arrayNew v n
+     else bif Nat.beq k 7 then withIdx .arrayNewDefault v n
+     else bif Nat.beq k 8 then withIdx2 .arrayNewFixed v n
+     else bif Nat.beq k 9 then withIdx2 .arrayNewData v n
+     else bif Nat.beq k 10 then withIdx2 .arrayNewElem v n
+     else bif Nat.beq k 11 then withIdx (.arrayGet none) v n
+     else bif Nat.beq k 12 then withIdx (.arrayGet (some .s)) v n
+     else bif Nat.beq k 13 then withIdx (.arrayGet (some .u)) v n
+     else bif Nat.beq k 14 then withIdx .arraySet v n
+     else .ok .arrayLen v n)
+  else bif Nat.blt k 20 then
+    (bif Nat.beq k 16 then withIdx .arrayFill v n
+     else bif Nat.beq k 17 then withIdx2 .arrayCopy v n
+     else bif Nat.beq k 18 then withIdx2 .arrayInitData v n
+     else withIdx2 .arrayInitElem v n)
+  else bif Nat.blt k 24 then
+    (heapType v n).bind fun ht v n =>
+    .ok (bif Nat.blt k 22 then .refTest ⟨Nat.beq k 21, ht⟩ else .refCast ⟨Nat.beq k 23, ht⟩) v n
+  else bif Nat.blt k 26 then
+    (byte v n).bind fun f v' n' =>
+    bif Nat.blt 3 f then .bad n "malformed cast flags" else
+    (u32 v' n').bind fun l v n => (heapType v n).bind fun h₁ v n =>
+    (heapType v n).bind fun h₂ v n =>
+    let t₁ : RefType := ⟨Nat.beq (f % 2) 1, h₁⟩
+    let t₂ : RefType := ⟨Nat.beq (f / 2) 1, h₂⟩
+    .ok (bif Nat.beq k 24 then .brOnCast l t₁ t₂ else .brOnCastFail l t₁ t₂) v n
+  else bif Nat.beq k 26 then .ok .anyConvertExtern v n
+  else bif Nat.beq k 27 then .ok .externConvertAny v n
+  else bif Nat.beq k 28 then .ok .refI31 v n
+  else bif Nat.beq k 29 then .ok (.i31Get .s) v n
+  else bif Nat.beq k 30 then .ok (.i31Get .u) v n
+  else .bad n "illegal opcode"
+
 /-- Opcodes below `0x20` other than structured control (`0x02`–`0x05`, `0x0B`, `0x1F`). -/
 def lowInstr (op v n r : Nat) : Res Instr :=
   bif Nat.blt op 0x0C then
@@ -256,8 +296,8 @@ def highInstr (op v n r : Nat) : Res Instr :=
   else bif Nat.beq op 0xD5 then withIdx .brOnNull v n
   else bif Nat.beq op 0xD6 then withIdx .brOnNonNull v n
   else bif Nat.beq op 0xFC then fcInstr v n
-  else bif Nat.beq op 0xD3 then excluded .gcInstrs r "ref.eq"
-  else bif Nat.beq op 0xFB then excluded .gcInstrs r "0xFB prefix"
+  else bif Nat.beq op 0xD3 then .ok .refEq v n
+  else bif Nat.beq op 0xFB then fbInstr v n
   else bif Nat.beq op 0xFD then excluded .simd r "0xFD prefix"
   else bif Nat.beq op 0xFE then excluded .threads r "0xFE prefix"
   else .bad r "illegal opcode"
