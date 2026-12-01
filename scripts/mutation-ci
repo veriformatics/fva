@@ -3,7 +3,12 @@
 #   scripts/mutation-ci push NAME     push HEAD to ci/mut-NAME (the tree whose table is stale);
 #                                     prints the workflow run id once GitHub lists it
 #   scripts/mutation-ci collect RUN   merge every shard's execution cache of run RUN into
-#                                     .cache/mutate/exec (shard entries win: they are this tree's)
+#                                     .cache/mutate/exec (shard entries win: they are this tree's),
+#                                     then `costs` over the shards' logs
+#   scripts/mutation-ci costs LOG…    fold fvamut logs into FVATest/Mutate/costs.tsv (what
+#                                     scripts/mutation-plan packs shards by): per declaration the
+#                                     runner seconds per mutant, per file `(probe)` = its baseline
+#                                     run; rows the logs do not measure stay
 # then `scripts/test-mutation --update` here (CLAUDE.local.md's cgroup form) reuses the merged
 # executions, runs what no shard finished, and writes results.tsv; the commit gets that table.
 # rc 0 ok, 1 run not found or no shard cache, 2 usage or setup.
@@ -40,9 +45,41 @@ collect)
 	done
 	((n)) || exit 1
 	echo "mutation-ci: $n shard executions merged into .cache/mutate/exec"
+	logs=("$tmp"/mutate-exec-*/mutation.log)
+	[[ -f ${logs[0]} ]] && "$0" costs "${logs[@]}"
+	;;
+costs)
+	(($# > 1)) || exit 2
+	shift
+	out=FVATest/Mutate/costs.tsv
+	new=$(mktemp) && kept=$(mktemp) && trap 'rm -f "$new" "$kept"' EXIT
+	# `fvamut: [i/n] FILE:DECL:OP:K → OUTCOME (S s)`: every pass counts (a solo rerun costs its
+	# runner again), mutants once each; Lean names hold no ':' in this scope
+	awk '$1 == "fvamut:" && $2 ~ /^\[[0-9]+\/[0-9]+\]$/ && $4 == "→" && $NF == "s)" {
+		s = $(NF - 1); sub(/^\(/, "", s)
+		k = split($3, p, ":"); f = p[1]; d = p[2]
+		for (i = 3; i <= k - 2; i++) d = d ":" p[i]
+		if (p[k - 1] == "PROBE") { ps[f] += s; pn[f]++; next }
+		key = f "\t" d; sum[key] += s
+		if (!($3 in seen)) { seen[$3] = 1; cnt[key]++ }
+	}
+	END {
+		for (key in sum) printf "%s\t%d\t%d\n", key, sum[key] / cnt[key] + 0.5, cnt[key]
+		for (f in ps) printf "%s\t(probe)\t%d\t%d\n", f, ps[f] / pn[f] + 0.5, pn[f]
+	}' "$@" >"$new" || exit 2
+	[[ -s $new ]] || exit 1
+	# rows these logs did not measure stay
+	[[ -f $out ]] && awk -F'\t' 'FNR == NR { m[$1 "\t" $2] = 1; next }
+		!/^#/ && !(($1 "\t" $2) in m)' "$new" "$out" >"$kept"
+	{
+		echo '# runner seconds: per declaration per mutant, per file (probe) = its baseline run;' \
+			'written by scripts/mutation-ci costs, read by scripts/mutation-plan'
+		LC_ALL=C sort -t $'\t' -k1,2 "$new" "$kept"
+	} >"$out.tmp" && mv "$out.tmp" "$out" || exit 2
+	echo "mutation-ci: $(grep -vc '^#' "$out") cost rows in $out"
 	;;
 *)
-	echo 'usage: scripts/mutation-ci push NAME | collect RUN_ID' >&2
+	echo 'usage: scripts/mutation-ci push NAME | collect RUN_ID | costs LOG…' >&2
 	exit 2
 	;;
 esac
