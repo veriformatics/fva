@@ -80,8 +80,12 @@ jobs:
       - name: Plan
         id: plan
         run: |
-          scripts/fetch-tools && scripts/fetch-subjects
-          scripts/mutation-plan "$SHARDS" >plan.json
+          if [[ -f .github/mutation-plan.json ]]; then
+            cp .github/mutation-plan.json plan.json
+          else
+            scripts/fetch-tools && scripts/fetch-subjects
+            scripts/mutation-plan "$SHARDS" >plan.json
+          fi
           jq -c '{total, shards: [.shards[] | {mutants, files: (.files | length), decls: (.decls | length), slice}]}' plan.json
           {
             echo "plan=$(jq -c .shards plan.json)"
@@ -130,7 +134,12 @@ jobs:
           PLAN: ${{ needs.plan.outputs.plan }}
           SHARD: ${{ matrix.shard }}
         run: |
-          scripts/fetch-tools && scripts/fetch-subjects || exit 2
+          for i in 1 2 3 4 5 6; do
+            scripts/fetch-tools && scripts/fetch-subjects && break
+            ((i < 6)) || exit 2
+            echo "fetch attempt $i failed; retry in 30 s"
+            sleep 30
+          done
           mapfile -t files < <(jq -r --argjson i "$SHARD" '.[$i].files[]' <<<"$PLAN")
           mapfile -t decls < <(jq -r --argjson i "$SHARD" '.[$i].decls[]' <<<"$PLAN")
           slice=$(jq -r --argjson i "$SHARD" '.[$i].slice // empty' <<<"$PLAN")
