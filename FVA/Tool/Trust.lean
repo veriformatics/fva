@@ -112,6 +112,18 @@ def baseModules (env : Environment) (judged : Name) : IO NameSet := do
     if shas.get? f.toString == pinned.get? rel then out := out.insert m
   return out
 
+/-- FVA's reviewed-once specs (`FVA.Spec.*` base modules) in the spec module's import closure,
+with their code lines: read once for every project, so the report counts them apart from the
+surface (Decisions: Phase close). -/
+def reviewedOnce (env : Environment) (spec : Name) (base : NameSet) :
+    IO (List (String × Nat)) := do
+  let mut out := #[]
+  for m in closure #[spec] fun n => some (moduleImports env n) do
+    unless base.contains m && (`FVA.Spec).isPrefixOf m do continue
+    let some f ← sourceOf m | continue
+    out := out.push (m.toString, codeLines env (← IO.FS.readFile f))
+  return (out.qsort (·.1 < ·.1)).toList
+
 /-- The FVA package this binary was built in (`<pkg>/.lake/build/bin/fva`). -/
 def fvaRoot : IO System.FilePath := do
   return (← IO.FS.realPath (← IO.appPath)).parent.bind (·.parent) |>.bind (·.parent)
@@ -119,12 +131,13 @@ def fvaRoot : IO System.FilePath := do
 
 /-- FVA's trust boundary (Decisions: Self-verification), shipped in every report. -/
 def boundary : List (String × String) :=
-  [("reviewed once", "FVA's specs: Wasm syntax + binary grammar, execution semantics, " ++
-      "integer + IEEE-754 numerics, claim forms, certificate relations, the verdict rules " ++
-      "(FVA/Spec/**)"),
+  [("reviewed once", "FVA's specs: Wasm syntax + binary grammar, validation, execution " ++
+      "semantics, integer + IEEE-754 numerics, the WASI preview1 model, claim forms, " ++
+      "certificate relations, the verdict rules (FVA/Spec/**)"),
    ("verified implementation", "the decoder (sound + complete for the profile), the reference " ++
-      "stepper, the float operators, instantiation, the validator (validated modules never get " ++
-      "stuck), the verdict function, the certificate checkers (FVA.Self: fva trust on FVA " ++
+      "stepper, the optimized machine (each step = reference-stepper steps), the float " ++
+      "operators, instantiation, the validator (validated modules never get stuck), the WASI " ++
+      "host, the verdict function, the certificate checkers (FVA.Self: fva trust on FVA " ++
       "itself)"),
    ("trusted glue", "fact collection from the environment, the link and surface checks (a " ++
       "certificate's files included), process orchestration, the external kernels (each " ++
@@ -170,10 +183,11 @@ def attachments (env : Environment) (r : Report) : List (String × String) :=
     let parts := kinds.map (attachLabel · rel)
     (c.name, ", ".intercalate parts)
 
-/-- Plain report (`setFile` = the canary set used, `subjects` = the declared ones). -/
+/-- Plain report (`setFile` = the canary set used, `subjects` = the declared ones, `once` =
+`reviewedOnce`). -/
 def render (r : Report) (v : Verdict) (is : List Issue) (times : List (String × Nat))
-    (setFile : String) (subjects : Array Name) (attach : List (String × String) := []) :
-    String :=
+    (setFile : String) (subjects : Array Name) (attach : List (String × String) := [])
+    (once : List (String × Nat) := []) : String :=
   Id.run do
     let mut out := s!"fva trust: {if v == .pass then "PASS" else "FAIL"}\n"
     for i in is do out := out ++ s!"  [{i.tag}] {clean i.detail}\n"
@@ -213,6 +227,10 @@ def render (r : Report) (v : Verdict) (is : List Issue) (times : List (String ×
         out := out ++ s!"  {clean l.file} [{kind}]: {if l.ok then "matches" else "MISMATCH"}\n"
     out := out ++ s!"\nRead these: {r.surfaceLines} code lines\n"
     for m in r.reviewModules do out := out ++ s!"  {clean m.module}: {m.codeLines} lines\n"
+    unless once.isEmpty do
+      out := out ++ s!"\nReviewed once: {(once.map (·.2)).sum} code lines in {once.length} " ++
+        "modules of FVA's specifications that the spec module imports (read once for every " ++
+        "project, not counted above)\n"
     unless r.vocabulary.isEmpty do
       out := out ++ "\nNames the claims use from outside the project (their meaning = their docs)\n"
       for t in r.vocabulary do
@@ -223,10 +241,13 @@ def render (r : Report) (v : Verdict) (is : List Issue) (times : List (String ×
 
 /-- The `--json` document (`fva explain` reads it), the same for every verdict. -/
 def json (r : Report) (v : Verdict) (is : List Issue) (attach : List (String × String))
-    (setFile knownFile : String) : Json :=
+    (setFile knownFile : String) (once : List (String × Nat) := []) : Json :=
   Json.mkObj [("verdict", toJson v), ("issues", toJson is), ("report", toJson r),
     ("attachments", Json.mkObj (attach.map fun (c, k) => (c, toJson k))),
-    ("canarySet", toJson setFile), ("known", toJson knownFile), ("boundary", toJson boundary)]
+    ("canarySet", toJson setFile), ("known", toJson knownFile), ("boundary", toJson boundary),
+    ("reviewedOnce", Json.mkObj [("codeLines", toJson (once.map (·.2)).sum),
+      ("modules", Json.arr (once.toArray.map fun (m, n) =>
+        Json.mkObj [("module", toJson m), ("codeLines", toJson n)]))])]
 
 /-- `fva trust-run`: everything after the build, inside the project's `lake env`. The imports
 run no initializer of the project (`loadExts := false`); builtin extensions such as
@@ -325,9 +346,10 @@ def run (argv : List String) : IO UInt32 := do
   let is := issues r
   let v := verdict r
   let attach := attachments env r
+  let once ← reviewedOnce env spec base
   let text := render r v is times.toList s!"{setFile}; known acceptances {knownFile}" o.subjects
-    attach
-  if o.json then IO.println (json r v is attach setFile.toString knownFile.toString).pretty
+    attach once
+  if o.json then IO.println (json r v is attach setFile.toString knownFile.toString once).pretty
   else IO.print text
   if let (some dir, some (tmp, rows, err, digest)) := (bundleDir, bundle) then
     if v != .pass then Bundle.write dir tmp root.toString rows err text digest

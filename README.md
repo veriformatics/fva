@@ -45,7 +45,7 @@ Run `fva help` to see the commands, and `fva <command> --help` to see the argume
    fva trust . --spec-module MyProof.Spec --root-module MyProof
    ```
 
-   `fva trust` prints PASS or FAIL, the reasons for a FAIL, and the files that you must review. Use an `fva` that you built outside the project for the final check, because a project can change its own copy.
+   `fva trust` prints PASS or FAIL, the reasons for a FAIL, and the files that you must review. It also counts the lines of FVA's own specifications that your spec module imports: a person reviews those once for all projects, so they are not part of your count. Use an `fva` that you built outside the project for the final check, because a project can change its own copy.
 
 ## State what one call returns
 
@@ -115,18 +115,39 @@ An agent can draft this file from the README, the issues or the source code. Rea
 
 | layer | what it is | why you can rely on it |
 |---|---|---|
-| reviewed once | FVA's specifications: WebAssembly syntax, binary format, execution, integer and IEEE-754 arithmetic, claim forms, certificate relations, the verdict rules | short Lean definitions, audited against the WebAssembly 2.0 specification and tested against its official test suite and against wasmtime |
-| verified implementation | the decoder, the reference interpreter, the floating-point operations, instantiation, the validator (a validated module never gets stuck), the verdict function, the certificate checkers | proved correct against the specifications, and checked by a mutation test |
+| reviewed once | FVA's specifications: WebAssembly syntax, binary format, validation, execution, integer and IEEE-754 arithmetic, the WASI preview1 model, claim forms, certificate relations, the verdict rules | short Lean definitions, audited against the WebAssembly 3.0 specification (the parts that FVA supports) and the WASI preview1 interface, and tested against the official test suites and against wasmtime |
+| verified implementation | the decoder, the reference interpreter, the optimized machine, the floating-point operations, instantiation, the validator (a validated module never gets stuck), the WASI host, the verdict function, the certificate checkers | proved correct against the specifications, and checked by a mutation test |
 | trusted glue | reading facts from Lean, the file checks, process control, the external kernels | small and tested; each kernel must reject the known false proofs |
 | residual trust | the Lean kernel (checked again by an independent kernel), the Lean compiler, Mathlib at its pinned revision | standard for Lean proofs |
 
 Your review covers the claims in your specification files only. `fva trust` fails when one of these files runs code or changes how Lean reads the rest of it (for example `#eval`, `run_cmd`, `#exit` or `set_option`), because the text that you read would then not be the statement that the kernel checks. FVA's own files count as reviewed only when they are byte-identical to the pinned versions.
 
+## What you review
+
+A PASS is only as good as the claims, so a person must read them. `fva trust` counts the code lines of every file in the spec module's import closure, except Lean, Mathlib, FVA's own pinned files and the subject modules (the code that the claims are about, for example the module that `fva lift` generated). The subjects in this repository need these reviews:
+
+| subject | lines to review |
+|---|---|
+| Java's `Integer.reverse` in its WebAssembly GC build, every 32-bit input, when its two heap allocations succeed | 7 |
+| GLM's `iround`, one wrong result as a call claim | 8 |
+| GLM's `iround`, the wrong result | 10 |
+| a minimal WASI program that exits with status 0 | 10 |
+| a C++ function that throws and catches, every 32-bit input, under the WASI model | 13 |
+| a C program that counts bases in a file, under the WASI model | 18 |
+| RNAnorm's TMM factors differ from edgeR's (a certificate on the two output files) | 22 |
+| bustools `fromtext` on test `tc0004`: exit status 0 and its exact output | 34 |
+| LZ4 codec in WebAssembly: counterexamples to the LZ4 block format | 48 |
+| lz4's `LZ4_decompress_safe`, every input whose two buffers do not overlap and lie in the stated memory range | 76 |
+| edgeR's TMM factors, and RNAnorm's, differ from exact average-rank TMM (one certificate each) | 78 |
+| edgeR's raw counts per million (one library size per sample), every input within the stated sizes, memory layout and allocator contract | 91 |
+
+FVA's own specifications have 4,223 code lines (`trust/base-lines.tsv`). A person reviews them once, for all projects. The WASI model is 720 of these lines. Support for exceptions, tail calls, typed function references, processes, garbage-collected structs and arrays, and WASI made them grow from 2,317 lines. `fva trust` reports the part that your spec module imports on its own line, apart from your count.
+
 ## Examples in this repository
 
 - `FVATest/Examples/Toy`, `Mem`, `Rust`: C and Rust functions with loops, memory buffers, calls and `br_table`, proved on the compiled binaries.
 - `FVATest/Certs`: certificates for the same sorted output from Python, R, Java and TypeScript programs, and for a toy compiler; files that must fail show what FVA rejects.
-- `FVATest/Subjects`: results about published software, each checked by `fva trust`. They include counterexamples for a hand-written LZ4 codec in WebAssembly, measured against a reviewed specification of the LZ4 block format. They also include a proof for every input of lz4's `LZ4_decompress_safe` in its shipped WebAssembly build: each call reads and writes only its two buffers and returns, a valid block decodes to its content, and a non-negative result means that the input parsed as LZ4 sequences (a 76-line specification, checked in the default and `--paranoid` modes). They include a proof for every input of edgeR's counts-per-million function in its shipped WebAssembly build, certificates that refute RNAnorm's claim that its TMM factors match edgeR's to 10 decimal places, a counterexample for GLM's `iround`, and a proof for every 32-bit input of Java's `Integer.reverse` (J2CL's runtime library) in its WebAssembly GC build: in a fresh instance, the function returns the input with its bits in reverse order.
+- `FVATest/Subjects`: results about published software, each checked by `fva trust`. They include counterexamples for a hand-written LZ4 codec in WebAssembly, measured against a reviewed specification of the LZ4 block format. They also include a proof for lz4's `LZ4_decompress_safe` in its shipped WebAssembly build, for every input whose two buffers do not overlap and lie in the stated memory range: each call returns and, inside the stated address window, reads only its two buffers and writes only its destination, a valid block decodes to its content there when it fits in a destination of at least one byte (the empty block `[0]` needs none), and a non-negative result means that the input parsed as LZ4 sequences (a 76-line specification, checked in the default and `--paranoid` modes). They include a proof for edgeR's raw counts-per-million function (one library size per sample) in its shipped WebAssembly build, for every input within the stated sizes, memory layout and allocator contract, certificates that refute RNAnorm's claim that its TMM factors match edgeR's to 10 decimal places, a counterexample for GLM's `iround`, and a proof for every 32-bit input of Java's `Integer.reverse` (J2CL's runtime library) in its WebAssembly GC build: in a fresh instance whose two heap allocations succeed, the function returns the input with its bits in reverse order.
 
 The third-party binaries that these results are about are not in this repository, and neither are the archived benchmark runs. `scripts/fetch-subjects` and `bench/fetch-runs` download them from the releases of [veriformatics/fva-artifacts](https://github.com/veriformatics/fva-artifacts), and each download is checked against its pinned SHA-256 in `bench/subjects/manifest.json`. The gate runs these scripts for you.
 

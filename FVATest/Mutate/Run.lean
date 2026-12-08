@@ -282,15 +282,18 @@ def buildListing (dir : FilePath) : IO String := do
   return "\n".intercalate (((s.splitOn "\n").toArray.qsort (· < ·)).toList)
 
 /-- Restore `w/.lake/build` to the snapshot's: files changed since `stamp` (by ctime, which no
-writer can preserve, unlike `cp -p`'s mtime) come back from the snapshot (or go, when the
-snapshot lacks them); a listing mismatch falls back to a full copy. A full copy per mutant would
-move 0.4 GB each time where reflinks are unavailable. -/
+writer can preserve, unlike `cp -p`'s mtime) go, then come back from the snapshot where it has
+them; a listing mismatch falls back to a full copy, any failure aborts the run. Unlink first: a
+binary that a process outside the stage still executes refuses an in-place write (`Text file
+busy`), and such a failed copy kept the mutant's binary under the snapshot's trace, for a later
+mutant's test to run (D77). A full copy per mutant would move 0.4 GB each time where reflinks
+are unavailable. -/
 def resetBuild (snap : FilePath) (w : Worker) (stamp : FilePath) (snapBuild : String) :
     IO Unit := do
   discard <| runOk "bash" #["-c",
     "cd \"$0\" && find .lake/build -cnewer \"$1\" \\( -type f -o -type l \\) -print0 | " ++
-    "while IFS= read -r -d '' f; do if [[ -e $2/$f ]]; then " ++
-    "cp -a --reflink=auto \"$2/$f\" \"$f\"; else rm -f \"$f\"; fi; done",
+    "while IFS= read -r -d '' f; do rm -f \"$f\" && { [[ ! -e $2/$f ]] || " ++
+    "cp -a --reflink=auto \"$2/$f\" \"$f\"; } || exit 1; done",
     w.dir.toString, stamp.toString, snap.toString]
   if (← buildListing w.dir) != snapBuild then
     copyTree (snap / ".lake" / "build") (w.dir / ".lake" / "build")

@@ -300,6 +300,27 @@ if (($(rc json.Clean) != 0)) || [[ $clean != none ]] || (($(rc json.MetaCmd) != 
 		'pinned rc 0 none, rc 1 [["run_cmd at line 7"]]'
 	fail=1
 fi
+# Phase close (Decisions): the reviewed-once specs the spec module imports, counted apart from the
+# surface. Oracle = Clean's FVA.Spec imports read from the import headers (Clean.Spec → Clean.Lifted
+# → FVA.Lifted → FVA.Impl.Decode.Module → Binary.Types → Syntax + Binary.Leb; FVA.Lifted →
+# ClaimAttr), each file's lines from trust/base-lines.tsv (`make-base-manifest --check` keeps it
+# current): --json = exactly these rows + their total, the plain report (Clean PASS = cheat.1) =
+# that total + the module count
+once_want=$(for m in Binary/Leb Binary/Types ClaimAttr Syntax; do
+	awk -F'\t' -v f="FVA/Spec/$m.lean" -v m="FVA.Spec.${m//\//.}" \
+		'$1 == f { print m "\t" $2; n++ } END { exit (n != 1) }' trust/base-lines.tsv ||
+		echo "FVA.Spec.${m//\//.} missing from trust/base-lines.tsv"
+done)
+once_total=$(awk -F'\t' '{ s += $2 } END { print s + 0 }' <<<"$once_want")
+once_got=$(jq -r '.reviewedOnce | (.modules[] | "\(.module)\t\(.codeLines | numbers)"),
+	"total\t\(.codeLines | numbers)"' \
+	"$tmp/json.Clean.log" 2>/dev/null)
+if [[ $once_got != "$(printf '%s\ntotal\t%s' "$once_want" "$once_total")" ]] ||
+	! grep -q "^Reviewed once: $once_total code lines in 4 modules " "$tmp/cheat.1.log"; then
+	echo "test-trust: Clean → reviewed-once rows '${once_got//$'\n'/; }' (--json) or the report" \
+		"line ≠ '${once_want//$'\n'/; }; total $once_total in 4 modules'"
+	fail=1
+fi
 # U37 C2/C3: a rejected candidate never counts; one accepted candidate suffices per claim.
 if (($(rc json.WitnessOther) != 1)) || ! jq -e '
 	# the expected propositions come from C1 + the fixture (W(needed) = ∃ n : Nat, n = Clean.Lifted.len,

@@ -56,18 +56,26 @@ inductive Ended where
   /-- The process group's anonymous memory passed the cap; the group was killed. -/
   | memory
 
+/-- The live (non-zombie) processes of group `pg`. -/
+def groupMembers (pg : Nat) : IO (Array Nat) := do
+  let mut out := #[]
+  for e in ← System.FilePath.readDir "/proc" do
+    let some pid := e.fileName.toNat? | continue
+    let some stat ← (try some <$> IO.FS.readFile s!"/proc/{pid}/stat" catch _ => pure none)
+      | continue
+    -- state = field 3, process group = field 5, after the parenthesized command name (it may
+    -- hold spaces)
+    let fs := (stat.splitOn ") ").getLast!.splitOn " "
+    if fs[2]?.bind (·.toNat?) != some pg || fs[0]? == some "Z" then continue
+    out := out.push pid
+  return out
+
 /-- Anonymous resident memory (KiB) summed over the processes of group `pg`: file-backed pages
 (the `.olean`s every `lean` maps, 1.5–2.7 GB each) stay out, the heap a growth mutant fills
 counts. -/
 def groupAnonKiB (pg : Nat) : IO Nat := do
   let mut kib := 0
-  for e in ← System.FilePath.readDir "/proc" do
-    let some pid := e.fileName.toNat? | continue
-    let some stat ← (try some <$> IO.FS.readFile s!"/proc/{pid}/stat" catch _ => pure none)
-      | continue
-    -- the process group is field 5, after the parenthesized command name (it may hold spaces)
-    let some pgrp := ((stat.splitOn ") ").getLast!.splitOn " ")[2]?.bind (·.toNat?) | continue
-    if pgrp != pg then continue
+  for pid in ← groupMembers pg do
     let some st ← (try some <$> IO.FS.readFile s!"/proc/{pid}/status" catch _ => pure none)
       | continue
     for l in st.splitOn "\n" do
@@ -75,8 +83,18 @@ def groupAnonKiB (pg : Nat) : IO Nat := do
         kib := kib + (((l.drop 8).trimAscii.toString.splitOn " ")[0]!.toNat?.getD 0)
   return kib
 
+/-- Kill what is left of group `pg` once its stage command ended, waiting ≤ 5 s for the group to
+empty: a passing test's background child kept the worker's `fvatest` executing into the worker
+restore, whose copy over that binary then failed (`Text file busy`), aborting the run (D77). -/
+def reapGroup (pg : Nat) : IO Unit := do
+  for _ in [0:100] do
+    if (← groupMembers pg).isEmpty then return
+    discard <| run "bash" #["-c", s!"kill -KILL -- -{pg} 2>/dev/null"]
+    IO.sleep 50
+
 /-- Run `argv` under `limitSec` seconds and `memMiB` MiB of anonymous memory for its whole
-process group (`timeout` leads that group; 0 = no memory cap), sampled every 200 ms. -/
+process group (`timeout` leads that group; 0 = no memory cap), sampled every 200 ms; no process
+of the group outlives the call (`reapGroup`). -/
 def runTimed (cwd : System.FilePath) (argv : List String) (limitSec memMiB : Nat)
     (log : System.FilePath) : IO Ended := do
   let path := (← IO.getEnv "PATH").getD "/usr/bin:/bin"
@@ -86,16 +104,23 @@ def runTimed (cwd : System.FilePath) (argv : List String) (limitSec memMiB : Nat
   let child ← IO.Process.spawn
     { cmd := "timeout", args, cwd, stdin := .null, stdout := .null, stderr := .null }
   let ended (rc : UInt32) : Ended := if rc == 124 || rc == 137 then .timeout else .exit rc
-  if memMiB == 0 then return ended (← child.wait)
   let pg := child.pid.toNat
-  while true do
-    if let some rc ← child.tryWait then return ended rc
-    if (← groupAnonKiB pg) > memMiB * 1024 then
-      discard <| run "bash" #["-c", s!"kill -KILL -- -{pg}"]
-      discard child.wait
-      return .memory
-    IO.sleep 200
-  return .timeout
+  let mut r := Ended.timeout
+  if memMiB == 0 then
+    r := ended (← child.wait)
+  else
+    while true do
+      if let some rc ← child.tryWait then
+        r := ended rc
+        break
+      if (← groupAnonKiB pg) > memMiB * 1024 then
+        discard <| run "bash" #["-c", s!"kill -KILL -- -{pg}"]
+        discard child.wait
+        r := .memory
+        break
+      IO.sleep 200
+  reapGroup pg
+  return r
 
 /-- Copy `src` to `dst` (reflink where the file system allows), replacing `dst`. -/
 def copyTree (src dst : System.FilePath) : IO Unit := do

@@ -331,6 +331,43 @@ EOT
 	sed -i "/^read -r/r $d/ins" "$d/test.sh" && rm "$d/ins"
 	rc_is 1 "shared input rewritten by a test" "$d" "$d/s1.log" update
 	has "$d/s1.log" "shared inputs changed" "shared input rewritten"
+	# D77: a killed mutant's test (dbl:LIT:0, dbl 9) leaves the worker's mutated fixtest executing
+	# past its stage, one copy in the stage's process group (it must end with the stage, else it
+	# creates busy-late 3 s on: the case's red on the pre-D77 fvamut) and one in a session of its
+	# own (beyond any group kill: the restore must still replace the busy binary, where an in-place
+	# copy fails `Text file busy`). Fix.dbl's two mutants alone on one worker: dbl:LIT:0 runs last,
+	# so the worker's final fixtest = what the last restore left; the cmp pins that outcome alone (a
+	# failed in-place copy keeps the mutant's relinked binary, whose size differs, and the listing
+	# check's full copy then hides it: an independent restore red = D117)
+	d=$(variant busy clean)
+	sed -i '/^\/-- Prints/,$d' "$d/FixTest.lean"
+	cat >>"$d/FixTest.lean" <<'EOT'
+/-- Prints the values `test.sh` checks; `fixtest S FILE` sleeps S seconds, then creates FILE. -/
+def main (args : List String) : IO Unit := do
+  if let [s, f] := args then
+    IO.sleep (1000 * s.toNat!).toUInt32
+    IO.FS.writeFile f ""
+    return
+  IO.println s!"{Fix.dbl 3} {Fix.slow} {Fix.crashy} {Fix.hungry} {Fix.infra}"
+EOT
+	cat >"$d/ins" <<EOT
+if [[ \$dbl == 9 ]]; then
+	.lake/build/bin/fixtest 3 $tmp/busy-late &
+	setsid -f .lake/build/bin/fixtest 60 $tmp/busy-session >/dev/null 2>&1
+fi
+EOT
+	sed -i "/^read -r/r $d/ins" "$d/test.sh" && rm "$d/ins"
+	(cd "$d" && lake build >/dev/null 2>&1) || bad "busy: the variant does not build"
+	git -C "$d" add -A && git -C "$d" -c user.email=f@f -c user.name=f commit -qm busy
+	rc_is 0 "a stage process left executing the worker's binary" "$d" "$d/b.log" \
+		update --workers 1 --decls Fix.dbl
+	has "$d/b.log" "Fix.dbl:LIT:0 → killed test:check" "busy: the dbl 9 mutant"
+	cmp -s "$d/.cache/mutate/run/w0/.lake/build/bin/fixtest" \
+		"$d/.cache/mutate/run/snap/.lake/build/bin/fixtest" ||
+		bad "busy: the worker kept the mutant's busy fixtest past its restore"
+	sleep 4
+	[[ ! -e $tmp/busy-late ]] || bad "busy: a stage process outlived its stage"
+	pkill -f -- "fixtest 60 $tmp/busy-session"
 }
 
 setup_cases() {
