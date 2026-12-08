@@ -89,7 +89,6 @@ FVA also uses fvapi, our formal verification API, when the private fvapi library
 ## Tasks
 
 - [ ] ROUTE (user, mid-session: "Make this an IMPLEMENTATION phase" = D122's build): after D120 closes (session body: a route after every other row) → `auto/route.md`: `Phase` → `IMPLEMENT — Shared multi-kernel re-check` + the request verbatim + D122 moved out of `.agent/deferred.md`; Met when: `Phase` holds target, scope + request; every teammate + started process stopped; the route committed on a clean tree (full gate green), this row gone; final message names `auto/implement.md`.
-- [ ] D120 in flight: reproduced at ded52cf5 on vflab (`~/fva-d120/`: `port/`, `export.ndjson`, `bundle*/`, `con-*`; script `.scratch/d120/repro.sh`): default FAIL = `[replay]` alone, paranoid = leanchecker + leanchecker-paranoid + nanoda accept, lean4lean declines, con-leche + con-ron stop `fuel exhausted: whnfCore` at `Subjects.EdgerCpm.Existence.initPrefix_instrs.kernel_rfl_1` (exit 3) = con-leche `67f04630` (Lean 4.35.0) `checkFuel` 100,000 (`ConLeche/Kernel/Core.lean:2063`), leanprover/con-leche#16, raised to 2^62 by `c26f7931`, bundled from Lean v4.37.0-rc1 (4.36.0 lacks it); run4 = con-leche `b3998526` + 4.36.0's on the export → `.scratch/d120/run4.log`. Close: `fva-kernel-cost.md` bullet, deferred rows (port re-check at a toolchain ≥ 4.37; the report names a crashed kernel's stop line), evidence back to `.scratch/d120/` + `CLAUDE.local.md`, vflab cleanup.
 - See `.agent/deferred.md` for the deferral queue.
 
 ## Phase
