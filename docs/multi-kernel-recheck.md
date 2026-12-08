@@ -47,4 +47,4 @@ Planned: fvapi U9 "Client core + re-check" (`fvapi/.agent/spec.md:75`; `docs/api
 
 ## Ruling
 
-User ruling 2026-12-08 (Decisions → Roles): owner = fva, form (a) — a Lean-core package in the fva repo, required by fva, fvdep + fvapi at a pinned fva release, with the content above. Build = `.agent/deferred.md` D122.
+User ruling 2026-12-08 (Decisions → Roles): owner = fva, form (a) — a Lean-core package in the fva repo, required by fva, fvdep + fvapi at a pinned fva release, with the content above. Build = the IMPLEMENT scope `Shared multi-kernel re-check` (`.agent/spec.md` `Phase`; request = D122's row).
