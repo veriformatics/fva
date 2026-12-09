@@ -10,7 +10,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 declare -A groups=(
-	[lean]="build checks test char lift-chunks decoder numerics floatdiff spec p2exec p2valid gcexec gcvalid wasi wasi-run difftest fuzz-replay lint mutation pins olean-pins base-manifest"
+	[lean]="build checks test char lift-chunks decoder numerics floatdiff spec p2exec p2valid gcexec gcvalid wasi wasi-run difftest fuzz-replay lint mutation pins olean-pins base-manifest recheck"
 	[trust]="build trust"
 	[accept]="build accept"
 	[init]="build init"
@@ -101,6 +101,9 @@ lean_lane() {
 	# the planted checks need the built fvamut; they run beside the rest of this lane
 	run checks scripts/test-checks &
 	run test lake --wfail test
+	# U39 (contract U38 C1): the fvaRecheck package alone — imports, release tag, standalone build
+	# (its own workspace copy, proofs included) + its lake test
+	run recheck scripts/check-recheck &
 	# characterization goldens (official-script outcomes, CLI help, lifts): beside the rest, once
 	# fvatest + fva are built
 	if ((fast)); then run char scripts/test-char --fast & else run char scripts/test-char & fi

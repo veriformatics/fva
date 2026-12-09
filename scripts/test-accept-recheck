@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Blind acceptance of U38 v2.1; each unit adds its group. rc 0/1/2/3 = pass/assertion/setup/crash.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+root=$PWD
+fixtures=$root/FVATest/Accept/Recheck
+export PATH="$root/.tools/bin:$PATH"
+group=all
+record=
+while (($#)); do
+	case $1 in
+	--group)
+		(($# >= 2)) || exit 2
+		group=$2
+		shift 2
+		;;
+	--record)
+		(($# >= 2)) || exit 2
+		record=$2
+		shift 2
+		;;
+	-h | --help)
+		echo 'Usage: scripts/test-accept-recheck [--group U39|U40|U41|U42|U43] [--record DIR]'
+		exit 0
+		;;
+	*)
+		echo "test-accept-recheck: unknown argument: $1" >&2
+		exit 2
+		;;
+	esac
+done
+case $group in all | U39 | U40 | U41 | U42 | U43) ;; *) exit 2 ;; esac
+mkdir -p "$root/.scratch" || exit 2
+work=$(mktemp -d "$root/.scratch/accept-recheck.XXXXXX") || exit 2
+trap 'rm -rf "$work"' EXIT
+if [[ -z $record ]]; then record=$work/logs; fi
+mkdir -p "$record" || exit 2
+record=$(cd "$record" && pwd) || exit 2
+ok=0 bad=0 infra=0 crashed=0
+last_rc=0 last_log=
+# Groups are sourced below; shellcheck cannot trace calls through a variable path.
+# shellcheck disable=SC2329
+run() {
+	local id=$1 begin end
+	shift
+	printf '%q ' "$@" >"$record/$id.command" || return 2
+	printf '\n' >>"$record/$id.command" || return 2
+	begin=$(date +%s%N) || return 2
+	"$@" >"$record/$id.out" 2>"$record/$id.err"
+	last_rc=$?
+	end=$(date +%s%N) || return 2
+	last_log=$record/$id.out
+	printf '%s\n' "$last_rc" >"$record/$id.rc" || return 2
+	printf '%s\n' "$(((end - begin) / 1000000))" >"$record/$id.wall-ms" || return 2
+}
+# shellcheck disable=SC2329
+check() {
+	local id=$1 want=$2
+	shift 2
+	if ! run "$id" "$@"; then
+		echo "FAIL $id: cannot record command"
+		infra=1
+	elif ((last_rc == want)); then
+		echo "ok $id"
+		ok=$((ok + 1))
+		return
+	else
+		echo "FAIL $id: rc=$last_rc; expected $want"
+		tail -n 10 -- "$last_log"
+		tail -n 10 -- "$record/$id.err"
+		case $last_rc in
+		2 | 126 | 127) infra=1 ;;
+		3 | 124) crashed=1 ;;
+		*) if ((last_rc >= 128)); then crashed=1; fi ;;
+		esac
+	fi
+	bad=$((bad + 1))
+}
+if [[ $group == all ]]; then
+	groups=(U39 U40 U41 U42 U43)
+else
+	groups=("$group")
+fi
+for g in "${groups[@]}"; do
+	if [[ ! -f $fixtures/$g.sh ]]; then
+		echo "FAIL $g.setup: acceptance group not present"
+		infra=1
+		bad=$((bad + 1))
+		continue
+	fi
+	# shellcheck disable=SC1090
+	if ! source "$fixtures/$g.sh"; then
+		echo "FAIL $g.setup: cannot run acceptance group"
+		infra=1
+		bad=$((bad + 1))
+	fi
+done
+printf 'test-accept-recheck: %s checks; %s ok; %s FAIL\n' "$((ok + bad))" "$ok" "$bad"
+((crashed == 0)) || exit 3
+((infra == 0)) || exit 2
+((bad == 0)) || exit 1
+exit 0

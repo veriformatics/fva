@@ -5,7 +5,7 @@
     {
       "customType": "regex",
       "description": "Lean toolchain",
-      "managerFilePatterns": ["/^lean-toolchain$/"],
+      "managerFilePatterns": ["/^lean-toolchain$/", "/^fvaRecheck/lean-toolchain$/"],
       "matchStrings": ["leanprover/lean4:v(?<currentValue>\\S+)"],
       "depNameTemplate": "leanprover/lean4",
       "datasourceTemplate": "github-releases",

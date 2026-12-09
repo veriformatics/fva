@@ -1,70 +1,90 @@
 #!/usr/bin/env bash
-# Merged acceptance checks: tester-1's blind suite (scripts/test-accept-lwr, FVATest/Accept/LWR)
-# runs each group of the IDs in FVATest/Accept/LWR/merged (each unit appends the checks it turns
-# green); every listed ID must print `ok ID` once. A row `ID HOST` holds on HOST alone, its
-# `pending ID:` line passing elsewhere (D30.wall = a nixbox wall). The suite's unmerged checks
-# print without deciding the step. rc 0 pass / 1 a merged check not ok / 2 setup.
+# Merged acceptance checks, one blind suite per phase: tester-1's (scripts/test-accept-lwr,
+# FVATest/Accept/LWR) + tester-11's (scripts/test-accept-recheck, FVATest/Accept/Recheck). Each suite
+# runs each group of the IDs in its merged list (each unit appends the checks it turns green); every
+# listed ID must print `ok ID` once. A row `ID HOST` holds on HOST alone, its `pending ID:` line
+# passing elsewhere (D30.wall = a nixbox wall). A suite's unmerged checks print without deciding the
+# step. FVA_ACCEPT_MERGED + FVA_ACCEPT_SUITE = that one suite alone (test-checks' stub suites).
+# rc 0 pass / 1 a merged check not ok / 2 setup.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
-list=${FVA_ACCEPT_MERGED:-FVATest/Accept/LWR/merged}
-suite=${FVA_ACCEPT_SUITE:-scripts/test-accept-lwr}
 # each official script's case limit (the suite's default: 180 s): D29.official-return_call, a
 # million-call tail recursion (≈ 95–123 s alone on the desktop), passed 180 s on a loaded CI lean
 # job (gate-fix-9)
 export FVA_ACCEPT_CASE_TIMEOUT=${FVA_ACCEPT_CASE_TIMEOUT:-600}
 host=$(hostname -s) || exit 2
-mapfile -t rows < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$list") || exit 2
-((${#rows[@]})) || {
-	echo "test-accept: $list lists no checks"
-	exit 2
-}
-# the D28 group builds its fixtures with the pinned wasi-sdk (FVATest/Accept/LWR/wasi/build): fetched
-# here when absent, as CppEH's build fetches its own (a CI lean job has none)
-if [[ -z ${WASI_SDK_PATH:-} && ! -e .tools/wasi-sdk/.pin-34.0 ]] &&
-	printf '%s\n' "${rows[@]}" | grep -q '^D28\.'; then
-	scripts/fetch-bench-tools wasi-sdk >&2 || {
-		echo "test-accept: fetching wasi-sdk 34.0 failed"
-		exit 2
-	}
-fi
-# the checks that run fva trust (D29.cpp-trust-*; D28.bustools + D51.java-all-input once merged)
-# read the pinned canary files (FVA/Trust/Canary.lean: a missing file = undecided ⇒ FAIL), and a
-# CI accept job starts without them (test-trust + test-subjects fetch their own)
-if printf '%s\n' "${rows[@]}" | grep -Eq '^(D29\.cpp-trust-|D28\.bustools|D51\.java-all-input)'; then
-	scripts/fetch-canaries >&2 || {
-		echo "test-accept: scripts/fetch-canaries failed"
-		exit 2
-	}
-fi
 out=$(mktemp) || exit 2
 trap 'rm -f "$out"' EXIT
-for g in $(printf '%s\n' "${rows[@]}" | cut -d. -f1 | sort -u); do
-	"$suite" --group "$g" >>"$out" 2>&1
+total=0
+# one suite (merged list, runner) → rc 0 / 1 / 2
+suite_check() {
+	local list=$1 suite=$2 rows g rc r id only extra n fail=0
+	mapfile -t rows < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$list") || return 2
+	((${#rows[@]})) || {
+		echo "test-accept: $list lists no checks"
+		return 2
+	}
+	total=$((total + ${#rows[@]}))
+	# the D28 group builds its fixtures with the pinned wasi-sdk (FVATest/Accept/LWR/wasi/build):
+	# fetched here when absent, as CppEH's build fetches its own (a CI lean job has none)
+	if [[ -z ${WASI_SDK_PATH:-} && ! -e .tools/wasi-sdk/.pin-34.0 ]] &&
+		printf '%s\n' "${rows[@]}" | grep -q '^D28\.'; then
+		scripts/fetch-bench-tools wasi-sdk >&2 || {
+			echo "test-accept: fetching wasi-sdk 34.0 failed"
+			return 2
+		}
+	fi
+	# the checks that run fva trust (D29.cpp-trust-*; D28.bustools + D51.java-all-input once
+	# merged) read the pinned canary files (FVA/Trust/Canary.lean: a missing file = undecided ⇒
+	# FAIL), and a CI accept job starts without them (test-trust + test-subjects fetch their own)
+	if printf '%s\n' "${rows[@]}" | grep -Eq '^(D29\.cpp-trust-|D28\.bustools|D51\.java-all-input)'; then
+		scripts/fetch-canaries >&2 || {
+			echo "test-accept: scripts/fetch-canaries failed"
+			return 2
+		}
+	fi
+	: >"$out"
+	for g in $(printf '%s\n' "${rows[@]}" | cut -d. -f1 | sort -u); do
+		"$suite" --group "$g" >>"$out" 2>&1
+		rc=$?
+		# 1 = a check pending or failing, 3 = a check crashed: the merged rows decide; 2 = setup
+		if ((rc == 2 || rc > 3)); then
+			tail -20 "$out"
+			echo "test-accept: $suite --group $g rc $rc"
+			return 2
+		fi
+	done
+	cat "$out"
+	for r in "${rows[@]}"; do
+		read -r id only extra <<<"$r"
+		if [[ -n $extra ]]; then
+			echo "test-accept: malformed row: $r"
+			return 2
+		fi
+		if [[ -z $only || $only == "$host" ]]; then
+			n=$(awk -v l="ok $id" '$0 == l' "$out" | wc -l)
+		else
+			n=$(awk -v p="pending $id: " 'index($0, p) == 1' "$out" | wc -l)
+		fi
+		if ((n != 1)); then
+			echo "test-accept: merged $id${only:+ (ok on $only)}: $n matching lines, want 1"
+			fail=1
+		fi
+	done
+	return "$fail"
+}
+if [[ -n ${FVA_ACCEPT_MERGED:-}${FVA_ACCEPT_SUITE:-} ]]; then
+	suites=("${FVA_ACCEPT_MERGED:-FVATest/Accept/LWR/merged}" "${FVA_ACCEPT_SUITE:-scripts/test-accept-lwr}")
+else
+	suites=(FVATest/Accept/LWR/merged scripts/test-accept-lwr
+		FVATest/Accept/Recheck/merged scripts/test-accept-recheck)
+fi
+worst=0
+for ((i = 0; i < ${#suites[@]}; i += 2)); do
+	suite_check "${suites[i]}" "${suites[i + 1]}"
 	rc=$?
-	# 1 = a check pending or failing, 3 = a check crashed: the merged rows decide; 2 = setup
-	if ((rc == 2 || rc > 3)); then
-		tail -20 "$out"
-		echo "test-accept: $suite --group $g rc $rc"
-		exit 2
-	fi
+	((rc == 2)) && exit 2
+	((rc > worst)) && worst=$rc
 done
-cat "$out"
-fail=0
-for r in "${rows[@]}"; do
-	read -r id only extra <<<"$r"
-	if [[ -n $extra ]]; then
-		echo "test-accept: malformed row: $r"
-		exit 2
-	fi
-	if [[ -z $only || $only == "$host" ]]; then
-		n=$(awk -v l="ok $id" '$0 == l' "$out" | wc -l)
-	else
-		n=$(awk -v p="pending $id: " 'index($0, p) == 1' "$out" | wc -l)
-	fi
-	if ((n != 1)); then
-		echo "test-accept: merged $id${only:+ (ok on $only)}: $n matching lines, want 1"
-		fail=1
-	fi
-done
-echo "gate-note: ${#rows[@]} merged checks (host $host)"
-exit "$fail"
+echo "gate-note: $total merged checks (host $host)"
+exit "$worst"

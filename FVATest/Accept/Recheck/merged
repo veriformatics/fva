@@ -1,0 +1,8 @@
+# Gate-merged acceptance checks of tester-11's suite (scripts/test-accept-recheck, run by
+# scripts/test-accept): `ID [HOST]`, each unit appending the checks it turns green (red at ccf13446 =
+# credited). U39: the 4 package checks; its 269 vectors (FvaRecheckTest/Accept/*.jsonl) run in the
+# package's lake test, which U39.A1-standalone runs (scripts/check-recheck).
+U39.C1-package-files
+U39.A1-standalone
+U39.C1-toolchain-pins
+U39.C1-renovate

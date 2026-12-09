@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# fvaRecheck per-commit package checks (docs/contracts/U38-recheck.md C1):
+# - every package module imports Init, Std, FvaRecheck* or FvaRecheckTest* modules alone;
+# - the library (FvaRecheck) + the test driver (FvaRecheckTest.Main) import no FvaRecheck.Proof*;
+# - every package module is built: reachable from those roots or the proof root FvaRecheck.Proof;
+# - lake-manifest.json = no packages; lakefile version = MAJOR.MINOR.PATCH;
+# - a released version never changes: when the remote holds tag fvaRecheck-v<version>, its
+#   fvaRecheck/ tree = this one's (tracked + unignored files); no such tag → pass + note;
+# - a copy of the package alone (no other package, the pinned toolchain) builds every default
+#   target, proofs included, under --wfail and passes lake test.
+# Usage: scripts/check-recheck [--static] [DIR]  (--static: all but the build; DIR = fvaRecheck)
+# FVA_RECHECK_REMOTE = the remote the tag is read from (default: the public fva repository).
+# rc 0 pass, 1 a check failed, 2 setup or infrastructure (a failed tag lookup included).
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+static=0
+[[ ${1:-} == --static ]] && static=1 && shift
+dir=${1:-fvaRecheck}
+remote=${FVA_RECHECK_REMOTE:-https://github.com/veriformatics/fva}
+[[ -f $dir/lakefile.toml && -f $dir/lake-manifest.json ]] || {
+	echo "check-recheck: $dir is not the package (no lakefile.toml or lake-manifest.json)"
+	exit 2
+}
+repo=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || {
+	echo "check-recheck: $dir is not inside a git work tree"
+	exit 2
+}
+prefix=$(realpath --relative-to="$repo" "$dir") || exit 2
+tmp=$(mktemp -d) || exit 2
+trap 'rm -rf "$tmp"' EXIT
+bad=0
+fail() {
+	echo "check-recheck: $*"
+	bad=1
+}
+mapfile -t files < <(git -C "$repo" ls-files -co --exclude-standard -- "$prefix" | sed "s|^$prefix/||")
+mapfile -t leans < <(printf '%s\n' "${files[@]}" | grep '\.lean$')
+((${#leans[@]})) || {
+	echo "check-recheck: no Lean files under $dir"
+	exit 2
+}
+# module<TAB>import, one row per header import (header = the lines before the first command)
+for f in "${leans[@]}"; do
+	m=${f%.lean}
+	m=${m//\//.}
+	awk -v m="$m" '
+		inblock { if (index($0, "-/")) inblock = 0; next }
+		/^[[:space:]]*$/ || /^[[:space:]]*--/ { next }
+		/^[[:space:]]*\/-/ { if (!index(substr($0, index($0, "/-") + 2), "-/")) inblock = 1; next }
+		/^[[:space:]]*(prelude|module)[[:space:]]*$/ { next }
+		/^[[:space:]]*((public|private|meta)[[:space:]]+)*import[[:space:]]/ {
+			sub(/--.*/, "")
+			n = split($0, w, /[[:space:]]+/)
+			for (i = 1; i <= n; i++)
+				if (w[i] != "" && w[i] !~ /^(public|private|meta|import|all)$/) printf "%s\t%s\n", m, w[i]
+			next
+		}
+		{ exit }' "$dir/$f"
+	printf '%s\t\n' "$m"
+done >"$tmp/edges"
+mods=$(cut -f1 "$tmp/edges" | sort -u)
+while IFS=$'\t' read -r m i; do
+	[[ -z $i ]] && continue
+	[[ $i =~ ^(Init|Std|FvaRecheck|FvaRecheckTest)(\..+)?$ ]] || fail "$m imports $i (outside Init, Std and the package)"
+	if [[ $i =~ ^FvaRecheck ]] && ! grep -qxF "$i" <<<"$mods"; then fail "$m imports $i, which the package lacks"; fi
+done <"$tmp/edges"
+closure() { # roots... → every package module they reach
+	local -A seen=()
+	local queue=("$@") m i
+	while ((${#queue[@]})); do
+		m=${queue[0]}
+		queue=("${queue[@]:1}")
+		[[ -n ${seen[$m]:-} ]] && continue
+		seen[$m]=1
+		while IFS= read -r i; do queue+=("$i"); done < <(awk -F'\t' -v m="$m" '$1 == m && $2 ~ /^FvaRecheck/ { print $2 }' "$tmp/edges")
+	done
+	printf '%s\n' "${!seen[@]}" | sort
+}
+for root in FvaRecheck FvaRecheck.Proof FvaRecheckTest.Main; do
+	grep -qxF "$root" <<<"$mods" || fail "root module $root is missing"
+done
+while IFS= read -r p; do
+	fail "the library or the test driver reaches proof module $p"
+done < <(closure FvaRecheck FvaRecheckTest.Main | grep -E '^FvaRecheck\.Proof(\.|$)')
+orphans=$(comm -23 <(printf '%s\n' "$mods") <(closure FvaRecheck FvaRecheck.Proof FvaRecheckTest.Main) | paste -sd' ')
+[[ -z $orphans ]] || fail "modules no default target builds: $orphans"
+jq -e '.packages == [] and .name == "fvaRecheck"' "$dir/lake-manifest.json" >/dev/null ||
+	fail "lake-manifest.json must name fvaRecheck and list no packages"
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$dir/lakefile.toml")
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "lakefile version '$version' is not MAJOR.MINOR.PATCH"
+# release: the tag's package tree = this tree (a released version never changes)
+tag=fvaRecheck-v$version
+refs=$(git ls-remote --tags "$remote" "refs/tags/$tag" "refs/tags/$tag^{}") || {
+	echo "check-recheck: cannot read tags from $remote"
+	exit 2
+}
+if [[ -z $refs ]]; then
+	echo "gate-note: $tag unreleased"
+else
+	sha=$(awk '/\^\{\}$/ { p = $1 } NR == 1 { t = $1 } END { print (p != "" ? p : t) }' <<<"$refs")
+	if ! git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null; then
+		git -C "$repo" fetch -q --depth 1 "$remote" "refs/tags/$tag" 2>/dev/null || {
+			echo "check-recheck: cannot fetch $tag from $remote"
+			exit 2
+		}
+	fi
+	tagtree=$(git -C "$repo" rev-parse "$sha:$prefix" 2>/dev/null) || {
+		echo "check-recheck: $tag holds no $prefix/"
+		exit 2
+	}
+	curtree=$(GIT_INDEX_FILE=$tmp/index bash -c 'git -C "$1" read-tree --empty && git -C "$1" add -A -- "$2" && git -C "$1" write-tree --prefix="$2/"' _ "$repo" "$prefix") || exit 2
+	if [[ $curtree == "$tagtree" ]]; then
+		echo "gate-note: $tag released, tree unchanged"
+	else
+		fail "$tag is released and $prefix/ changed since: bump version in $prefix/lakefile.toml"
+	fi
+fi
+((static)) && exit "$bad"
+# a copy of the package alone: the pinned toolchain (elan reads its lean-toolchain), no other package
+mkdir -p "$tmp/pkg" || exit 2
+(cd "$dir" && printf '%s\0' "${files[@]}" | xargs -0 cp --parents -t "$tmp/pkg") || exit 2
+want=$(sed -n 's/^leanprover\/lean4:v//p' "$dir/lean-toolchain")
+have=$(cd "$tmp/pkg" && lean --version 2>/dev/null | sed -n 's/^Lean (version \([0-9.]*\).*/\1/p')
+[[ -n $want && $have == "$want" ]] || {
+	echo "check-recheck: lean in the copy = '$have', lean-toolchain = '$want' (no build run)"
+	exit 2
+}
+(cd "$tmp/pkg" && lake --wfail build) >"$tmp/build.log" 2>&1 || {
+	grep -E -A6 '^error' "$tmp/build.log" | head -40
+	fail "the package alone does not build (proofs included) under --wfail"
+}
+if ((! bad)); then
+	(cd "$tmp/pkg" && lake --wfail test) >"$tmp/test.log" 2>&1 || {
+		tail -20 "$tmp/test.log"
+		fail "the package's lake test failed"
+	}
+	grep -E '^(Named|Scale|Oracle|SPIKE\| total|Accept)' "$tmp/test.log"
+fi
+exit "$bad"

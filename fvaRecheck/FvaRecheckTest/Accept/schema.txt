@@ -1,0 +1,48 @@
+U38-recheck.md (v2.1) acceptance vector grammar — independent of Lean representation.
+Every UTF-8 JSONL row: {id: unique String, unit: "U39".., clause: contract clause,
+input: object, expected: value}. Driver must grade every row; absent/duplicate/unreadable
+row or unknown tag = setup error. Expected is an output, never an input to the tested code.
+All keys required unless marked optional. Byte lists are lowercase hex strings
+(empty = ""; "00ff0a" = [0, 255, 10]), not Unicode strings or decimal encodings.
+
+policy.jsonl
+  Policy = "fva" | "fvdep" | "fvapi" (the actual preset) |
+    {required: [String], independentOf: String | null, declines: "allow"|"named"|"forbid"}
+  Status = {kind: "accept"|"reject"|"crash"|"timeout"} | {kind: "decline", detail: String}
+  Run = {kernel: String, lineage: String, status: Status}
+  input = {policy: Policy, selected: [String], runs: [Run]}; expected = Bool (Policy.eval).
+  Validation is not applied to pure predicates (C5 belongs to U40).
+
+coverage.jsonl
+  CanaryRun = {kernel: String, canary: String, status: Status}
+  input = {selected: [String], bad: [String], known: [[kernel,canary]], runs: [CanaryRun]}
+  expected = Bool (covered). Known is a membership list, not a second run set.
+
+rules.jsonl
+  End = {kind: "exited", code: Nat} | {kind: "timedOut"} |
+        {kind: "setup"|"protocol", message: String}
+  Stream = {bytes: hex, complete: Bool}
+  Obs = {end: End, out: Stream, err: Stream}
+  Which = "out"|"err"
+  Select = {kind: "whole"|"firstLine"} |
+           {kind: "lastWith", prefix: hex, marker: hex | null}
+  Test = {kind: "eq", stream: Which, select: Select, literal: hex} |
+         {kind: "prefixAny", stream: Which, select: Select, literals: [hex]} |
+         {kind: "digitsBetween", stream: Which, select: Select, pre: hex, suf: hex} |
+         {kind: "complete", stream: Which} | {kind: "regex", stream: Which, pattern: String}
+  Source = {kind: "none"} | {kind: "select", stream: Which, select: Select} |
+           {kind: "capture", stream: Which, pattern: String}
+  Detail = {source: Source, cutLast: String, cap: Nat | null}
+  Yield = {kind: "accept"|"reject"|"crash"} | {kind: "decline", detail: Detail}
+  Rule = {exits: [Nat], tests: [Test], yields: Yield}
+  input = {obs: Obs, rules: [Rule], search?: [{pattern: String, bytes: hex, capture: String}]}
+  expected = Status | null (classify, null = infrastructure).
+  Missing search = real regex search. Present search = a finite Search parameter:
+  first matching (pattern, whole stream bytes) entry -> some capture; otherwise none.
+  Test selection-none != selection of empty bytes. Detail of absent selection = "" (C4 totality).
+  C4 pure cases include inputs C5 disallows; cap < 3 reserved for C5 invalid-request cases.
+  cap/cutLast operate on decoded text; invalid UTF-8 fallback applies to the entire selection.
+
+The U39 vector counts are policy=90, coverage=40, rules=139. A fixed seed is not needed for
+these named finite cases; C2-C4 all-input properties remain the kernel's proof obligations.
+C4 scale (v2.1) and the existing regex differential are separate checks in lake test.
