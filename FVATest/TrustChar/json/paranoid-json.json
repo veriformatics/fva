@@ -1,0 +1,122 @@
+{
+  "inputLabels": {
+    "canarySet": "string",
+    "known": "string"
+  },
+  "issues": [],
+  "report": {
+    "built": true,
+    "canaries": [
+      {
+        "canary": "arena/bad/tutorial/002_badDef",
+        "kernel": "con-leche",
+        "knownAccept": false,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/047_inductBadNonSort2",
+        "kernel": "con-leche",
+        "knownAccept": false,
+        "status": "decline"
+      },
+      {
+        "canary": "arena/bad/tutorial/002_badDef",
+        "kernel": "con-ron",
+        "knownAccept": false,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/047_inductBadNonSort2",
+        "kernel": "con-ron",
+        "knownAccept": false,
+        "status": "decline"
+      },
+      {
+        "canary": "arena/bad/tutorial/002_badDef",
+        "kernel": "lean4lean",
+        "knownAccept": false,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/047_inductBadNonSort2",
+        "kernel": "lean4lean",
+        "knownAccept": false,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/002_badDef",
+        "kernel": "leanchecker",
+        "knownAccept": true,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/047_inductBadNonSort2",
+        "kernel": "leanchecker",
+        "knownAccept": false,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/002_badDef",
+        "kernel": "leanchecker-paranoid",
+        "knownAccept": false,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/047_inductBadNonSort2",
+        "kernel": "leanchecker-paranoid",
+        "knownAccept": false,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/002_badDef",
+        "kernel": "nanoda",
+        "knownAccept": false,
+        "status": "crash"
+      },
+      {
+        "canary": "arena/bad/tutorial/047_inductBadNonSort2",
+        "kernel": "nanoda",
+        "knownAccept": false,
+        "status": "reject"
+      }
+    ],
+    "canarySet": [
+      "arena/bad/tutorial/002_badDef",
+      "arena/bad/tutorial/047_inductBadNonSort2"
+    ],
+    "exportOk": true,
+    "replay": [
+      {
+        "kernel": "leanchecker",
+        "lineage": "lean",
+        "status": "accept"
+      },
+      {
+        "kernel": "leanchecker-paranoid",
+        "lineage": "lean",
+        "status": "accept"
+      },
+      {
+        "kernel": "lean4lean",
+        "lineage": "lean",
+        "status": "accept"
+      },
+      {
+        "kernel": "nanoda",
+        "lineage": "nanoda",
+        "status": "accept"
+      },
+      {
+        "kernel": "con-leche",
+        "lineage": "con",
+        "status": "accept"
+      },
+      {
+        "kernel": "con-ron",
+        "lineage": "con",
+        "status": "accept"
+      }
+    ]
+  },
+  "verdict": "pass"
+}

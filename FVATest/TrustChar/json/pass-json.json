@@ -1,0 +1,54 @@
+{
+  "inputLabels": {
+    "canarySet": "string",
+    "known": "string"
+  },
+  "issues": [],
+  "report": {
+    "built": true,
+    "canaries": [
+      {
+        "canary": "arena/bad/tutorial/002_badDef",
+        "kernel": "con-leche",
+        "knownAccept": false,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/047_inductBadNonSort2",
+        "kernel": "con-leche",
+        "knownAccept": false,
+        "status": "decline"
+      },
+      {
+        "canary": "arena/bad/tutorial/002_badDef",
+        "kernel": "leanchecker",
+        "knownAccept": true,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/047_inductBadNonSort2",
+        "kernel": "leanchecker",
+        "knownAccept": false,
+        "status": "reject"
+      }
+    ],
+    "canarySet": [
+      "arena/bad/tutorial/002_badDef",
+      "arena/bad/tutorial/047_inductBadNonSort2"
+    ],
+    "exportOk": true,
+    "replay": [
+      {
+        "kernel": "leanchecker",
+        "lineage": "lean",
+        "status": "accept"
+      },
+      {
+        "kernel": "con-leche",
+        "lineage": "con",
+        "status": "accept"
+      }
+    ]
+  },
+  "verdict": "pass"
+}

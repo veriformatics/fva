@@ -1,0 +1,7 @@
+fva trust: FAIL
+Kernel replay
+  leanchecker (lean): accepted (<s>)
+  con-leche (con): declined (<s>)
+Canaries (3 known-false exports, <set>; known acceptances <known>)
+  leanchecker: 2 rejected, 0 declined, 0 crashed or timed out, 0 accepted
+  con-leche: 1 rejected, 1 declined, 0 crashed or timed out, 0 accepted

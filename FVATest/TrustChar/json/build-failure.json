@@ -1,0 +1,20 @@
+{
+  "inputLabels": {
+    "canarySet": "string",
+    "known": "string"
+  },
+  "issues": [
+    {
+      "detail": "the project does not build",
+      "tag": "build"
+    }
+  ],
+  "report": {
+    "built": false,
+    "canaries": [],
+    "canarySet": [],
+    "exportOk": false,
+    "replay": []
+  },
+  "verdict": "fail"
+}

@@ -1,0 +1,71 @@
+{
+  "inputLabels": {
+    "canarySet": "string",
+    "known": "string"
+  },
+  "issues": [
+    {
+      "tag": "axiom"
+    },
+    {
+      "detail": "con-leche did not decide 1 pinned canaries (first: trust-char/absent; missing file: scripts/fetch-canaries; timeout: --canary-limit)",
+      "tag": "checker"
+    },
+    {
+      "detail": "leanchecker did not decide 1 pinned canaries (first: trust-char/absent; missing file: scripts/fetch-canaries; timeout: --canary-limit)",
+      "tag": "checker"
+    },
+    {
+      "detail": "no kernel outside Lean's own lineage accepted the export",
+      "tag": "replay"
+    }
+  ],
+  "report": {
+    "built": true,
+    "canaries": [
+      {
+        "canary": "arena/bad/tutorial/002_badDef",
+        "kernel": "con-leche",
+        "knownAccept": false,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/047_inductBadNonSort2",
+        "kernel": "con-leche",
+        "knownAccept": false,
+        "status": "decline"
+      },
+      {
+        "canary": "arena/bad/tutorial/002_badDef",
+        "kernel": "leanchecker",
+        "knownAccept": true,
+        "status": "reject"
+      },
+      {
+        "canary": "arena/bad/tutorial/047_inductBadNonSort2",
+        "kernel": "leanchecker",
+        "knownAccept": false,
+        "status": "reject"
+      }
+    ],
+    "canarySet": [
+      "arena/bad/tutorial/002_badDef",
+      "arena/bad/tutorial/047_inductBadNonSort2",
+      "trust-char/absent"
+    ],
+    "exportOk": true,
+    "replay": [
+      {
+        "kernel": "leanchecker",
+        "lineage": "lean",
+        "status": "accept"
+      },
+      {
+        "kernel": "con-leche",
+        "lineage": "con",
+        "status": "decline"
+      }
+    ]
+  },
+  "verdict": "fail"
+}
