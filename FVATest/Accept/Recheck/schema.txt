@@ -1,0 +1,35 @@
+U41/U42 acceptance data — neutral contract projections, no production implementation read.
+
+adapter-fva.jsonl / adapter-consumers.jsonl: actual C13 adapter profile's ordered rules on Obs
+(schema = fvaRecheck/FvaRecheckTest/Accept/schema.txt). Expected exact Status. Adapter profile
+settings in profile-{fva,consumers}.jsonl are subset projections from the contract; generated
+pin digests and measured caps are checked in production, not guessed here.
+
+reports.jsonl: use a fully valid FVA Report for all non-recheck Pass clauses. Replace only
+report fields supplied (exportOk, selected, replay, canarySet, known, canaries, kernelMode).
+Expected replayPass/checkerPass = C11 conjunctions, tags = set of issue families; compare rc,
+text/JSON projections, typed counts, decline detail and knownAccept membership. Outcome-only
+cases test adapter conversion before any verdict construction, including infra bundle.
+
+plumbing.jsonl: C12 fixture operations/relations (synthetic private copies; no changes to
+shared installations). "pinChecksPass:true" in verdict-key relation isolates key coverage
+with pins stubbed green; the actual stale-olean/invalid pin case separately must refuse reuse.
+A fixture operation is not an implementation command or a portable exploit. Compiled-file
+plant = a benign different build; source and all non-target files stay unchanged. Restore
+cases compare path inventory + bytes across every local build root.
+
+legacy-pins.json: pre-U38 outcome inventory from scripts/test-trust's pinned table and
+scripts/test-subjects' rows, plus A2 init and matrix requirements. $tmp arguments refer to
+those scripts' existing fixtures, not paths to create literally. Added cases may extend this
+inventory; none of these outcomes may move (contract A2). The unchanged scripts grade them.
+
+scripts/test-accept-recheck --group U41 --record DIR: run on the pinned proof host (builds,
+trust and fetches); A2 suites each start with separate private cache. Set
+FVA_ACCEPT_CANARY_CACHE_VAR to the actual fva private-cache environment variable (U38 does
+not name it). A file census proves that location was used, not a real/cached/missing launch
+count; the latter is a U41 P5 measurement. FVA_ACCEPT_FVA may point to a prebuilt fva.
+A4 uses a private copy of the caller's pinned sysroot (normal PATH resolution), checks the
+CLI error and empty proof manifest; API spy cases grade zero actual launches/cache lookups.
+A5 production CLI uses the existing pinned #15704 false canary; its actual leanchecker
+accept / con-leche reject and known-pair controls are pinned by the pre-U38 suite/matrix.
+The separate pinned test-profile A5 launch control is owned by MAIN (no production override).
