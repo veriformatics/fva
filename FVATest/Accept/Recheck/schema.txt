@@ -33,3 +33,34 @@ CLI error and empty proof manifest; API spy cases grade zero actual launches/cac
 A5 production CLI uses the existing pinned #15704 false canary; its actual leanchecker
 accept / con-leche reject and known-pair controls are pinned by the pre-U38 suite/matrix.
 The separate pinned test-profile A5 launch control is owned by MAIN (no production override).
+
+A3 (U42) — consumer-cases.jsonl names the exact producers/artifacts/digest authorities;
+producer vectors are deliberately absent until captured from those pinned tools. No guessed
+sha256 or per-kernel verdict. consumer-policy.jsonl = controls run through the actual tagged
+package policy in the external harness (including the positive cases). Compare each ID+Bool.
+adapter-consumers.jsonl + profile-consumers.jsonl = C13 table/settings checks in that harness.
+
+Proof-host evidence directory (FVA_ACCEPT_A3_DIR for U42 group):
+  release.json = {version,tag,peeledCommit,packageTree,toolchain,artifacts:{fvdep:{sha256},fvapi:{sha256}}}
+  consumer/lake-manifest.json = actual external consumer's Lake lock (git dependency, pinned tag
+    and peeled commit, subDir=fvaRecheck; no path shadow). Harness lakefile requires the same tag.
+  fvdep.export, fvapi.export = exact original bytes, pinned from the producer's shipped receipt /
+    replay JSON respectively. Producer artifacts must be independently verified and licensed
+    before publication; no private-library declarations. The comparator uploads nothing.
+  fvapi-producer-replay.json = cited producer's actual replay JSON (exports.solution_sha256).
+  {tool}.oracle.json = {tool, producerRevision, artifact, exportSha256, pass: Bool,
+     runs:[{kernel,status:"accept"|"reject"|"decline"|"crash"|"timeout",detail:String,rc:Nat|null}]}
+    normalized from that producer's independent observed vector (fvdep IDs mapped as C2/C13;
+    detail empty if producer has no detail; null rc only where not recorded). fvdep's oracle
+    digest must be extracted from the actual shipped receipt by the producer harness (receipt
+    format not specified in U38); no synthetic replacement or guessed digest.
+  {tool}.actual.json = {tool,exportSha256,pass,runs,controls:[{id,pass:Bool}]} from a fresh call on
+    the actual consumer package at that tag, not copied from oracle. All IDs/fields graded;
+    missing/duplicate/extra rows or mismatched proof digest fail. Actual rc required where oracle
+    records one. The comparator checks relation, not producer provenance or proof execution;
+    those are the independent captured runs + C14's release check.
+
+U43 group = C1 --released + scheduled Bustools both modes with a private cold canary cache.
+C16 doc projections in docs-close.jsonl; J2Wasm receipt, mutation sweep and doc review MAIN's
+phase-close tasks. Heavy groups U41/U43 are acceptance receipts, not a second per-commit gate
+of the already-existing heavy trust/subject/init steps; MAIN owns the merged activation list.
