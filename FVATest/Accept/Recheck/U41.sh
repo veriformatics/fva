@@ -2,7 +2,6 @@
 # shellcheck disable=SC2154 # globals supplied by scripts/test-accept-recheck
 # U41: real CLI + existing A2 suites, on the pinned proof host only. No production pin override.
 fva=${FVA_ACCEPT_FVA:-$root/.lake/build/bin/fva}
-cache_var=${FVA_ACCEPT_CANARY_CACHE_VAR:-}
 package_ready() {
 	[[ -s $root/fvaRecheck/lakefile.toml ]] || { echo 'missing fvaRecheck package'; return 2; }
 }
@@ -12,14 +11,9 @@ binary_ready() {
 	command -v jq >/dev/null || return 2
 }
 private_cache() {
-	# The caller names the production cache knob, which U38 does not spell. Ignoring it cannot pass.
 	local dest=$1
-	[[ $cache_var =~ ^FVA_[A-Z0-9_]*CACHE[A-Z0-9_]*$ ]] || {
-		echo 'FVA_ACCEPT_CANARY_CACHE_VAR must name the private canary cache setting' >&2
-		return 2
-	}
 	mkdir -m 700 "$dest" || return 2
-	printf '%s=%s\n' "$cache_var" "$dest"
+	printf 'FVA_CANARY_CACHE=%s\n' "$dest"
 }
 cache_used() {
 	local n
@@ -138,7 +132,7 @@ mode_off() {
 	# Trusted, committed Clean fixture only; --no-sandbox is the contract's explicit off mode.
 	local setting rc
 	cli_json U41.off 0 off --no-sandbox --known "$work/false-known.tsv" || return $?
-	setting="$cache_var=$work/cache-U41.off"
+	setting="FVA_CANARY_CACHE=$work/cache-U41.off"
 	clean_trust "$setting" --no-sandbox --canary-set "$work/false.tsv" --known "$work/false-known.tsv" \
 		>"$record/U41.off.plain" 2>"$record/U41.off.stderr"
 	rc=$?

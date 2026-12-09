@@ -24,10 +24,10 @@ those scripts' existing fixtures, not paths to create literally. Added cases may
 inventory; none of these outcomes may move (contract A2). The unchanged scripts grade them.
 
 scripts/test-accept-recheck --group U41 --record DIR: run on the pinned proof host (builds,
-trust and fetches); A2 suites each start with separate private cache. Set
-FVA_ACCEPT_CANARY_CACHE_VAR to the actual fva private-cache environment variable (U38 does
-not name it). A file census proves that location was used, not a real/cached/missing launch
-count; the latter is a U41 P5 measurement. FVA_ACCEPT_FVA may point to a prebuilt fva.
+trust and fetches); A2 suites each start with a separate fresh directory assigned directly
+to FVA_CANARY_CACHE (unset defaults to .cache/canaries/results). A file census proves that
+location was used, not a real/cached/missing launch count; the latter is a U41 P5 measurement.
+FVA_ACCEPT_FVA may point to a prebuilt fva.
 A4 uses a private copy of the caller's pinned sysroot (normal PATH resolution), checks the
 CLI error and empty proof manifest; API spy cases grade zero actual launches/cache lookups.
 A5 production CLI uses the existing pinned #15704 false canary; its actual leanchecker
