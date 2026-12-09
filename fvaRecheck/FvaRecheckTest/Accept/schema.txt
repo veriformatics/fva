@@ -46,3 +46,113 @@ rules.jsonl
 The U39 vector counts are policy=90, coverage=40, rules=139. A fixed seed is not needed for
 these named finite cases; C2-C4 all-input properties remain the kernel's proof obligations.
 C4 scale (v2.1) and the existing regex differential are separate checks in lake test.
+
+U40 — runner / glue vectors. All inputs are neutral typed data, not an API signature or
+production pin override. A driver constructs isolated fixture state; live launcher C7 is separate.
+
+profile.jsonl (C5)
+  Request fields = contract Interface. @root denotes a private fixture directory, substituted
+  in filesystem paths only. Paths need not exist for validate. Policy / Rule reuse U39 grammar.
+  Kernel.exe and pin.path = {kind: "sysrootRelative"|"absolute", path: String};
+  pins = [{path: Path, sha256: String}]. argv = [[Piece]], config = [Piece] | null;
+  Piece = {kind: "lit", value: String} | {kind: "exportPath"|"configPath"}.
+  Limits numeric fields = decimal Nat strings (arbitrary precision; 2^128 controls past host max);
+  graceMs = decimal Nat string | null, stack = "default"|"unlimited".
+  Envs = [[key,value]], capture = "split"|"merged". Jobs = JSON Nats.
+  Profile = {kernels, proofJobs, canaryJobs}. Export = {path,sha256}|null.
+  Canaries = {files:[{name,sha256,path}],known:[[kernel,canary]],cache:path|null}|null.
+  Request = {sysroot,profile,selected,export,policy,canaries,mode,work}.
+  In U40 profile Rule.Detail.cutLast = String|null (null absent; "" explicit empty literal);
+  U39 pure classifier treats "" as no cut, independent of validity at the Request boundary.
+  input = {request}; expected = {problems:[{scope,code,subject}],outcome?:"invalid",launches?:0}.
+  Codes/subjects are semantic labels (e.g. limit-zero, b:proof.deadlineMs), not frozen spelling
+  of implementation enums. Driver projects actual structured Problem code+subject; no free-form
+  error-substring or expected-only return. Compare all violated predicates (inside a kernel's
+  group order unspecified; duplicate-victim reporting not prescribed). Cross-group order must
+  be profile -> kernels in profile order -> selection -> policy -> canaries; export digest
+  has its own single-problem cases. Valid rows grade validate only; invalid rows also recheck
+  with spy, zero launches. No file hash checks required during validate.
+  Readings to confirm: "empty prefix" includes prefixAny literal and digitsBetween pre, not
+  digitsBetween suf; decline rule selecting lastWith includes both tests and detail source.
+  One env-key-NUL problem suffices (not two redundant diagnostics); empty required/optional
+  inputs allowed unless C5 says otherwise. No reliance on invalid-pattern interpretation of "|".
+
+records.jsonl (C8 End)
+  input = {supervisorRc: Nat, STATUS: hex, SUP: hex, ERR: hex} — exact raw file bytes;
+  expected = {end: End except setup/protocol messages graded separately, status: Status|null,
+  messageEquals?: String, messageContains?: String}. Apply classifier's [0]->accept,
+  [1]->reject, [2]->decline(""), otherwise crash rules. SUP timeout diagnostic with rc
+  124/137 wins over any STATUS contents; with another rc = protocol (contradiction rule).
+  Valid other JSON records (child-pid) do not supply an exit-code. A complete final record
+  does not need a trailing LF under C8's "record" reading. Wordings for setup without ERR
+  are not pinned except that its message contains the supervisor rc.
+
+stream.jsonl (C8 Stream)
+  input = {out: hex,err: hex,keepBytes: Nat,outputBytes: Nat,capture}; inputs are full files
+  after capture, not live writes. expected = {out: Stream+total,err: Stream+total};
+  Stream+total = {bytes: hex, total: Nat, complete: Bool}. Exact file cap is incomplete.
+
+provenance.jsonl (C8 v2.1)
+  input as rules.jsonl; expected = {status: Status|null, provenance: {kind:"rule",index: Nat}
+  | {kind:"noRule"|"above128"} | {kind:"end",end: End.kind}}. Index is zero-based.
+
+runner.jsonl and cache.jsonl (C6/C9/A4/A5)
+  input.steps = [{request,files,replies,fault?,cacheMutation?}]; expected = [Outcome projections]
+  in invocation order. Each row gets a unique private @root; steps retain only its named cache
+  across invocations. Create/replace each step's fixture files, delete omitted fixture-owned
+  input/sysroot files. File = {path,bytes:hex,executable:Bool}; inert contents for spy tests.
+  Fault = {kind:"hash-error"|"stage-copy-error",path}: deterministic test IO failure at that
+  operation (not a production path/pin override). CacheMutation = "malformed"|"partial"|
+  "otherVersion"|"wrongKey": alter the just-written cache record to that state using the actual
+  codec where needed; partial = incomplete record bytes. Steps without faults use actual IO.
+  Reply = {phase:Phase,kernel,observation:Obs+metadata} | {phase,kernel,error:"launch"};
+  Phase = {kind:"proof"}|{kind:"canary",name}; Observation includes supplied kernel,lineage,
+  end,out+total,err+total,wallMs. Prepared identity/digests come from the runner, not the reply.
+  Spy returns keyed replies only on launch (unused scripted responses when cached allowed);
+  unexpected launch fails. Its asserted invariants: pin checks precede cache/launch; staged
+  file contents/digest equal the requested export/canary, not the unstaged caller path; proof
+  copies reused across kernels. Do not constrain OS completion order of parallel runs.
+  Attempt projection = {phase,kernel,source:"run"|"cached",status:Status|null}; compare exact
+  order (proof selection order, then canary-major/selection). Cached attempt has status alone
+  (no invented exit code, output or wall). Outcome projection = {outcome:"invalid"|"infra"|
+  "checked",attempts?,causes?,pass?,covered?:Bool|null,launches,cacheReads?,cacheWrites?,
+  pinHashes?,proofStageCopies?,canaryStageCopies?,rendering?}. Null covered = no canary request;
+  false = requested but uncovered. No policy verdict on infra. Cause projection = {kind,kernel?,
+  phase?,path?}; match semantic cause/path, not message spelling. Counts refer to actual events
+  observed in the test (instrument IO for hash, stage and cache counts); zero means zero, not
+  merely an absent result. Rendering: relational placeholders <export>/<config> mean actual
+  staged relative paths taken from the prepared invocation; compare every argv element and
+  config byte, and its observed SHA-256. Stable install/stage throughout each invocation.
+
+matrix.jsonl (Interface/C6)
+  input = {request,files,replies,specimens:[{name,kind:"bad"|"good",sha256,path}]}; reuse request
+  sysroot/profile/selected/mode/work, not its policy. Expected rows = exact multiset by
+  (kernel,canary), each with kind and status: Status|"missing"; or infra before any launch.
+
+identity.jsonl (C9)
+  input = {left,right}: prepared identity fields, not precomputed keys. Fields: runnerVersion,
+  sourceKey,kernel,lineage,exe,pins[{path,sha256}],argv (symbolic strings),configBytes(hex|null),
+  env (ordered pairs),limits,capture,mode,launcher[{name,path,version,sha256}],rules (ordered),
+  canarySha256 (for cache key, not identity). Feed the same production identity/key encoding with
+  synthetic prepared inputs; no copied implementation encoding. expected = {sameIdentity:Bool,
+  sameCacheKey:Bool}. Pairs mutate one field or test a length-boundary collision; arbitrary
+  prepared fields need not constitute a launchable Request. Cache scenario separately checks
+  work-directory independence, kind-specific limits, canary digest and known-pair changes.
+
+bundle.jsonl (C10)
+  input = {requested,outcome,verdict,roots:{temp,root,home},attempts,causes?,missingCanaries,
+  callerFiles}. Attempts carry proof/canary metadata, prepared context, status, mode, capture,
+  end/out/err/identity/digest/limit/wall/provenance; cached attempts have status only.
+  expected.written=false => absent output dir; otherwise requiredFiles + absentFiles where
+  named, manifestColumns prefix (additive columns allowed after named ones), exact proof row
+  projection, canaryColumns and row projection, exactOutputBytes on non-scrubbed fixtures;
+  contextFields = semantic items required per real attempt, not a frozen context.tsv layout;
+  cacheHasNoObservation = no invented fields for cached rows (null end or dash as encoding);
+  mustNotContain = raw synthetic temp/root/home literals absent from every text file;
+  escapeTsvControls = fields round-trip escaped tabs/newlines without producing extra physical
+  rows or delimiters; no escape spelling frozen. No cap wall/RSS estimate inferred.
+
+Consumer adapter vectors live at FVATest/Accept/Recheck/adapter-{fva,consumers}.jsonl:
+  input = {tool,kernel,obs:Obs}; expected = Status. Grade actual adapter's rules (not a second
+  constructed table). Discrete observations only; real C13 replay vectors/regex differential
+  and selected settings remain the production-profile tests.

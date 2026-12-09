@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# fva's kernel pins (docs/contracts/U38-recheck.md C6; fva's profile reads them, U41): per
+# platform, each bundled kernel's executable + the toolchain libraries it loads (ELF NEEDED entries
+# resolved through its RUNPATH inside the toolchain, recursively), sha256 per file, from the
+# official Lean release tarballs of lean-toolchain's version → trust/kernel-pins.tsv. Generation
+# fetches the two tarballs (sha256-pinned below; a toolchain bump refreshes them from the release's
+# asset digests) into .tools/dl and needs zstd + readelf. --check (per commit): the table's
+# version = lean-toolchain's, every kernel has its executable row on every platform, and this
+# host's rows match the installed toolchain (lean --print-prefix).
+# Usage: scripts/make-kernel-pins [--check]
+# FVA_KERNEL_SYSROOT / FVA_KERNEL_PLATFORM (--check) = another sysroot / platform (test-checks).
+# rc 0 ok, 1 a mismatch, 2 setup.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+kernels=(leanchecker leanchecker-paranoid lean4lean nanoda_bin con-leche con-ron)
+platforms=(x86_64 aarch64)
+table=${FVA_KERNEL_PINS:-trust/kernel-pins.tsv}
+version=$(sed -n 's/^leanprover\/lean4:v//p' lean-toolchain)
+[[ -n $version ]] || {
+	echo "make-kernel-pins: no version in lean-toolchain"
+	exit 2
+}
+pinned=4.35.0
+declare -A asset=([x86_64]=lean-$version-linux.tar.zst [aarch64]=lean-$version-linux_aarch64.tar.zst)
+declare -A tarsha=(
+	[x86_64]=7289597a44543246c9227b8cae501767e095ce17f6d448b95fc4a8dc97268f6d
+	[aarch64]=c8f0f8a3920e839718b1343e6781fd80a3e9b1024fbcd7078eb30f54e806b028
+)
+if [[ ${1:-} == --check ]]; then
+	[[ -f $table ]] || {
+		echo "make-kernel-pins: $table is missing"
+		exit 2
+	}
+	bad=0
+	have=$(sed -n 's/^# version \([^ ]*\).*/\1/p' "$table")
+	[[ $have == "$version" ]] || {
+		echo "make-kernel-pins: $table is for Lean '$have', lean-toolchain says $version"
+		bad=1
+	}
+	for p in "${platforms[@]}"; do
+		for k in "${kernels[@]}"; do
+			awk -F'\t' -v p="$p" -v k="$k" '$1 == p && $2 == k && $3 == "bin/" k { f = 1 } END { exit !f }' "$table" ||
+				{
+					echo "make-kernel-pins: $table lacks $k's executable on $p"
+					bad=1
+				}
+		done
+	done
+	plat=${FVA_KERNEL_PLATFORM:-$(uname -m)}
+	sysroot=${FVA_KERNEL_SYSROOT:-$(lean --print-prefix 2>/dev/null)}
+	[[ -n $sysroot && -d $sysroot ]] || {
+		echo "make-kernel-pins: no toolchain (lean --print-prefix)"
+		exit 2
+	}
+	rows=0
+	while IFS=$'\t' read -r p k f d; do
+		[[ $p == "$plat" ]] || continue
+		rows=$((rows + 1))
+		got=$(sha256sum "$sysroot/$f" 2>/dev/null | cut -c1-64)
+		[[ $got == "$d" ]] || {
+			echo "make-kernel-pins: $k: $sysroot/$f is '$got', pinned $d"
+			bad=1
+		}
+	done < <(grep -v '^#' "$table")
+	((rows)) || {
+		echo "make-kernel-pins: $table holds no row for $plat"
+		bad=1
+	}
+	((bad)) || echo "gate-note: $rows $plat pins match $sysroot"
+	exit "$bad"
+fi
+[[ $version == "$pinned" ]] || {
+	echo "make-kernel-pins: the tarball digests are for $pinned; refresh them for $version"
+	exit 2
+}
+if ! command -v readelf >/dev/null || ! command -v zstd >/dev/null; then
+	echo "make-kernel-pins: needs readelf + zstd"
+	exit 2
+fi
+tmp=$(mktemp -d) || exit 2
+trap 'rm -rf "$tmp"' EXIT
+# relpath under root → it + every toolchain library it loads, recursively
+closure() {
+	local root=$1 f d rp lib p cand found
+	local -a queue=("$2") dirs
+	local -A seen=()
+	while ((${#queue[@]})); do
+		f=${queue[0]}
+		queue=("${queue[@]:1}")
+		[[ -n ${seen[$f]:-} ]] && continue
+		seen[$f]=1
+		echo "$f"
+		d=$(dirname "$f")
+		rp=$(readelf -d "$root/$f" | sed -n 's/.*(RUNPATH).*\[\(.*\)\]/\1/p; s/.*(RPATH).*\[\(.*\)\]/\1/p')
+		while IFS= read -r lib; do
+			found=
+			IFS=: read -ra dirs <<<"$rp"
+			for p in "${dirs[@]}"; do
+				p=${p//\$ORIGIN/$d}
+				cand=$(realpath -m -s --relative-to="$root" "$root/$p/$lib")
+				if [[ $cand != ../* && -f $root/$cand ]]; then
+					found=$cand
+					break
+				fi
+			done
+			[[ -n $found ]] && queue+=("$found")
+		done < <(readelf -d "$root/$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+	done
+}
+mkdir -p .tools/dl || exit 2
+{
+	echo "# version $version (scripts/make-kernel-pins: the official release tarballs)"
+	for p in "${platforms[@]}"; do echo "# $p ${asset[$p]} ${tarsha[$p]}"; done
+	echo "# platform	binary	path	sha256"
+} >"$tmp/table"
+for p in "${platforms[@]}"; do
+	f=.tools/dl/${asset[$p]}
+	if [[ ! -f $f ]]; then
+		curl -fsSL -o "$f.part" "https://github.com/leanprover/lean4/releases/download/v$version/${asset[$p]}" &&
+			mv "$f.part" "$f" || exit 2
+	fi
+	echo "${tarsha[$p]}  $f" | sha256sum -c --quiet - || {
+		echo "make-kernel-pins: sha256 mismatch for $f"
+		exit 2
+	}
+	mkdir "$tmp/$p" && tar -I zstd -xf "$f" -C "$tmp/$p" --strip-components=1 || exit 2
+	for k in "${kernels[@]}"; do
+		[[ -f $tmp/$p/bin/$k ]] || {
+			echo "make-kernel-pins: $p has no bin/$k"
+			exit 2
+		}
+		while IFS= read -r rel; do
+			printf '%s\t%s\t%s\t%s\n' "$p" "$k" "$rel" "$(sha256sum "$tmp/$p/$rel" | cut -c1-64)"
+		done < <(closure "$tmp/$p" "bin/$k")
+	done >>"$tmp/table"
+	rm -rf "${tmp:?}/$p"
+done
+mv "$tmp/table" "$table"
+echo "make-kernel-pins: $(grep -vc '^#' "$table") pins → $table"

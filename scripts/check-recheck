@@ -6,7 +6,10 @@
 # - lake-manifest.json = no packages; lakefile version = MAJOR.MINOR.PATCH;
 # - a released version never changes: when the remote holds tag fvaRecheck-v<version>, its
 #   fvaRecheck/ tree = this one's (tracked + unignored files); no such tag → pass + note;
-# - a copy of the package alone (no other package, the pinned toolchain) builds every default
+# - the source key in every run identity is current + lists every runtime module (C9:
+#   scripts/make-recheck-key --check);
+# - (not --static) fva's kernel pins match the installed toolchain (C6: scripts/make-kernel-pins
+#   --check), then a copy of the package alone (no other package, the pinned toolchain) builds every default
 #   target, proofs included, under --wfail and passes lake test.
 # Usage: scripts/check-recheck [--static] [DIR]  (--static: all but the build; DIR = fvaRecheck)
 # FVA_RECHECK_REMOTE = the remote the tag is read from (default: the public fva repository).
@@ -115,7 +118,19 @@ else
 		fail "$tag is released and $prefix/ changed since: bump version in $prefix/lakefile.toml"
 	fi
 fi
+scripts/make-recheck-key --check "$dir"
+case $? in
+0) ;;
+1) bad=1 ;;
+*) exit 2 ;;
+esac
 ((static)) && exit "$bad"
+scripts/make-kernel-pins --check
+case $? in
+0) ;;
+1) bad=1 ;;
+*) exit 2 ;;
+esac
 # a copy of the package alone: the pinned toolchain (elan reads its lean-toolchain), no other package
 mkdir -p "$tmp/pkg" || exit 2
 (cd "$dir" && printf '%s\0' "${files[@]}" | xargs -0 cp --parents -t "$tmp/pkg") || exit 2
