@@ -1,0 +1,353 @@
+#!/usr/bin/env bash
+# U41 legacy trust/report boundary (C11/C12); compare stable fields, allow additive JSON fields.
+# 0 pass / 1 assertion / 2 setup or infrastructure / 3 CLI crash or outer time limit.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+root=$PWD
+export PATH="$root/.tools/bin:$PATH" LC_ALL=C
+unset FVA_TRUST_BUNDLE FVA_TRUST_EXPORT
+started=$SECONDS
+gold=$root/FVATest/TrustChar
+setup() {
+	echo "test-trust-char: setup: $*" >&2
+	exit 2
+}
+for tool in lake jq timeout bwrap sha256sum; do
+	command -v "$tool" >/dev/null || setup "missing $tool"
+done
+mkdir -p .cache || setup 'cannot create .cache'
+work=$(mktemp -d "$root/.cache/trust-char.XXXXXX") || setup 'cannot make work dir'
+trap 'rm -rf "$work"' EXIT
+scripts/fetch-canaries || setup 'cannot fetch the pinned canaries'
+lake build fva FVATest.Cheats.StrEq FVATest.Cheats.Sorry >"$work/build.log" 2>&1 || {
+	tail -20 "$work/build.log" >&2
+	setup 'fixture build failed'
+}
+fva=$root/.lake/build/bin/fva
+[[ -x $fva ]] || setup 'missing fva'
+failures=()
+checks=0
+runs=0
+bad() {
+	failures+=("$*")
+	printf 'test-trust-char: FAIL %s\n' "$*" >&2
+}
+ok() {
+	printf 'test-trust-char: ok %s\n' "$*"
+	((checks += 1))
+}
+capture() { # LABEL EXPECTED_RC CMD …, stdout/stderr separate; positive controls are real CLI runs.
+	local label=$1 wanted=$2 begin=$SECONDS rc
+	shift 2
+	((runs += 1))
+	timeout -k 10s 360s "$@" >"$work/$label.stdout" 2>"$work/$label.stderr"
+	rc=$?
+	printf '%s\n' "$rc" >"$work/$label.rc" || setup 'cannot record exit status'
+	printf 'test-trust-char: %s rc=%s (%ss)\n' "$label" "$rc" "$((SECONDS - begin))"
+	if ((rc == 124 || rc >= 128)); then
+		tail -10 "$work/$label.stderr" >&2
+		echo "test-trust-char: $label: CLI crash/time limit (rc $rc)" >&2
+		exit 3
+	fi
+	if ((rc == 126 || rc == 127)); then
+		tail -10 "$work/$label.stderr" >&2
+		setup "$label: cannot execute command (rc $rc)"
+	fi
+	if ((rc != wanted)); then
+		tail -5 "$work/$label.stdout" "$work/$label.stderr" >&2
+		if ((rc == 2 && wanted != 2)); then setup "$label: CLI reported setup/infrastructure failure"; fi
+		bad "$label: expected rc $wanted, got $rc"
+	else
+		ok "$label.rc"
+	fi
+}
+compare() { # LABEL EXPECTED ACTUAL (normalization happens before this comparison)
+	local label=$1 want=$2 actual=$3
+	[[ -f $want ]] || setup "missing golden for $label"
+	if cmp -s "$want" "$actual"; then
+		ok "$label"
+	else
+		diff -u --label "expected/$label" --label "observed/$label" "$want" "$actual" || true
+		bad "$label: legacy capture changed"
+	fi
+}
+json_report() { # LABEL GOLDEN
+	local label=$1
+	if ! jq -eS --arg set "${3:-}" --arg known "${4:-}" -f "$gold/report.jq" "$work/$label.stdout" >"$work/$label.json"; then
+		bad "$label: invalid JSON report"
+	else
+		compare "$label.json" "$gold/json/$2.json" "$work/$label.json"
+	fi
+}
+text_labels() { # LABEL SET KNOWN (literal paths in direct, unscrubbed output)
+	if grep -qF -- "known-false exports, $2; known acceptances $3)" "$work/$1.stdout"; then
+		ok "$1.input-labels"
+	else
+		bad "$1: canary/known input labels changed"
+	fi
+}
+text_report() { # LABEL INPUT GOLDEN (also used for report.txt in a bundle)
+	local label=$1
+	if ! awk -f "$gold/text.awk" "$2" >"$work/$label.text"; then
+		bad "$label: cannot read text report"
+	else
+		compare "$label.text" "$gold/text/$3.txt" "$work/$label.text"
+	fi
+}
+bad1=arena/bad/tutorial/002_badDef
+bad2=arena/bad/tutorial/047_inductBadNonSort2
+good=arena/good/tutorial/001_basicDef
+absent=trust-char/absent
+set=trust/canaries/set.tsv
+awk -F '\t' -v a="$bad1" -v b="$bad2" '$1 == a || $1 == b' "$set" >"$work/bad.tsv" || setup 'cannot read set.tsv'
+awk -F '\t' -v n="$good" '$1 == n' "$set" >"$work/good.tsv" || setup 'cannot read set.tsv'
+[[ $(wc -l <"$work/bad.tsv") == 2 && $(wc -l <"$work/good.tsv") == 1 ]] || setup 'sample rows missing'
+cat "$work/bad.tsv" "$work/good.tsv" >"$work/present.tsv" || setup 'cannot write set'
+while IFS=$'\t' read -r name sha kind; do
+	[[ $kind == bad || $kind == good ]] || setup "unexpected kind in sample $name"
+	hash=$(sha256sum ".cache/canaries/$name.ndjson") || setup "cannot hash $name"
+	[[ ${hash%% *} == "$sha" ]] || setup "sample $name off its pin"
+done <"$work/present.tsv"
+[[ ! -e .cache/canaries/$absent.ndjson ]] || setup 'missing-canary fixture unexpectedly present'
+# A known-pair annotation on a rejecting ordinary input exercises the JSON flag without any extra acceptance.
+printf 'leanchecker\t%s\tcharacterization metadata\n' "$bad1" >"$work/known.tsv" || setup 'cannot write known table'
+: >"$work/empty.tsv" || setup 'cannot write empty set'
+cat "$work/bad.tsv" >"$work/missing.tsv" || setup 'cannot write missing set'
+printf '%s\t%064d\tbad\n' "$absent" 0 >>"$work/missing.tsv" || setup 'cannot append missing row'
+cat "$work/good.tsv" >>"$work/missing.tsv" || setup 'cannot append good row'
+base=(trust . --spec-module FVATest.Cheats.StrEq.Spec --root-module FVATest.Cheats.StrEq --subject FVATest.Cheats.StrEq.Impl)
+sorry=(trust . --spec-module FVATest.Cheats.Sorry.Spec --root-module FVATest.Cheats.Sorry)
+opts=(--canary-set "$work/present.tsv" --known "$work/known.tsv" --kernel-limit 97 --canary-limit 117)
+missing=(--canary-set "$work/missing.tsv" --known "$work/known.tsv" --kernel-limit 97 --canary-limit 117)
+# These limits are nondefault but ample for the small proofs. No wall-time assertions.
+capture pass-json 0 "$fva" "${base[@]}" "${opts[@]}" --json
+json_report pass-json pass-json "$work/present.tsv" "$work/known.tsv"
+capture pass-text 0 "$fva" "${base[@]}" --canary-set "$work/present.tsv" --known "$work/known.tsv" \
+	--kernel-limit 0097 --canary-limit 0117
+text_report pass-text "$work/pass-text.stdout" pass-text
+text_labels pass-text "$work/present.tsv" "$work/known.tsv"
+capture fail-json 1 "$fva" "${sorry[@]}" "${missing[@]}" --json
+json_report fail-json fail-json "$work/missing.tsv" "$work/known.tsv"
+bundle=$work/fail-bundle
+exported=$work/fail-export.ndjson
+capture fail-text 1 env FVA_TRUST_BUNDLE="$bundle" FVA_TRUST_EXPORT="$exported" "$fva" "${sorry[@]}" "${missing[@]}"
+text_report fail-text "$work/fail-text.stdout" fail-text
+text_labels fail-text "$work/missing.tsv" "$work/known.tsv"
+# U29d already checks existence + scrubbing and no bundle on PASS. Pin legacy row shape + values here.
+if [[ -f $bundle/manifest.tsv ]]; then
+	if awk -F '\t' 'NR == 1 {print $1 FS $2 FS $3 FS $4 FS $5 FS $6; next}
+		NF < 6 || $2 == "" || $5 !~ /^[0-9]+$/ {exit 1}
+		{print $1 FS $3 FS $4}' "$bundle/manifest.tsv" >"$work/manifest.tsv"; then
+		compare bundle.manifest "$gold/manifest.tsv" "$work/manifest.tsv"
+	else
+		bad 'bundle.manifest: malformed legacy row'
+	fi
+else
+	bad 'bundle.manifest: absent'
+fi
+text_report bundle-report "$bundle/report.txt" fail-text
+if [[ -f $bundle/export.err ]]; then
+	ok bundle.export-err
+else
+	bad 'bundle.export-err: absent'
+fi
+# Compare the reported digest and size to the file copied by the documented export hook.
+if [[ -s $exported && -f $bundle/export.sha256 ]]; then
+	digest=$(sha256sum "$exported") || setup 'cannot hash export'
+	size=$(wc -c <"$exported") || setup 'cannot size export'
+	printf '%s  export.ndjson (%s bytes)\n' "${digest%% *}" "$size" >"$work/export-digest" || setup 'cannot record export digest'
+	compare bundle.export "$work/export-digest" "$bundle/export.sha256"
+else
+	bad 'bundle.export: missing exported bytes or digest'
+fi
+capture paranoid-json 0 "$fva" "${base[@]}" "${opts[@]}" --paranoid --no-sandbox --json
+json_report paranoid-json paranoid-json "$work/present.tsv" "$work/known.tsv"
+capture paranoid-text 0 "$fva" "${base[@]}" "${opts[@]}" --paranoid
+text_report paranoid-text "$work/paranoid-text.stdout" paranoid-text
+text_labels paranoid-text "$work/present.tsv" "$work/known.tsv"
+# Matrix reads the installed root's set.tsv; use a private copied binary + three ordinary specimens,
+# not a temporary edit of the working tree's pinned canary data. Prove root isolation on empty first.
+mdir=$work/matrix-root
+mkdir -p "$mdir/.lake/build/bin" "$mdir/trust/canaries" "$mdir/.cache/canaries" || setup 'cannot make matrix fixture'
+cp --reflink=auto "$fva" "$mdir/.lake/build/bin/fva" || setup 'cannot copy matrix binary'
+cp lean-toolchain lakefile.toml lake-manifest.json "$mdir/" || setup 'cannot copy matrix pins'
+cp "$work/known.tsv" "$mdir/trust/canaries/known.tsv" || setup 'cannot copy matrix known table'
+: >"$mdir/trust/canaries/set.tsv" || setup 'cannot write matrix set'
+while IFS=$'\t' read -r name _sha _kind; do
+	cp --parents ".cache/canaries/$name.ndjson" "$mdir" || setup 'cannot copy matrix specimen'
+done <"$work/present.tsv"
+cd "$mdir" || setup 'cannot enter matrix fixture'
+mfva=$mdir/.lake/build/bin/fva
+# A short outer cap prevents a full matrix if a future binary stops using its installed root.
+capture matrix-empty 2 timeout -k 5s 20s "$mfva" trust-matrix --canary-limit 1
+if [[ $(<"$work/matrix-empty.rc") == 2 && ! -s $work/matrix-empty.stdout ]] &&
+	grep -qF 'fva trust-matrix: no pinned canaries' "$work/matrix-empty.stderr"; then
+	ok matrix-empty.no-rows
+else
+	bad 'matrix-empty: isolated empty root not established; will not launch the matrix'
+	exit 1
+fi
+cp "$work/present.tsv" trust/canaries/set.tsv || setup 'cannot set matrix inputs'
+capture matrix-present 0 "$mfva" trust-matrix --canary-limit 117
+cp "$work/missing.tsv" trust/canaries/set.tsv || setup 'cannot set missing matrix input'
+capture matrix-missing 1 "$mfva" trust-matrix --canary-limit 117
+cd "$root" || setup 'cannot return to repo root'
+# The committed full status table is already the oracle (A2); do not duplicate those expectations.
+awk -F '\t' -v a="$bad1" -v b="$bad2" -v g="$good" 'NR > 1 && ($2 == a || $2 == b || $2 == g) {
+	print $1 FS $2 FS $3 FS $4
+}' trust/canaries/matrix.tsv | sort >"$work/matrix.expected" || setup 'cannot read matrix oracle'
+[[ $(wc -l <"$work/matrix.expected") == 18 ]] || setup 'matrix oracle does not hold 6 x 3 sample rows'
+matrix_projection() {
+	local label=$1
+	# C6 adds explicit missing rows (old CLI omitted them); C9 cache hits carry no wall time.
+	awk -F '\t' -v absent="$absent" -v mode="$label" '
+		NR == 1 {next}
+		$2 == absent && mode == "matrix-missing" {
+			if ($3 != "bad" || $4 != "missing" || ++missing[$1] != 1) bad=1
+			nmissing++; next
+		}
+		NF < 5 || ($5 != "-" && $5 != "" && $5 !~ /^[0-9]+$/) {bad=1; next}
+		{kernels[$1]=1; print $1 FS $2 FS $3 FS $4}
+		END {
+			if (nmissing && nmissing != 6) bad=1
+			for (k in missing) if (!(k in kernels)) bad=1
+			exit bad
+		}' "$work/$label.stdout" | sort >"$work/$label.rows"
+}
+for label in matrix-present matrix-missing; do
+	head -1 "$work/$label.stdout" | cut -f1-5 >"$work/$label.header" || setup 'cannot read matrix header'
+	compare "$label.header" "$gold/matrix.header" "$work/$label.header"
+	if matrix_projection "$label"; then
+		compare "$label.rows" "$work/matrix.expected" "$work/$label.rows"
+	else
+		bad "$label: malformed TSV row"
+	fi
+done
+# Usage/setup and limit parsing. The formerly unlimited value 0 is an intentional U41 change.
+capture bad-option 2 "$fva" "${base[@]}" --not-an-option
+capture bad-kernel-limit 2 "$fva" "${base[@]}" --kernel-limit x
+capture bad-canary-limit 2 "$fva" "${base[@]}" --canary-limit -1
+capture missing-kernel-limit 2 "$fva" "${base[@]}" --kernel-limit
+capture missing-canary-limit 2 "$fva" "${base[@]}" --canary-limit
+mkdir "$work/no-manifest" "$work/build-failure" || setup 'cannot make setup fixtures'
+cp lean-toolchain "$work/no-manifest/" || setup 'cannot copy toolchain pin'
+cp lean-toolchain "$work/build-failure/" || setup 'cannot copy toolchain pin'
+printf 'name = "absent"\n[[lean_lib]]\nname = "Absent"\n' >"$work/no-manifest/lakefile.toml" || setup 'cannot write lakefile'
+printf 'def x := 1\n' >"$work/no-manifest/Absent.lean" || setup 'cannot write fixture'
+capture missing-dir 2 "$fva" trust "$work/nonexistent" --spec-module Absent
+capture missing-manifest 2 "$fva" trust "$work/no-manifest" --spec-module Absent
+capture missing-module 2 "$fva" trust . --spec-module UnbuiltProbe.Spec
+printf 'name = "bad"\ndefaultTargets = ["Bad"]\n[[lean_lib]]\nname = "Bad"\n' >"$work/build-failure/lakefile.toml" || setup 'cannot write lakefile'
+printf 'def x : Nat := "a"\n' >"$work/build-failure/Bad.lean" || setup 'cannot write fixture'
+echo '{"version": "1.3.0", "packagesDir": ".lake/packages", "packages": [], "name": "bad", "lakeDir": ".lake"}' >"$work/build-failure/lake-manifest.json" || setup 'cannot write manifest'
+capture build-failure 1 "$fva" trust "$work/build-failure" --spec-module Bad --json
+json_report build-failure build-failure
+# Fault injection at the exporter process boundary only; forward all other calls to real bwrap.
+mkdir "$work/fail-export-bin" || setup 'cannot make failure fixture'
+real=$(command -v bwrap) || setup 'cannot resolve bwrap'
+{
+	echo '#!/usr/bin/env bash'
+	printf 'real=%q\nmarker=%q\n' "$real" "$work/export-intercepted"
+	cat <<'STUB'
+for arg; do
+	if [[ ${arg##*/} == leanexport ]]; then
+		printf 'exporter refused\n' >"$marker" || exit 2
+		echo 'characterization: exporter unavailable' >&2
+		exit 1
+	fi
+done
+exec "$real" "$@"
+STUB
+} >"$work/fail-export-bin/bwrap" || setup 'cannot write export fault fixture'
+chmod +x "$work/fail-export-bin/bwrap" || setup 'cannot make wrapper executable'
+capture export-failure 1 env PATH="$work/fail-export-bin:$PATH" FVA_TRUST_BUNDLE="$work/export-fail-bundle" \
+	"$fva" "${base[@]}" "${opts[@]}" --json
+json_report export-failure export-failure "$work/present.tsv" "$work/known.tsv"
+if [[ -f $work/export-intercepted ]] && grep -qx 'exporter refused' "$work/export-intercepted"; then
+	ok export-failure.intercepted
+else
+	bad 'export-failure: intended exporter fault did not fire'
+fi
+# trust --help is already captured by scripts/test-char; no standalone matrix-help pin.
+[[ -s $gold/diagnostics.tsv ]] || setup 'missing diagnostics'
+while IFS=$'\t' read -r label stream message; do
+	[[ -n $label && $stream =~ ^(stdout|stderr)$ && -n $message ]] || setup 'bad diagnostic golden'
+	if grep -qF -- "$message" "$work/$label.$stream"; then ok "$label.diagnostic"; else bad "$label: missing '$message'"; fi
+done <"$gold/diagnostics.tsv"
+# Inventory: additions (including fvaRecheck/) are allowed, omissions from the legacy inventory are not.
+capture init 0 "$fva" init "$work/init" --lib TrustCharDemo
+[[ -s $gold/init-files.txt ]] || setup 'missing init inventory'
+if [[ -d $work/init/fva ]] && (cd "$work/init/fva" && find . -type f -printf '%P\n' | sort) >"$work/init-files.txt"; then
+	if ! comm -23 "$gold/init-files.txt" "$work/init-files.txt" >"$work/init-missing.txt"; then
+		setup 'cannot compare init inventory'
+	fi
+	if [[ -s $work/init-missing.txt ]]; then
+		cat "$work/init-missing.txt" >&2
+		bad 'init: vendored file(s) omitted'
+	else
+		ok init.inventory
+	fi
+else
+	bad 'init: no vendored file inventory'
+fi
+# Key checks use a private copy; the explicit test seam for .olean-pin checks is the same as test-checks.
+key=$work/key
+mkdir -p "$key/.cache" "$key/.lake/build/bin" || setup 'cannot create key fixture'
+inputs=(scripts lean-toolchain lakefile.toml lake-manifest.json FVA FVA.lean Main.lean trust)
+if [[ -d fvaRecheck ]]; then
+	inputs+=(fvaRecheck/FvaRecheck fvaRecheck/FvaRecheck.lean fvaRecheck/lakefile.toml fvaRecheck/lake-manifest.json fvaRecheck/lean-toolchain)
+fi
+cp -a --parents "${inputs[@]}" "$key" || setup 'cannot copy key inputs'
+cp -a --reflink=auto .cache/canaries "$key/.cache/" || setup 'cannot copy key specimens'
+ln -s "$fva" "$key/.lake/build/bin/fva" || setup 'cannot link fva'
+printf 'input\n' >"$key/input.txt" || setup 'cannot write caller input'
+cd "$key" || setup 'cannot enter key fixture'
+key_run() {
+	local label=$1
+	capture "$label" 0 env FVA_PINS_CHECK=true scripts/verdict-key input.txt
+	if [[ $(wc -l <"$work/$label.stdout") == 1 ]] && grep -qxE '[0-9a-f]{64}' "$work/$label.stdout"; then
+		ok "$label.sha256"
+	else
+		bad "$label: no SHA-256 key"
+	fi
+}
+key_run key-before
+key_run key-repeat
+for item in known:trust/canaries/known.tsv set:trust/canaries/set.tsv pins:trust/oleans.tsv; do
+	label=${item%%:*}
+	path=${item#*:}
+	[[ $(readlink -f "$path") == "$key/$path" ]] || setup "copied key input is a symlink: $path"
+	printf '\n# observation\n' >>"$path" || setup 'cannot edit copied key input'
+	key_run "key-$label"
+	cp "$root/$path" "$path" || setup 'cannot restore copied key input'
+done
+specimen=.cache/canaries/$good.ndjson
+[[ $(readlink -f "$specimen") == "$key/$specimen" ]] || setup 'copied specimen is a symlink'
+printf '\n' >>"$specimen" || setup 'cannot edit copied positive control'
+key_run key-canary-bytes
+cp "$root/$specimen" "$specimen" || setup 'cannot restore copied specimen'
+[[ $(readlink -f FVA) == "$key/FVA" && ! -e FVA/TrustCharHashProbe.lean && ! -L FVA/TrustCharHashProbe.lean ]] ||
+	setup 'copied source probe path is not private'
+printf '\n/- key input probe -/\n' >FVA/TrustCharHashProbe.lean || setup 'cannot write copied source input'
+key_run key-fva
+rm FVA/TrustCharHashProbe.lean || setup 'cannot remove copied source input'
+key_run key-restored
+cd "$root" || setup 'cannot return to repo root'
+for label in key-repeat key-restored; do
+	compare "$label.same" "$work/key-before.stdout" "$work/$label.stdout"
+done
+for label in key-known key-set key-pins key-canary-bytes key-fva; do
+	if cmp -s "$work/key-before.stdout" "$work/$label.stdout"; then
+		bad "$label: changed input did not change key"
+	else
+		ok "$label.changed"
+	fi
+done
+# Keep every failure visible even when the gate shows only the final lines.
+if ((${#failures[@]})); then
+	printf 'test-trust-char: %s failed assertions (%s passed, %s calls, %ss)\n' \
+		"${#failures[@]}" "$checks" "$runs" "$((SECONDS - started))"
+	printf '  FAIL %s\n' "${failures[@]}" >&2
+	exit 1
+fi
+printf 'test-trust-char: %s assertions PASS, %s calls, %ss\n' "$checks" "$runs" "$((SECONDS - started))"

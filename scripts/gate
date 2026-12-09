@@ -12,6 +12,7 @@ cd "$(dirname "$0")/.." || exit 1
 declare -A groups=(
 	[lean]="build checks test char lift-chunks decoder numerics floatdiff spec p2exec p2valid gcexec gcvalid wasi wasi-run difftest fuzz-replay lint mutation pins olean-pins base-manifest recheck"
 	[trust]="build trust"
+	[trustchar]="build trust-char"
 	[accept]="build accept"
 	[init]="build init"
 	[subjects]="build subjects"
@@ -133,6 +134,8 @@ lean_lane() {
 	run lint lake --wfail lint
 	# fva trust: self package + cheat suite (≈ 5 min, kernel replay dominated): full gate only
 	if ((! fast)); then run trust scripts/test-trust; fi
+	# fva trust's report, bundle, matrix, init + key surfaces as of U40 (tester-10's characterization): full gate only
+	if ((! fast)); then run trust-char scripts/test-trust-char; fi
 	# fva init end to end (a consumer project + its trust run): full gate only
 	if ((! fast)); then run init scripts/test-init; fi
 	# U14 subject demonstrations (fva trust per subject + planted negatives): full gate only

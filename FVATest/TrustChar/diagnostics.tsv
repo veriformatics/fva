@@ -1,0 +1,9 @@
+bad-option	stderr	fva trust: unknown option --not-an-option.
+bad-kernel-limit	stderr	fva trust: --kernel-limit needs a number, got x.
+bad-canary-limit	stderr	fva trust: --canary-limit needs a number, got -1.
+missing-kernel-limit	stderr	fva trust: unknown option --kernel-limit.
+missing-canary-limit	stderr	fva trust: unknown option --canary-limit.
+missing-dir	stderr	fva trust: no such file or directory (error code: 2)
+missing-manifest	stderr	fva trust: the project has no lake-manifest.json
+missing-module	stderr	fva trust: cannot import UnbuiltProbe.Spec and UnbuiltProbe (built?)
+paranoid-json	stderr	fva trust: sandbox: off (--no-sandbox
