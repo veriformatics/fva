@@ -1,0 +1,27 @@
+{
+  "tool": "fvdep",
+  "producerRevision": "a69c26c77fd7973b6380ce1664ab79d3348d12be",
+  "artifact": "semver.compare@1.0.0 e2",
+  "exportSha256": "0eb17fe46dcf34557b3cc99cd8ba8f8978ea0af3f66bd4d4eea379b10c6357cc",
+  "pass": true,
+  "runs": [
+    {
+      "kernel": "leanchecker",
+      "status": "accept",
+      "detail": "",
+      "rc": null
+    },
+    {
+      "kernel": "con-leche",
+      "status": "accept",
+      "detail": "",
+      "rc": null
+    },
+    {
+      "kernel": "nanoda",
+      "status": "accept",
+      "detail": "",
+      "rc": null
+    }
+  ]
+}

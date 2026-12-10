@@ -15,6 +15,7 @@ declare -A groups=(
 	[trustchar]="build trust-char"
 	[accept]="build accept"
 	["accept-recheck"]="build accept-recheck"
+	[consumers]="consumers"
 	[init]="build init"
 	[subjects]="build subjects"
 	[static]="format-lean shellcheck shfmt spec-lint scope json notices actionlint zizmor gitleaks-tree gitleaks-history osv-scanner"
@@ -134,6 +135,9 @@ lean_lane() {
 	# (FVATest/Accept/Recheck, in accept_shards jobs); full gate only
 	if ((! fast)); then run accept scripts/test-accept --suite lwr & fi
 	if ((! fast)); then run accept-recheck scripts/test-accept --suite recheck --shard "$shard/$accept_shards" & fi
+	# U42 (contract U38 v2.4 C14 A3): the A3 consumer harness at the release tag (a git fetch) + its
+	# lake test (tester-11's U42 vectors): full gate only, its own CI job (no FVA build needed)
+	if ((! fast)); then run consumers scripts/recheck-consumers test & fi
 	run decoder scripts/test-decoder
 	run numerics scripts/test-numerics
 	if ((fast)); then run floatdiff scripts/test-floatdiff --fast; else run floatdiff scripts/test-floatdiff; fi

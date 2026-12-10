@@ -1,0 +1,17 @@
+{
+  "tool": "fvdep",
+  "exportSha256": "0eb17fe46dcf34557b3cc99cd8ba8f8978ea0af3f66bd4d4eea379b10c6357cc",
+  "pass": true,
+  "runs": [
+    {"kernel": "leanchecker", "status": "accept", "detail": "", "rc": 0},
+    {"kernel": "con-leche", "status": "accept", "detail": "", "rc": 0},
+    {"kernel": "nanoda", "status": "accept", "detail": "", "rc": 0}
+  ],
+  "controls": [
+    {"id": "U42.A3-fvdep-positive", "pass": true},
+    {"id": "U42.A3-fvdep-reject", "pass": false},
+    {"id": "U42.A3-fvdep-decline", "pass": false},
+    {"id": "U42.A3-fvdep-timeout", "pass": false},
+    {"id": "U42.A3-fvdep-missing-required", "pass": false}
+  ]
+}

@@ -43,6 +43,8 @@ done
 # million-call tail recursion (≈ 95–123 s alone on the desktop), passed 180 s on a loaded CI lean
 # job (gate-fix-9)
 export FVA_ACCEPT_CASE_TIMEOUT=${FVA_ACCEPT_CASE_TIMEOUT:-600}
+# U42's A3 comparator (tester-11): the committed receipts + the exports scripts/fetch-subjects places
+export FVA_ACCEPT_A3_DIR=${FVA_ACCEPT_A3_DIR:-$PWD/release/fvaRecheck}
 host=$(hostname -s) || exit 2
 out=$(mktemp) || exit 2
 trap 'rm -f "$out"' EXIT

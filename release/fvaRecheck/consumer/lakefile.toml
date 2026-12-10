@@ -1,0 +1,25 @@
+name = "fvaRecheckConsumer"
+defaultTargets = ["recheckConsumer", "recheckConsumerTest"]
+testDriver = "recheckConsumerTest"
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+# the released package by git at its tag (contract U38 C14 A3: no path shadow)
+[[require]]
+name = "fvaRecheck"
+git = "https://github.com/veriformatics/fva"
+rev = "fvaRecheck-v0.1.0"
+subDir = "fvaRecheck"
+
+[[lean_lib]]
+name = "RecheckConsumer"
+
+[[lean_exe]]
+name = "recheckConsumer"
+root = "RecheckConsumer.Main"
+
+[[lean_exe]]
+name = "recheckConsumerTest"
+root = "RecheckConsumer.Test"

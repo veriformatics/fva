@@ -6,18 +6,33 @@
 # - lake-manifest.json = no packages; lakefile version = MAJOR.MINOR.PATCH;
 # - a released version never changes: when the remote holds tag fvaRecheck-v<version>, its
 #   fvaRecheck/ tree = this one's (tracked + unignored files); no such tag → pass + note;
+# - the release record release/fvaRecheck/release.json (v2.4 C1, outside the package) names a
+#   release that holds: its tag peels to its commit on the remote, whose fvaRecheck/ tree +
+#   lean-toolchain are the record's; no record → pass + note;
 # - the source key in every run identity is current + lists every runtime module (C9:
 #   scripts/make-recheck-key --check);
 # - (not --static) fva's kernel pins match the installed toolchain (C6: scripts/make-kernel-pins
 #   --check), then a copy of the package alone (no other package, the pinned toolchain) builds every default
 #   target, proofs included, under --wfail and passes lake test.
-# Usage: scripts/check-recheck [--static] [DIR]  (--static: all but the build; DIR = fvaRecheck)
+# Usage: scripts/check-recheck [--static] [--released] [DIR]  (--static: all but the build;
+# --released: the release close — the static checks, HEAD's version tagged, the record = that
+# release, the A3 consumer lock + actuals naming it — no build; DIR = fvaRecheck)
 # FVA_RECHECK_REMOTE = the remote the tag is read from (default: the public fva repository).
 # rc 0 pass, 1 a check failed, 2 setup or infrastructure (a failed tag lookup included).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
-static=0
-[[ ${1:-} == --static ]] && static=1 && shift
+static=0 released=0
+while [[ ${1:-} == --* ]]; do
+	case $1 in
+	--static) static=1 ;;
+	--released) released=1 static=1 ;;
+	*)
+		echo "check-recheck: unknown option $1"
+		exit 2
+		;;
+	esac
+	shift
+done
 dir=${1:-fvaRecheck}
 remote=${FVA_RECHECK_REMOTE:-https://github.com/veriformatics/fva}
 [[ -f $dir/lakefile.toml && -f $dir/lake-manifest.json ]] || {
@@ -92,30 +107,77 @@ jq -e '.packages == [] and .name == "fvaRecheck"' "$dir/lake-manifest.json" >/de
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$dir/lakefile.toml")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "lakefile version '$version' is not MAJOR.MINOR.PATCH"
 # release: the tag's package tree = this tree (a released version never changes)
+peeled() { # TAG → the commit it peels to on the remote ("" = no such tag; rc 2 = lookup failed)
+	local refs
+	refs=$(git ls-remote --tags "$remote" "refs/tags/$1" "refs/tags/$1^{}") || return 2
+	awk '/\^\{\}$/ { p = $1 } NR == 1 { t = $1 } END { print (p != "" ? p : t) }' <<<"$refs"
+}
+treeof() { # COMMIT TAG → COMMIT's package tree, the tag fetched when COMMIT is absent (rc 2)
+	if ! git -C "$repo" cat-file -e "$1^{commit}" 2>/dev/null; then
+		git -C "$repo" fetch -q --depth 1 "$remote" "refs/tags/$2" 2>/dev/null || {
+			echo "check-recheck: cannot fetch $2 from $remote"
+			return 2
+		}
+	fi
+	git -C "$repo" rev-parse "$1:$prefix" 2>/dev/null || {
+		echo "check-recheck: $2 holds no $prefix/"
+		return 2
+	}
+}
 tag=fvaRecheck-v$version
-refs=$(git ls-remote --tags "$remote" "refs/tags/$tag" "refs/tags/$tag^{}") || {
+curtree=$(GIT_INDEX_FILE=$tmp/index bash -c 'git -C "$1" read-tree --empty && git -C "$1" add -A -- "$2" && git -C "$1" write-tree --prefix="$2/"' _ "$repo" "$prefix") || exit 2
+sha=$(peeled "$tag") || {
 	echo "check-recheck: cannot read tags from $remote"
 	exit 2
 }
-if [[ -z $refs ]]; then
-	echo "gate-note: $tag unreleased"
+if [[ -z $sha ]]; then
+	if ((released)); then fail "$tag is not released (--released)"; else echo "gate-note: $tag unreleased"; fi
 else
-	sha=$(awk '/\^\{\}$/ { p = $1 } NR == 1 { t = $1 } END { print (p != "" ? p : t) }' <<<"$refs")
-	if ! git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null; then
-		git -C "$repo" fetch -q --depth 1 "$remote" "refs/tags/$tag" 2>/dev/null || {
-			echo "check-recheck: cannot fetch $tag from $remote"
-			exit 2
-		}
-	fi
-	tagtree=$(git -C "$repo" rev-parse "$sha:$prefix" 2>/dev/null) || {
-		echo "check-recheck: $tag holds no $prefix/"
-		exit 2
-	}
-	curtree=$(GIT_INDEX_FILE=$tmp/index bash -c 'git -C "$1" read-tree --empty && git -C "$1" add -A -- "$2" && git -C "$1" write-tree --prefix="$2/"' _ "$repo" "$prefix") || exit 2
+	tagtree=$(treeof "$sha" "$tag") || exit 2
 	if [[ $curtree == "$tagtree" ]]; then
 		echo "gate-note: $tag released, tree unchanged"
 	else
 		fail "$tag is released and $prefix/ changed since: bump version in $prefix/lakefile.toml"
+	fi
+fi
+# the release record (v2.4 C1): a release that holds on the remote
+a3=$repo/release/fvaRecheck
+record=$a3/release.json
+if [[ ! -f $record ]]; then
+	if ((released)); then fail "no release record ($record)"; else echo "gate-note: no release record"; fi
+elif ! jq -e '(.version | strings | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) and .tag == "fvaRecheck-v" + .version and
+	(.peeledCommit | strings | test("^[0-9a-f]{40}$")) and (.packageTree | strings | test("^[0-9a-f]{40}$")) and
+	(.toolchain | strings | length > 0) and (.artifacts | keys == ["fvapi", "fvdep"]) and
+	all(.artifacts[]; .sha256 | strings | test("^[0-9a-f]{64}$"))' "$record" >/dev/null 2>&1; then
+	fail "malformed release record $record"
+else
+	rtag=$(jq -r .tag "$record") rcommit=$(jq -r .peeledCommit "$record")
+	rsha=$(peeled "$rtag") || {
+		echo "check-recheck: cannot read tags from $remote"
+		exit 2
+	}
+	if [[ -z $rsha ]]; then
+		fail "release record: $rtag is gone from $remote"
+	elif [[ $rsha != "$rcommit" ]]; then
+		fail "release record: $rtag peels to $rsha, the record says $rcommit (a released tag never moves)"
+	else
+		rtree=$(treeof "$rsha" "$rtag") || exit 2
+		[[ $rtree == $(jq -r .packageTree "$record") ]] || fail "release record: $rtag's $prefix/ tree is $rtree, the record says $(jq -r .packageTree "$record")"
+		[[ $(git -C "$repo" show "$rsha:$prefix/lean-toolchain" 2>/dev/null) == $(jq -r .toolchain "$record") ]] ||
+			fail "release record: $rtag's $prefix/lean-toolchain differs from the record's toolchain"
+	fi
+	# the release close: the record = HEAD's release, A3 ran against it
+	if ((released)) && [[ -n $sha ]]; then
+		jq -e --arg v "$version" --arg t "$tag" --arg c "$sha" --arg tree "$curtree" --arg tc "$(cat "$repo/lean-toolchain")" \
+			'.version == $v and .tag == $t and .peeledCommit == $c and .packageTree == $tree and .toolchain == $tc' \
+			"$record" >/dev/null || fail "release record: not $tag at this tree + lean-toolchain"
+		jq -e --arg t "$tag" --arg c "$sha" '[.packages[] | select(.name == "fvaRecheck")] | length == 1 and
+			.[0].type == "git" and .[0].inputRev == $t and .[0].rev == $c and .[0].subDir == "fvaRecheck"' \
+			"$a3/consumer/lake-manifest.json" >/dev/null 2>&1 || fail "the A3 consumer lock does not require $tag at $sha"
+		for t in fvdep fvapi; do
+			jq -e --slurpfile r "$record" --arg t "$t" '.exportSha256 == $r[0].artifacts[$t].sha256' "$a3/$t.actual.json" >/dev/null 2>&1 ||
+				fail "A3: $a3/$t.actual.json missing or off the record's $t digest"
+		done
 	fi
 fi
 scripts/make-recheck-key --check "$dir"

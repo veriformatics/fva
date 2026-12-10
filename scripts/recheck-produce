@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# The A3 exports + oracles (contract docs/contracts/U38-recheck.md C14 A3, v2.4): each producer at
+# its pin, fresh from its public repository, run by its own tool; its own vector + verdict
+# normalized into an oracle (never through the consumer: the comparator grades the consumer's
+# receipts against these).
+#   produce TOOL CLONE         TOOL's body inside CLONE (a clean checkout of TOOL at its pin; the
+#                              proof host ran each through the tool's own runner):
+#                              evidence → CLONE/.scratch/msr-a3/evidence (fvdep), CLONE/.scratch/a3
+#                              (fvapi)
+#   oracle TOOL EVIDENCE OUT   EVIDENCE → OUT/TOOL.oracle.json (+ fvapi: fvapi-producer-replay.json)
+# rc 0 ok, 1 a producer check failed, 2 setup.
+set -uo pipefail
+fvdep_pin=a69c26c77fd7973b6380ce1664ab79d3348d12be
+fvapi_pin=2b5a9525a8c6b6ad66b3fff1a01fc2572a8f89cb # gitleaks:allow (a commit id: "api" in the name trips generic-api-key)
+# fvdep: build, \`fvdep check\` (its receipt: the e2 digest), \`phase check --judge\` + \`judge kernels\`
+# (its kernel vector), each export's bytes = the receipt's digest
+# shellcheck disable=SC2016 # its steps hand single-quoted scripts to bash -c (positional args)
+body_fvdep() {
+	set -euo pipefail
+	pin=a69c26c77fd7973b6380ce1664ab79d3348d12be
+	root=$(pwd -P)
+	test "$(git rev-parse HEAD)" = "$pin"
+	bash "$root/tools/pidns-check.sh"
+	job="$root/.scratch/msr-a3"
+	test ! -e "$job"
+	mkdir -p "$job/evidence"
+	evidence="$job/evidence"
+	consumer="$job/consumer"
+	art="$job/art"
+	bin="$root/tool/.lake/build/bin"
+	export FVDEP_CACHE="$job/cache"
+	export FVDEP_LIBRARY_URL=https://github.com/veriformatics/fvdep
+	run_log() {
+		local tag=$1 start rc=0
+		shift
+		start=$(date +%s)
+		"$@" >"$evidence/$tag.out" 2>"$evidence/$tag.err" || rc=$?
+		printf '%s\t%s\t%s\n' "$tag" "$rc" "$(($(date +%s) - start))" | tee -a "$evidence/rcs.tsv"
+		return "$rc"
+	}
+	printf 'step\trc\twall_s\n' >"$evidence/rcs.tsv"
+	run_log host bash -c 'cd "$1" && lean --version && bwrap --version && git --version && jq --version' _ "$root/tool"
+	run_log build bash -c 'cd "$1" && lake build fvdep-cli fvdep-step fvdep-parse fvdep-dev' _ "$root/tool"
+	run_log version "$bin/fvdep" --version
+	command grep -Fxq 'fvdep 0.1.0' "$evidence/version.out"
+	run_log profile "$bin/fvdep-dev" judge profile
+	cmp "$evidence/profile.out" "$root/docs/verification-profile.json"
+	cp -a "$root/examples/launch" "$consumer"
+	sed -i "s/^commit = \"0000000000000000000000000000000000000000\"$/commit = \"$pin\"/" "$consumer/fvdep.toml"
+	command grep -Fxq "commit = \"$pin\"" "$consumer/fvdep.toml"
+	run_log check "$bin/fvdep" check semver.compare --json --project "$consumer"
+	shape=0
+	jq -e --arg pin "$pin" '.schema == 1 and .command == "check" and .exit == 0 and .error == null and
+		(.result.modules | length) == 1 and (.result.modules[0] as $m | $m.module == "semver.compare" and
+		$m.version == "1.0.0" and $m.impl == "Launch.Semver.compare" and $m.evidence == "proof" and
+		$m.verdict == "proven" and $m.policy_met == true and $m.retracted == null and
+		($m.receipt as $r | $r.library == $pin and $r.verification_profile == "fvdep/verification/1" and
+		$r.evidence == "proof" and $r.policy == "required" and
+		$r.request.proof == "Launch.Proof.Semver.compare_eq"))' "$evidence/check.out" >/dev/null || shape=$?
+	printf 'check-shape\t%s\t0\n' "$shape" >>"$evidence/rcs.tsv"
+	jq -r '.result.modules[0].receipt.digests | "e1.ndjson\t\(.phase1_export)", "e2.ndjson\t\(.solution_export)"' \
+		"$evidence/check.out" >"$evidence/receipt-digests.tsv"
+	awk -F '\t' 'NF != 2 || $2 !~ /^[0-9a-f]+$/ || length($2) != 64 {bad = 1} END {exit bad || NR != 2}' \
+		"$evidence/receipt-digests.tsv"
+	source_key=$(printf %s "$FVDEP_LIBRARY_URL" | sha256sum | cut -c1-64)
+	lib="$FVDEP_CACHE/library/v1/$source_key/trees/$pin"
+	test -f "$lib/.complete"
+	run_log pins "$bin/fvdep-dev" judge pins
+	command grep -Fxq 'pins hold' "$evidence/pins.out"
+	run_log phase "$bin/fvdep-dev" phase check "$consumer" semver.compare --library "$lib" \
+		--spec-module Fvdep.Semver.Compare.V1_0_0 --spec Fvdep.Semver.Compare.V1_0_0.compare \
+		--profile --judge --artifacts "$art"
+	command grep -Fxq 'PROVEN semver.compare@1.0.0 Launch.Semver.compare' "$evidence/phase.out"
+	jq -e '.schema == 1' "$art/manifest.json" >/dev/null
+	while IFS=$'\t' read -r name expected; do
+		f="$art/exports/$name"
+		got=$(sha256sum "$f" | cut -c1-64)
+		size=$(stat -c %s "$f")
+		if [ "$got" != "$expected" ]; then
+			echo "PRODUCTION RECEIPT MISMATCH $name got $got want $expected" >&2
+			exit 1
+		fi
+		jq -e --arg n "$name" --arg h "$got" --argjson s "$size" \
+			'[.files[] | select(.phase == "exports" and .path == $n)] | length == 1 and .[0].sha256 == $h and .[0].size == $s' \
+			"$art/manifest.json" >/dev/null
+		printf '%s\t%s\t%s\n' "$name" "$size" "$got"
+	done <"$evidence/receipt-digests.tsv" >"$evidence/export-sha.tsv"
+	cp "$art/exports/e1.ndjson" "$art/exports/e2.ndjson" "$art/manifest.json" "$evidence/"
+	d2=$(awk -F '\t' '$1 == "e2.ndjson" {print $2}' "$evidence/receipt-digests.tsv")
+	test -n "$d2"
+	run_log kernels "$bin/fvdep-dev" judge kernels "$evidence/e2.ndjson" --e2-digest "$d2"
+	printf '%s\n' 'kernel lean accept' 'kernel con-leche accept' 'kernel nanoda accept' >"$evidence/expected.vector"
+	command grep '^kernel ' "$evidence/kernels.out" >"$evidence/kernels.vector"
+	command grep '^kernel ' "$evidence/phase.out" >"$evidence/phase.vector"
+	du -sb "$root/tool/.lake/build" "$FVDEP_CACHE" >"$evidence/disk.tsv"
+	cmp "$evidence/expected.vector" "$evidence/kernels.vector"
+	cmp "$evidence/expected.vector" "$evidence/phase.vector"
+	printf 'A3 fvdep baseline ready: %s\n' "$evidence"
+}
+# fvapi: build, \`dev replay\` (its replay JSON: policy-exact's kernels + solution_sha256), the export
+# re-made by its exporter under the profile's caps = the replay's digest
+# shellcheck disable=SC2016 # its steps hand single-quoted scripts to bash -c (positional args)
+body_fvapi() {
+	set -euo pipefail
+	pin=2b5a9525a8c6b6ad66b3fff1a01fc2572a8f89cb
+	test "$(git rev-parse HEAD)" = "$pin"
+	test -z "$(git status --porcelain)"
+	root=$(pwd -P)
+	work="$root/.scratch/a3"
+	test ! -e "$work"
+	mkdir -p "$work"
+	export LEAN_STACK_SIZE_KB=65536 LEAN_NUM_THREADS=2 LEAN_IMPORT_WORKERS=1 LC_ALL=C
+	step() {
+		local tag=$1 start rc=0
+		shift
+		start=$(date +%s)
+		"$@" || rc=$?
+		printf '%s\t%s\t%s\n' "$tag" "$rc" "$(($(date +%s) - start))" | tee -a "$work/rcs.tsv"
+		return "$rc"
+	}
+	printf 'step\trc\twall_s\n' >"$work/rcs.tsv"
+	prefix="$(lean --print-prefix)"
+	{
+		lean --version
+		jq --version
+		python3 --version
+		timeout --version | head -1
+		prlimit --version
+	} >"$work/host.txt" 2>&1
+	profile="$root/verify/profile.json"
+	step snapshot bash -c 'python3 -I tools/replay-snapshot.py "$1/snapshot" >"$1/snapshot-report.json"' _ "$work"
+	step build bash -c 'lake build fvapi FvapiProofs >"$1/build.log" 2>&1' _ "$work"
+	bin="$root/.lake/build/bin/fvapi"
+	step profile bash -c '"$1" dev profile --profile "$2" --scope service --runtime --json >"$3/profile-report.json"' _ "$bin" "$profile" "$work"
+	replay_rc=0
+	step replay bash -c '"$1" dev replay --package "$2" --inventory "$3/snapshot/claims.json" --profile "$4" --expected-source "$3/snapshot/expected-source" --axioms propext,Classical.choice,Quot.sound --json >"$3/replay.jsonl" 2>"$3/replay.stderr"' _ "$bin" "$root" "$work" "$profile" || replay_rc=$?
+	jq -s -c '{n: length, pass: ([.[] | select(.verdict == "pass")] | length)}' "$work/replay.jsonl" >"$work/replay-summary.json"
+	jq -s -e 'map(select(.claim == "policy-exact")) | if length == 1 then .[0] else error("claim count") end' "$work/replay.jsonl" >"$work/policy-exact.json"
+	mapfile -t targets < <(jq -r '.comparator.targets[]' "$profile")
+	step export bash -c 'cd "$1" && timeout -k 2 900 prlimit --as=8589934592 -- "$2/bin/lake" env "$2/bin/leanexport" FvapiProof.Policy -- FvapiProof.Policy.policy_exact propext Classical.choice Quot.sound "${@:4}" >"$3/policy-exact.export" 2>"$3/export.stderr"' _ "$root" "$prefix" "$work" "${targets[@]}"
+	expected=$(jq -r '.exports.solution_sha256' "$work/policy-exact.json")
+	actual=$(sha256sum "$work/policy-exact.export" | cut -c1-64)
+	printf 'expected=%s\nactual=%s\nbytes=%s\nreplay_rc=%s\n' "$expected" "$actual" "$(stat -c %s "$work/policy-exact.export")" "$replay_rc" >"$work/export-sha.txt"
+	test "$expected" = "$actual"
+	echo "A3 fvapi ready: replay rc=$replay_rc"
+}
+cmd=${1:-} tool=${2:-}
+case $tool in fvdep | fvapi) ;; *)
+	echo 'usage: scripts/recheck-produce produce fvdep|fvapi CLONE | oracle fvdep|fvapi EVIDENCE OUT'
+	exit 2
+	;;
+esac
+case $cmd in
+produce)
+	clone=${3:?CLONE}
+	pin=$fvdep_pin
+	[[ $tool == fvapi ]] && pin=$fvapi_pin
+	[[ $(git -C "$clone" rev-parse HEAD 2>/dev/null) == "$pin" ]] || {
+		echo "recheck-produce: $clone is not $tool at $pin"
+		exit 2
+	}
+	(cd "$clone" && "body_$tool")
+	;;
+oracle)
+	ev=${3:?EVIDENCE} out=${4:?OUT}
+	mkdir -p "$out" || exit 2
+	if [[ $tool == fvdep ]]; then
+		# fvdep's own verdict: \`phase check\`'s PROVEN line + the receipt's policy; its kernel lines
+		# (\`lean\` = leanchecker; detail = a decline's text; fvdep records no exit code)
+		sha=$(awk -F '\t' '$1 == "e2.ndjson" { print $2 }' "$ev/receipt-digests.tsv")
+		[[ $sha =~ ^[0-9a-f]{64}$ && $(sha256sum <"$ev/e2.ndjson" | cut -c1-64) == "$sha" ]] || {
+			echo "recheck-produce: e2's bytes are not the receipt's digest"
+			exit 1
+		}
+		cmp -s "$ev/kernels.vector" "$ev/phase.vector" || {
+			echo "recheck-produce: judge kernels and phase check disagree"
+			exit 1
+		}
+		proven=false
+		if grep -qx 'PROVEN semver.compare@1.0.0 Launch.Semver.compare' "$ev/phase.out" &&
+			jq -e '.result.modules[0] | .verdict == "proven" and .policy_met == true' "$ev/check.out" >/dev/null; then
+			proven=true
+		fi
+		jq -R -s --arg pin "$fvdep_pin" --arg sha "$sha" --argjson pass "$proven" '
+			[split("\n")[] | select(startswith("kernel ")) |
+				capture("^kernel (?<k>\\S+) (?<s>accept|reject|crash|timeout|decline)(?: (?<d>.*))?$") |
+				{kernel: (if .k == "lean" then "leanchecker" else .k end), status: .s,
+					detail: (if .s == "decline" then (.d // "") else "" end), rc: null}] as $runs |
+			{tool: "fvdep", producerRevision: $pin, artifact: "semver.compare@1.0.0 e2",
+				exportSha256: $sha, pass: $pass, runs: $runs}' "$ev/kernels.vector" >"$out/fvdep.oracle.json" || exit 1
+	else
+		# fvapi's own verdict: its replay record's kernel causes (Decision.lean `judge`); its kernels
+		# with their exit codes (detail = a decline's feature); the record = the replay's own line
+		while IFS= read -r line; do
+			jq -e '.claim == "policy-exact"' <<<"$line" >/dev/null && printf '%s\n' "$line"
+		done <"$ev/replay.jsonl" >"$out/fvapi-producer-replay.json"
+		[[ $(wc -l <"$out/fvapi-producer-replay.json") == 1 ]] || {
+			echo "recheck-produce: the replay holds no single policy-exact line"
+			exit 1
+		}
+		sha=$(jq -er '.exports.solution_sha256' "$out/fvapi-producer-replay.json") || exit 1
+		[[ $(sha256sum <"$ev/policy-exact.export" | cut -c1-64) == "$sha" ]] || {
+			echo "recheck-produce: the export's bytes are not the replay's solution_sha256"
+			exit 1
+		}
+		jq --arg pin "$fvapi_pin" '{tool: "fvapi", producerRevision: $pin,
+			artifact: "policy-exact solution export", exportSha256: .exports.solution_sha256,
+			pass: ([.causes[] | select(IN("kernel_missing", "kernel_rejected", "kernel_crashed",
+				"kernel_timeout", "unnamed_unsupported", "insufficient_independent_kernels"))] | length == 0),
+			runs: [.kernels[] | {kernel: .name, status, detail: (.feature // ""), rc}]}' \
+			"$out/fvapi-producer-replay.json" >"$out/fvapi.oracle.json" || exit 1
+	fi
+	;;
+*)
+	echo 'usage: scripts/recheck-produce produce fvdep|fvapi CLONE | oracle fvdep|fvapi EVIDENCE OUT'
+	exit 2
+	;;
+esac

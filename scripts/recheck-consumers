@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# The A3 consumer harness release/fvaRecheck/consumer (contract docs/contracts/U38-recheck.md C14 A3,
+# v2.4): a Lake package that requires the released fvaRecheck by git at its tag.
+#   test   the lock's tag still peels to the lock's commit, then the harness built + its lake test
+#          (tester-11's U42 vectors): full gate, gate step + CI group consumers
+#   run [--path --out DIR]
+#          fvdep's + fvapi's exports (release/fvaRecheck/<tool>.export, placed by
+#          scripts/fetch-subjects) re-checked through the package → <tool>.actual.json in
+#          release/fvaRecheck (or DIR); --path = against this tree's package by path in a scratch
+#          copy (a release candidate before its tag), its receipts in DIR alone
+# rc 0 pass, 1 a check failed, 2 setup or infrastructure (the tag unreadable, a tool missing).
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+root=$PWD
+a3=$root/release/fvaRecheck
+cmd=${1:-}
+shift
+path=0 out=
+while (($#)); do
+	case $1 in
+	--path) path=1 ;;
+	--out)
+		out=${2:-}
+		shift
+		;;
+	*)
+		echo "recheck-consumers: unknown argument $1"
+		exit 2
+		;;
+	esac
+	shift
+done
+[[ $cmd == test || $cmd == run ]] || {
+	echo 'usage: scripts/recheck-consumers test | run [--path --out DIR]'
+	exit 2
+}
+if ((path)) && [[ -z $out ]]; then
+	echo 'recheck-consumers: --path needs --out (its receipts never land in release/fvaRecheck)'
+	exit 2
+fi
+out=${out:-$a3}
+tmp=$(mktemp -d) || exit 2
+trap 'rm -rf "$tmp"' EXIT
+dir=$a3/consumer
+if ((path)); then
+	cp -a "$dir" "$tmp/consumer" && rm -rf "$tmp/consumer/.lake" "$tmp/consumer/lake-manifest.json" &&
+		sed -i -e "s|^git = .*|path = \"$root/fvaRecheck\"|" -e '/^rev = /d' -e '/^subDir = /d' \
+			"$tmp/consumer/lakefile.toml" || exit 2
+	dir=$tmp/consumer
+else
+	# the lock's tag on its remote = the lock's commit (a released tag never moves)
+	lock=$dir/lake-manifest.json
+	entry='.packages[] | select(.name == "fvaRecheck")'
+	if ! url=$(jq -er "$entry | .url" "$lock") || ! tag=$(jq -er "$entry | .inputRev" "$lock") ||
+		! rev=$(jq -er "$entry | .rev" "$lock"); then
+		echo "recheck-consumers: $lock holds no fvaRecheck git entry"
+		exit 1
+	fi
+	refs=$(git ls-remote --tags "$url" "refs/tags/$tag" "refs/tags/$tag^{}") || {
+		echo "recheck-consumers: cannot read $tag from $url"
+		exit 2
+	}
+	peeled=$(awk '/\^\{\}$/ { p = $1 } NR == 1 { t = $1 } END { print (p != "" ? p : t) }' <<<"$refs")
+	[[ $peeled == "$rev" ]] || {
+		echo "recheck-consumers: $tag peels to '$peeled' on $url, the lock says $rev"
+		exit 1
+	}
+fi
+(cd "$dir" && lake build) >"$tmp/build.log" 2>&1 || {
+	grep -E -A6 '^error' "$tmp/build.log" | head -40
+	tail -n 5 "$tmp/build.log"
+	echo "recheck-consumers: the harness does not build"
+	exit 1
+}
+if [[ $cmd == test ]]; then
+	(cd "$dir" && FVA_ACCEPT_RECHECK_DIR=$root/FVATest/Accept/Recheck lake test) >"$tmp/test.log" 2>&1
+	rc=$?
+	grep -E '^(FAIL|RecheckConsumer:)' "$tmp/test.log"
+	((rc == 0)) || exit 1
+	exit 0
+fi
+sysroot=$(cd "$dir" && lean --print-prefix) || exit 2
+mkdir -p "$out" || exit 2
+bad=0
+for tool in fvdep fvapi; do
+	sha=$(jq -er --arg p "release/fvaRecheck/$tool.export" \
+		'[.builds[] | select((.places // []) | index($p))] | if length == 1 then .[0].sha256 else error("entries") end' \
+		bench/subjects/manifest.json) || {
+		echo "recheck-consumers: bench/subjects/manifest.json places no release/fvaRecheck/$tool.export"
+		exit 2
+	}
+	[[ -f $a3/$tool.export ]] || {
+		echo "recheck-consumers: $a3/$tool.export missing (scripts/fetch-subjects)"
+		exit 2
+	}
+	"$dir/.lake/build/bin/recheckConsumer" run "$tool" "$a3/$tool.export" "$sha" "$sysroot" \
+		"$root/FVATest/Accept/Recheck/consumer-policy.jsonl" "$out/$tool.actual.json"
+	case $? in
+	0) ;;
+	2) exit 2 ;;
+	*) bad=1 ;;
+	esac
+done
+exit "$bad"

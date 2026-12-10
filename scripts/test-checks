@@ -55,10 +55,14 @@ d=$(fresh nested) && echo 'leanprover/lean4:v4.0.0' >"$d/fvaRecheck/lean-toolcha
 # a proof module, a module no target builds, a manifest package, a bad version, a released tag over
 # another tree, a source edited without its key regenerated, a runtime module off the key's list
 # (U40, C9: scripts/make-recheck-key) → rc 1; the tag over the same tree (plain or annotated) →
-# rc 0; no remote → rc 2
+# rc 0; no remote → rc 2. U42 (v2.4 C1): the release record over a copy tagged on its base commit
+# with the record + A3 lock + actuals committed on top → rc 0 (plain + --released); the record's
+# tag moved or gone, its tree or toolchain off, the record malformed → rc 1; --released without a
+# record, with HEAD's version untagged, with the lock off the record, with an actual missing → rc 1
 rk() { # name edit (shell run in the copy's fvaRecheck dir after the base commit) [tag]
 	local d=$tmp/rk-$1 gitc=(git -c user.name=t -c user.email=t@t)
-	mkdir -p "$d/scripts" && cp scripts/check-recheck scripts/make-recheck-key "$d/scripts/" &&
+	mkdir -p "$d/scripts" && cp scripts/check-recheck scripts/make-recheck-key lean-toolchain "$d/scripts/" &&
+		mv "$d/scripts/lean-toolchain" "$d/" &&
 		git ls-files -co --exclude-standard -z fvaRecheck | xargs -0 cp --parents -t "$d" &&
 		"${gitc[@]}" -C "$d" init -q && "${gitc[@]}" -C "$d" add -A && "${gitc[@]}" -C "$d" commit -qm base || exit 2
 	case ${3:-} in
@@ -68,14 +72,14 @@ rk() { # name edit (shell run in the copy's fvaRecheck dir after the base commit
 	(cd "$d/fvaRecheck" && eval "$2") || exit 2
 	echo "$d"
 }
-rk_case() { # label want-rc dir [remote]
+rk_case() { # label want-rc dir [remote] [option]
 	local rc
-	(cd "$3" && FVA_RECHECK_REMOTE=${4:-$3} scripts/check-recheck --static) >"$tmp/rk.log" 2>&1
+	(cd "$3" && FVA_RECHECK_REMOTE=${4:-$3} scripts/check-recheck --static ${5:+"$5"}) >"$tmp/rk.log" 2>&1
 	rc=$?
 	((rc == $2)) || {
 		echo "test-checks: check-recheck $1 → rc $rc, want $2"
-		# prefixed: the failure repeat keeps `test-checks: ` lines alone (rk flakes on CI at 387d8119 +
-		# bee65904 lost their cause)
+		# prefixed: the failure repeat keeps `test-checks: ` lines alone (the rk flakes of CI runs
+		# 48241234710 + 48587848059 lost their cause)
 		tail -3 "$tmp/rk.log" | sed 's/^/test-checks:   /'
 		fail=1
 	}
@@ -93,6 +97,34 @@ rk_case "no remote" 2 "$(rk remote true)" "$tmp/no-such-remote"
 rk_case "stale source key" 1 "$(rk key 'echo "-- x" >>FvaRecheck/Run.lean')"
 rk_case "runtime module off the key list" 1 "$(rk unlisted 'printf "def x : Nat := 0\n" >FvaRecheck/Extra.lean &&
 	echo "import FvaRecheck.Extra" >>FvaRecheck.lean && { ../scripts/make-recheck-key || true; }')"
+rkr() { # name record-jq-filter lock-jq-filter [shell edit in the copy, before the record commit]
+	local d c tree tc gitc=(git -c user.name=t -c user.email=t@t)
+	d=$(rk "r-$1" true annotated) || exit 2
+	c=$(git -C "$d" rev-parse HEAD) tree=$(git -C "$d" rev-parse HEAD:fvaRecheck) tc=$(cat "$d/lean-toolchain")
+	mkdir -p "$d/release/fvaRecheck/consumer" || exit 2
+	jq -n --arg c "$c" --arg t "$tree" --arg tc "$tc" '{version: "0.1.0", tag: "fvaRecheck-v0.1.0",
+		peeledCommit: $c, packageTree: $t, toolchain: $tc,
+		artifacts: {fvdep: {sha256: ("a" * 64)}, fvapi: {sha256: ("b" * 64)}}}' | jq "$2" >"$d/release/fvaRecheck/release.json" &&
+		jq -n --arg c "$c" '{version: "1.1.0", name: "fvaRecheckConsumer", packages: [{type: "git",
+			name: "fvaRecheck", url: "https://github.com/veriformatics/fva", subDir: "fvaRecheck", rev: $c,
+			inputRev: "fvaRecheck-v0.1.0"}]}' | jq "$3" >"$d/release/fvaRecheck/consumer/lake-manifest.json" &&
+		jq -n '{exportSha256: ("a" * 64)}' >"$d/release/fvaRecheck/fvdep.actual.json" &&
+		jq -n '{exportSha256: ("b" * 64)}' >"$d/release/fvaRecheck/fvapi.actual.json" || exit 2
+	(cd "$d" && eval "${4:-true}") || exit 2
+	"${gitc[@]}" -C "$d" add -A && "${gitc[@]}" -C "$d" commit -qm record || exit 2
+	echo "$d"
+}
+rk_case "release record" 0 "$(rkr clean . .)"
+rk_case "release record, --released" 0 "$(rkr released . .)" "" --released
+rk_case "release record: tag moved" 1 "$(rkr moved '.peeledCommit = ("0" * 40)' .)"
+rk_case "release record: tag gone" 1 "$(rkr gone '.version = "9.9.9" | .tag = "fvaRecheck-v9.9.9"' .)"
+rk_case "release record: tree off" 1 "$(rkr tree '.packageTree = ("0" * 40)' .)"
+rk_case "release record: toolchain off" 1 "$(rkr toolchain '.toolchain = "leanprover/lean4:v0.0.0"' .)"
+rk_case "release record: malformed" 1 "$(rkr malformed 'del(.artifacts.fvapi)' .)"
+rk_case "--released: no record" 1 "$(rkr norecord . . 'rm release/fvaRecheck/release.json')" "" --released
+rk_case "--released: version untagged" 1 "$(rk untagged true)" "" --released
+rk_case "--released: lock off the record" 1 "$(rkr lock . '.packages[0].inputRev = "main"')" "" --released
+rk_case "--released: an actual missing" 1 "$(rkr actual . . 'rm release/fvaRecheck/fvapi.actual.json')" "" --released
 # make-kernel-pins --check (U40, contract C6) over a fake toolchain + its table: the table → rc 0; a
 # pinned file changed, a kernel's executable row missing on a platform, another Lean version → rc 1;
 # no table → rc 2

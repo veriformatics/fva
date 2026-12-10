@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [lean, trust, trustchar, accept, accept-recheck-1, accept-recheck-2, accept-recheck-3, init, subjects-1, subjects-2, subjects-3, subjects-4, static]
+        group: [lean, trust, trustchar, accept, accept-recheck-1, accept-recheck-2, accept-recheck-3, consumers, init, subjects-1, subjects-2, subjects-3, subjects-4, static]
     steps:
       # The runner image leaves ≈ 2 GB free once the Mathlib cache and the build are restored; the
       # init lane's fva init project (vendored FVA, hard-linked Mathlib, its own build) ran the

@@ -1,0 +1,21 @@
+{
+  "tool": "fvapi",
+  "exportSha256": "3a676357914bd0246b367240ab1454327314ea455a2443e15ea97b5f11010245",
+  "pass": true,
+  "runs": [
+    {"kernel": "leanchecker", "status": "accept", "detail": "", "rc": 0},
+    {"kernel": "leanchecker-paranoid", "status": "accept", "detail": "", "rc": 0},
+    {"kernel": "lean4lean", "status": "accept", "detail": "", "rc": 0},
+    {"kernel": "nanoda", "status": "accept", "detail": "", "rc": 0},
+    {"kernel": "con-leche", "status": "accept", "detail": "", "rc": 0},
+    {"kernel": "con-ron", "status": "accept", "detail": "", "rc": 0}
+  ],
+  "controls": [
+    {"id": "U42.A3-fvapi-positive", "pass": true},
+    {"id": "U42.A3-fvapi-named-decline-control", "pass": true},
+    {"id": "U42.A3-fvapi-empty-decline", "pass": false},
+    {"id": "U42.A3-fvapi-required-decline", "pass": false},
+    {"id": "U42.A3-fvapi-no-independent-accept", "pass": false},
+    {"id": "U42.A3-fvapi-crash", "pass": false}
+  ]
+}

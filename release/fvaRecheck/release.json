@@ -1,0 +1,15 @@
+{
+  "version": "0.1.0",
+  "tag": "fvaRecheck-v0.1.0",
+  "peeledCommit": "af4583eee2591adbda7794cf6c71b8ab7078f5de",
+  "packageTree": "bca0a5dd338b42780b49018e684884b8442e78ad",
+  "toolchain": "leanprover/lean4:v4.35.0",
+  "artifacts": {
+    "fvdep": {
+      "sha256": "0eb17fe46dcf34557b3cc99cd8ba8f8978ea0af3f66bd4d4eea379b10c6357cc"
+    },
+    "fvapi": {
+      "sha256": "3a676357914bd0246b367240ab1454327314ea455a2443e15ea97b5f11010245"
+    }
+  }
+}

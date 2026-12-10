@@ -1,0 +1,45 @@
+{
+  "tool": "fvapi",
+  "producerRevision": "2b5a9525a8c6b6ad66b3fff1a01fc2572a8f89cb",
+  "artifact": "policy-exact solution export",
+  "exportSha256": "3a676357914bd0246b367240ab1454327314ea455a2443e15ea97b5f11010245",
+  "pass": true,
+  "runs": [
+    {
+      "kernel": "leanchecker",
+      "status": "accept",
+      "detail": "",
+      "rc": 0
+    },
+    {
+      "kernel": "leanchecker-paranoid",
+      "status": "accept",
+      "detail": "",
+      "rc": 0
+    },
+    {
+      "kernel": "lean4lean",
+      "status": "accept",
+      "detail": "",
+      "rc": 0
+    },
+    {
+      "kernel": "nanoda",
+      "status": "accept",
+      "detail": "",
+      "rc": 0
+    },
+    {
+      "kernel": "con-leche",
+      "status": "accept",
+      "detail": "",
+      "rc": 0
+    },
+    {
+      "kernel": "con-ron",
+      "status": "accept",
+      "detail": "",
+      "rc": 0
+    }
+  ]
+}

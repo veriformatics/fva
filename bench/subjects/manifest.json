@@ -252,6 +252,32 @@
       "places": [
         "FVATest/Subjects/JavaReverse/r1.wasm"
       ]
+    },
+    {
+      "id": "fvdep-semver-e2",
+      "file": "release/fvaRecheck/fvdep.export",
+      "sha256": "0eb17fe46dcf34557b3cc99cd8ba8f8978ea0af3f66bd4d4eea379b10c6357cc",
+      "license": "Apache-2.0",
+      "upstream": "https://github.com/veriformatics/fvdep",
+      "version": "a69c26c77fd7973b6380ce1664ab79d3348d12be",
+      "source": "fvdep a69c26c77fd7: fvdep check semver.compare on examples/launch, the solution export e2 (scripts/recheck-produce)",
+      "url": "https://github.com/veriformatics/fva-artifacts/releases/download/recheck-exports-v1/fvdep.export",
+      "places": [
+        "release/fvaRecheck/fvdep.export"
+      ]
+    },
+    {
+      "id": "fvapi-policy-exact",
+      "file": "release/fvaRecheck/fvapi.export",
+      "sha256": "3a676357914bd0246b367240ab1454327314ea455a2443e15ea97b5f11010245",
+      "license": "Apache-2.0",
+      "upstream": "https://github.com/veriformatics/fvapi",
+      "version": "2b5a9525a8c6b6ad66b3fff1a01fc2572a8f89cb",
+      "source": "fvapi 2b5a9525a8c6: the policy-exact solution export (scripts/recheck-produce)",
+      "url": "https://github.com/veriformatics/fva-artifacts/releases/download/recheck-exports-v1/fvapi.export",
+      "places": [
+        "release/fvaRecheck/fvapi.export"
+      ]
     }
   ],
   "archives": [
