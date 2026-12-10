@@ -57,6 +57,12 @@ run() {
 check() {
 	local id=$1 want=$2
 	shift 2
+	# FVA_ACCEPT_ONLY (scripts/test-accept: the merged IDs) = the checks to run, the rest skipped: a
+	# merged group's unmerged U41.A2-* rerun test-trust, test-subjects + test-init cold (hours)
+	if [[ -n ${FVA_ACCEPT_ONLY+set} && " $FVA_ACCEPT_ONLY " != *" $id "* ]]; then
+		echo "skip $id: not merged"
+		return
+	fi
 	if ! run "$id" "$@"; then
 		echo "FAIL $id: cannot record command"
 		infra=1

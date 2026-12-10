@@ -5,10 +5,11 @@ import FvaRecheck.SourceKey
 
 /-! The re-check (contract C6): validate → pin preflight (every selected kernel's pinned files
 hashed once, before any process or cache read) → staging (the export + canaries copied into the
-caller's work dir, each copy hashed) → the proof attempts (`proofJobs` side by side), then the
-canary attempts (cache first, `canaryJobs` side by side), every attempt to its end whatever
-another's → statuses (`classify`, lineage from the profile) → `Policy.eval` + `covered`, or the
-causes of an infrastructure failure (no verdict). `matrix` = every listed kernel × specimen. -/
+caller's work dir, each copy hashed) → the proof attempts (groups of `proofJobs`, each awaited),
+then the canary attempts (cache first, `canaryJobs` side by side), every attempt to its end
+whatever another's → statuses (`classify`, lineage from the profile) → `Policy.eval` + `covered`,
+or the causes of an infrastructure failure (no verdict). `matrix` = every listed kernel × specimen.
+-/
 
 namespace FvaRecheck
 
@@ -72,6 +73,18 @@ def parallel {α : Type} [Inhabited α] (jobs : Nat) (acts : Array (IO α)) : IO
   for t in tasks do
     for (i, a) in ← IO.ofExcept (← IO.wait t) do
       out := out.set! i a
+  return out
+
+/-- `acts` in consecutive groups of `jobs` (at least 1), each group side by side and awaited before
+the next: the kernels that run together are then a function of the selection alone, so a memory
+envelope measured once holds (fva's sequential groups of three, Decisions D28 + U35's 14.2 GB batch
+on CppEH's export); a pool groups by timing (P3b: CppEH paranoid ran leanchecker-paranoid +
+con-leche + con-ron, a group the fixed batches never form). -/
+def batched {α : Type} [Inhabited α] (jobs : Nat) (acts : Array (IO α)) : IO (Array α) := do
+  let n := max jobs 1
+  let mut out := #[]
+  for b in [0:(acts.size + n - 1) / n] do
+    out := out ++ (← parallel n (acts.extract (b * n) (b * n + n)))
   return out
 
 /-- Pins: every pinned file of `ks` hashed once (by host path); per kernel its (symbolic path,
@@ -263,7 +276,7 @@ def recheck (req : Request) (tools : Tools) (fx : Effects) : IO Outcome := do
   let proof ← match exportCopy with
     | none => pure #[]
     | some (copy, sha) =>
-      parallel req.profile.proofJobs <| (p.kernels.zipIdx.map fun (k, n) => do
+      batched req.profile.proofJobs <| (p.kernels.zipIdx.map fun (k, n) => do
         let inv := p.invocation .proof k copy n
         return toAttempt inv sha ((p.pins.lookup k.id).getD []) (← fx.launch inv)).toArray
   let cache := (req.canaries.bind (·.cache)).map (↑·)

@@ -12,6 +12,8 @@ import FVA.Proof.Valid.Corollary
 import FVA.Proof.Lib.Witness
 import FVA.Spec.Exec.System
 import FVA.Lifted
+import FvaRecheck.Proof.Policy
+import FvaRecheck.Proof.Rules
 
 /-! Proofs of the self package's claims, from the unit theorems. -/
 
@@ -49,6 +51,12 @@ theorem fdivSound : FdivSound := fun _ hF _ _ h₁ h₂ =>
   FVA.Wasm.Num.fdiv_mem (sane_of_mem hF) h₁ h₂
 
 theorem verdictCorrect : VerdictCorrect := FVA.Trust.verdict_pass_iff
+
+theorem recheckPolicyCorrect : RecheckPolicyCorrect := FvaRecheck.Policy.eval_iff
+
+theorem recheckCoveredCorrect : RecheckCoveredCorrect := FvaRecheck.covered_iff
+
+theorem recheckClassifyCorrect : RecheckClassifyCorrect := FvaRecheck.classify_spec
 
 theorem certSortSound : CertSortSound := FVA.Cert.SortedPerm.check_sound
 
@@ -100,6 +108,18 @@ private theorem fpInputs : ∃ F, F ∈ [f32fmt, f64fmt] ∧ ∃ z₁ z₂ : FVa
 
 @[fva_witness VerdictCorrect] theorem verdictCorrect_domain : fva_obligation% VerdictCorrect :=
   ⟨default, trivial⟩
+
+@[fva_witness RecheckPolicyCorrect] theorem recheckPolicyCorrect_domain :
+    fva_obligation% RecheckPolicyCorrect :=
+  ⟨FvaRecheck.Policy.fva, [], [], trivial⟩
+
+@[fva_witness RecheckCoveredCorrect] theorem recheckCoveredCorrect_domain :
+    fva_obligation% RecheckCoveredCorrect :=
+  ⟨[], [], [], [], trivial⟩
+
+@[fva_witness RecheckClassifyCorrect] theorem recheckClassifyCorrect_domain :
+    fva_obligation% RecheckClassifyCorrect :=
+  ⟨fun _ _ => none, [], default, trivial⟩
 
 /-- Empty input and output: both empty integer lists. -/
 @[fva_witness CertSortSound] theorem certSortSound_domain : fva_obligation% CertSortSound :=

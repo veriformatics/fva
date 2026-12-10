@@ -72,6 +72,47 @@ def unesc (s : String) : String := Id.run do
       i := i + 1
   return out
 
+/-- The proof attempts' launch log under a timed fake launcher: four kernels, `proofJobs` 3, the
+first one 400 ms, the others 20 ms each. -/
+def proofLog : IO (Array String) := do
+  let dir ← IO.FS.createTempDir
+  let input := dir / "export"
+  IO.FS.writeFile input "export\n"
+  let some sha := (← hashWith "sha256sum" input).toOption | throw (IO.userError "hash export")
+  let tool (n : String) : ToolInfo :=
+    { name := n, path := s!"/fixture/tools/{n}", version := s!"{n} fixture",
+      sha256 := String.ofList (List.replicate 64 '0') }
+  let tools : Tools :=
+    { bash := tool "bash", env := tool "env", timeout := tool "timeout",
+      prlimit := tool "prlimit", hash := tool "sha256sum", bwrap := some (tool "bwrap") }
+  let lim : Limits :=
+    { deadlineMs := 60000, graceMs := some 1000, asBytes := 1 <<< 30, stack := .default,
+      outputBytes := 65536, keepBytes := 65536, tmpBytes := 1 <<< 20 }
+  let ids := ["k0", "k1", "k2", "k3"]
+  let kernel (id : String) : Kernel :=
+    { id, lineage := id, exe := .absolute input.toString,
+      pins := [(.absolute input.toString, sha)], argv := [[.exportPath]], config := none,
+      env := [], capture := .merged, proof := lim, canary := lim,
+      rules := [{ exits := [0], tests := [], yields := .accept }] }
+  let log ← IO.mkRef (#[] : Array String)
+  let fx : Effects :=
+    { hash := fun p => hashWith "sha256sum" p, copy := copyFile,
+      cacheRead := fun _ => pure none, cacheWrite := fun _ _ => pure (),
+      launch := fun inv => do
+        log.modify (·.push s!"start {inv.kernel.id}")
+        IO.sleep (if inv.kernel.id == "k0" then 400 else 20)
+        log.modify (·.push s!"end {inv.kernel.id}")
+        return .ok { «end» := .exited 0, out := default, err := default, wallMs := 0 } }
+  let req : Request :=
+    { sysroot := (dir / "sysroot").toString,
+      profile := { kernels := ids.map kernel, proofJobs := 3, canaryJobs := 1 }, selected := ids,
+      exportFile := some { path := input.toString, sha256 := sha },
+      policy := { required := [], independentOf := none, declines := .allow }, canaries := none,
+      mode := .full, work := (dir / "work").toString }
+  discard <| recheck req tools fx
+  IO.FS.removeDirAll dir
+  log.get
+
 def run : IO Nat := do
   let failures ← IO.mkRef 0
   let check (name : String) (ok : Bool) : IO Unit := do
@@ -162,6 +203,14 @@ def run : IO Nat := do
     let scrubbed := Bundle.bytesText
       (Bundle.scrub [(rootA, "<a>"), ("/w", "<w>")] (s ++ rootA ++ s ++ "/w/b").toUTF8)
     check s!"scrub {repr s}" ((scrubbed.splitOn "/w").length == 1)
+  -- proof attempts in groups of `proofJobs`, each awaited (`batched`): a pool starts k3 as k1
+  -- ends, beside k0
+  let l ← proofLog
+  let pos (e : String) := l.findIdx? (· == e)
+  check s!"proof groups: {l.toList}" <| ["k0", "k1", "k2"].all fun i =>
+    match pos s!"end {i}", pos "start k3" with
+    | some a, some b => a < b
+    | _, _ => false
   IO.println s!"Units: sha256 vs tool {toolChecked} inputs, {← failures.get} failed"
   return ← failures.get
 

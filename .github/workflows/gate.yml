@@ -42,9 +42,12 @@ jobs:
           use-github-cache: "false"
       - name: Build
         run: lake --wfail build && lake --wfail build fvatest fvafuzz
+      # both build roots: fva trust imports the fvaRecheck package's .oleans from its own .lake
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .lake/build
+          path: |
+            .lake/build
+            fvaRecheck/.lake/build
           key: fva-build-${{ github.sha }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -89,7 +92,9 @@ jobs:
         id: build
         if: matrix.group != 'static'
         with:
-          path: .lake/build
+          path: |
+            .lake/build
+            fvaRecheck/.lake/build
           key: fva-build-${{ github.sha }}
       # the build job's cache evicted before this job (concurrent runs share the 10 GB) → rebuild
       - name: Build (cache evicted)

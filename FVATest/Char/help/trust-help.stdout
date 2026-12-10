@@ -10,12 +10,12 @@ Options:
   --subject M           Count the Lean module M as a subject. You can give this option
                         more than once.
   --paranoid            Replay the proofs with every bundled kernel.
-  --no-sandbox          Run the project's code without the bwrap sandbox. Use this
-                        only inside a container that you trust.
+  --no-sandbox          Run the project's code and the proof kernels without the bwrap
+                        sandbox. Use this only inside a container that you trust.
   --surface-budget N    Fail when the review surface has more than N code lines.
   --json                Write the report as JSON.
-  --kernel-limit S      Stop a kernel replay after S seconds (default 1200).
-  --canary-limit S      Stop a canary check after S seconds (default 60).
+  --kernel-limit S      Stop a kernel replay after S seconds (S > 0, default 1200).
+  --canary-limit S      Stop a canary check after S seconds (S > 0, default 60).
 
 Exit status: 0 when the verdict is PASS, 1 when it is FAIL, 2 for a usage or setup
 error.

@@ -51,11 +51,60 @@ jq -c 'del(.usage.cache_write_input_tokens, .usage.reasoning_output_tokens)' \
 	jq -e '.usage_complete and .usage.cache_write_input_tokens == null and
     .usage.reasoning_output_tokens == null and .usage.cost_usd == null' >/dev/null
 echo 'parser: missing optional counters and dollar cost remain null → pass'
+# arm projects (bench/tasks/project, offline, the real fva's `init`): the fva arm carries the
+# vendored fvaRecheck package + both build roots of the build's checkout, Lake metadata rebased onto
+# the copy + the package store in one pass (here the checkout, the arm + the store all lie inside
+# this repository: a chained rewrite renames a rebased path again); a Mathlib-only arm's manifest
+# keeps Mathlib + its dependencies, no path package
+need() { "$@" || {
+	echo "check-prep: failed: $*" >&2
+	exit 1
+}; }
+need test -x "$root/.lake/build/bin/fva"
+fake=$tmp/checkout
+mkdir -p "$tmp/pkgs/mathlib/.lake/build" "$fake/.lake/build" "$fake/fvaRecheck/.lake/build" \
+	"$fake/.cache/canaries/arena"
+printf '%s\n' "$fake/FVA/Spec.lean" "$fake/.lake/packages/mathlib/M.olean" >"$fake/.lake/build/a.trace"
+printf '%s\n' "$fake/fvaRecheck/FvaRecheck/Spec.lean" >"$fake/fvaRecheck/.lake/build/b.trace"
+for arm in fva bare prompted tool; do
+	expect_rc 0 env FVA_BENCH_PACKAGES="$tmp/pkgs" FVA_BENCH_FVA_BUILD="$fake/.lake/build" \
+		FVA_BENCH_FVA_BIN="$root/.lake/build/bin/fva" "$root/bench/tasks/project" "$arm" "$tmp/arm-$arm"
+done
+a=$tmp/arm-fva
+need grep -qxF "$a/fva/FVA/Spec.lean" "$a/fva/.lake/build/a.trace"
+need grep -qxF "$tmp/pkgs/mathlib/M.olean" "$a/fva/.lake/build/a.trace"
+need grep -qxF "$a/fva/fvaRecheck/FvaRecheck/Spec.lean" "$a/fva/fvaRecheck/.lake/build/b.trace"
+need cmp -s "$root/fvaRecheck/FvaRecheck/Spec.lean" "$a/fva/fvaRecheck/FvaRecheck/Spec.lean"
+if grep -rqF "$fake" "$a"; then
+	echo "check-prep: the fva arm still names the build's checkout ($fake)" >&2
+	exit 1
+fi
+# shellcheck disable=SC2016 # jq variables
+need jq -e --arg d "$tmp/pkgs" '.packagesDir == $d and any(.packages[]; .name == "fvaRecheck")' \
+	"$a/lake-manifest.json"
+for arm in bare prompted tool; do
+	# shellcheck disable=SC2016 # jq variables
+	need jq -e --arg d "$tmp/pkgs" '.packagesDir == $d and any(.packages[]; .name == "mathlib") and
+		all(.packages[]; .type != "path")' "$tmp/arm-$arm/lake-manifest.json"
+	need test ! -e "$tmp/arm-$arm/fva"
+done
+echo 'project (U41.bench-arms): fva arm = fvaRecheck vendored + both build roots rebased; bare,' \
+	'prompted + tool arms = Mathlib alone, no path package → pass'
 
 mkdir "$tmp/bin" "$tmp/inputs" "$tmp/inputs/.claude" "$tmp/inputs/.codex" "$tmp/inputs/.agents"
 cp "$root/bench/tests/fixtures/mock-codex" "$tmp/bin/codex"
 cp "$root/bench/tests/fixtures/codex-events.jsonl" "$tmp/bin/codex-events.jsonl"
 chmod +x "$tmp/bin/codex"
+# a date that refuses %3N (uutils coreutils 0.10.0 prints it from the unpadded nanoseconds: a
+# run's wall_ms off by up to 900 ms, negative on ≈ 1 run in 10)
+real_date=$(command -v date)
+{
+	echo '#!/usr/bin/env bash'
+	# shellcheck disable=SC2016 # the shim's own variable
+	echo 'for a; do [[ $a != *%3N* ]] || exit 1; done'
+	printf 'exec %q "$@"\n' "$real_date"
+} >"$tmp/bin/date"
+chmod +x "$tmp/bin/date"
 printf 'task bytes\n' >"$tmp/inputs/input.txt"
 for name in AGENTS.md AGENTS.override.md CLAUDE.md; do
 	printf 'excluded configuration\n' >"$tmp/inputs/$name"

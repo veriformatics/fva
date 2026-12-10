@@ -11,6 +11,9 @@ void lean_initialize(void);
 extern uint32_t fva_fuzz_lift(lean_obj_arg bytes);
 extern uint32_t fva_fuzz_blob(lean_obj_arg bytes);
 extern uint32_t fva_fuzz_codex(lean_obj_arg bytes);
+extern uint32_t fva_fuzz_records(lean_obj_arg bytes);
+extern uint32_t fva_fuzz_cache(lean_obj_arg bytes);
+extern uint32_t fva_fuzz_classify(lean_obj_arg bytes);
 
 extern lean_obj_res fva_fuzz_decode(lean_obj_arg bytes);
 extern uint32_t fva_fuzz_leaves(lean_obj_arg module);
@@ -29,7 +32,13 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
   if (strcmp(t, "lift") == 0) target = fva_fuzz_lift, structured = 1;
   else if (strcmp(t, "blob") == 0) target = fva_fuzz_blob;
   else if (strcmp(t, "codex") == 0) target = fva_fuzz_codex;
-  else { fprintf(stderr, "fvafuzz: FVA_FUZZ_TARGET = lift | blob | codex\n"); exit(2); }
+  else if (strcmp(t, "records") == 0) target = fva_fuzz_records;
+  else if (strcmp(t, "cache") == 0) target = fva_fuzz_cache;
+  else if (strcmp(t, "classify") == 0) target = fva_fuzz_classify;
+  else {
+    fprintf(stderr, "fvafuzz: FVA_FUZZ_TARGET = lift | blob | codex | records | cache | classify\n");
+    exit(2);
+  }
   lean_initialize();
   lean_object *r = initialize_fva_FVATest_Fuzz(1);
   if (lean_io_result_is_error(r)) { lean_io_result_show_error(r); exit(2); }

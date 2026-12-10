@@ -54,7 +54,7 @@ capture() { # LABEL EXPECTED_RC CMD …, stdout/stderr separate; positive contro
 		setup "$label: cannot execute command (rc $rc)"
 	fi
 	if ((rc != wanted)); then
-		tail -5 "$work/$label.stdout" "$work/$label.stderr" >&2
+		tail -n 5 "$work/$label.stdout" "$work/$label.stderr" >&2
 		if ((rc == 2 && wanted != 2)); then setup "$label: CLI reported setup/infrastructure failure"; fi
 		bad "$label: expected rc $wanted, got $rc"
 	else
@@ -172,6 +172,8 @@ mkdir -p "$mdir/.lake/build/bin" "$mdir/trust/canaries" "$mdir/.cache/canaries" 
 cp --reflink=auto "$fva" "$mdir/.lake/build/bin/fva" || setup 'cannot copy matrix binary'
 cp lean-toolchain lakefile.toml lake-manifest.json "$mdir/" || setup 'cannot copy matrix pins'
 cp "$work/known.tsv" "$mdir/trust/canaries/known.tsv" || setup 'cannot copy matrix known table'
+# U41: the installed root carries the kernel pin table its fva re-checks against (contract C6)
+cp trust/kernel-pins.tsv "$mdir/trust/kernel-pins.tsv" || setup 'cannot copy matrix kernel pins'
 : >"$mdir/trust/canaries/set.tsv" || setup 'cannot write matrix set'
 while IFS=$'\t' read -r name _sha _kind; do
 	cp --parents ".cache/canaries/$name.ndjson" "$mdir" || setup 'cannot copy matrix specimen'

@@ -3,8 +3,10 @@
 # FVATest/Accept/LWR) + tester-11's (scripts/test-accept-recheck, FVATest/Accept/Recheck). Each suite
 # runs each group of the IDs in its merged list (each unit appends the checks it turns green); every
 # listed ID must print `ok ID` once. A row `ID HOST` holds on HOST alone, its `pending ID:` line
-# passing elsewhere (D30.wall = a nixbox wall). A suite's unmerged checks print without deciding the
-# step. FVA_ACCEPT_MERGED + FVA_ACCEPT_SUITE = that one suite alone (test-checks' stub suites).
+# passing elsewhere (D30.wall = a nixbox wall). Each suite is handed its merged IDs (FVA_ACCEPT_ONLY):
+# tester-11's runs those alone; tester-1's runs every check of a merged group, its unmerged ones
+# printing without deciding the step. FVA_ACCEPT_MERGED + FVA_ACCEPT_SUITE = that one suite alone
+# (test-checks' stub suites).
 # rc 0 pass / 1 a merged check not ok / 2 setup.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
@@ -18,7 +20,7 @@ trap 'rm -f "$out"' EXIT
 total=0
 # one suite (merged list, runner) → rc 0 / 1 / 2
 suite_check() {
-	local list=$1 suite=$2 rows g rc r id only extra n fail=0
+	local list=$1 suite=$2 rows ids g rc r id only extra n fail=0
 	mapfile -t rows < <(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$list") || return 2
 	((${#rows[@]})) || {
 		echo "test-accept: $list lists no checks"
@@ -44,8 +46,9 @@ suite_check() {
 		}
 	fi
 	: >"$out"
+	ids=$(printf '%s\n' "${rows[@]}" | awk '{print $1}' | tr '\n' ' ')
 	for g in $(printf '%s\n' "${rows[@]}" | cut -d. -f1 | sort -u); do
-		"$suite" --group "$g" >>"$out" 2>&1
+		FVA_ACCEPT_ONLY=$ids "$suite" --group "$g" >>"$out" 2>&1
 		rc=$?
 		# 1 = a check pending or failing, 3 = a check crashed: the merged rows decide; 2 = setup
 		if ((rc == 2 || rc > 3)); then

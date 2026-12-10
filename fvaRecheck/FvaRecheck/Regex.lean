@@ -203,12 +203,31 @@ private def cursor (p : Pattern) (cs : Array Char) (start : Nat) : Option String
     return found
   capture p cs start stop
 
-/-- One stderr line; a match without a capture has feature `""` (crash patterns). -/
-def matchLine (p : Pattern) (line : String) : Option String := Id.run do
+/-- One stderr line; a match without a capture has feature `""` (crash patterns). Every start
+inside the line (neither end, so no anchor edge holds) opens on the same closure `inner`: unless
+it accepts, a start whose character no consume edge out of it accepts ends `cursor` at once with
+no match, so it is skipped with one test per edge (a cursor per byte made fva's literal rule over
+every exit-1 capture the classify fuzz target's cost: 8.7× fewer executions a second without the
+skip). The count = the starts `cursor` ran from (the scale test's measure of the skip). -/
+def matchLineRuns (p : Pattern) (line : String) : Option String × Nat := Id.run do
   let chars := line.toList.toArray
+  let inner := closure p 1 2 [0]
+  let accepts := inner.any (· + 1 == p.graph.size)
+  let firsts := inner.flatMap fun node => (p.graph[node]?.getD []).filterMap fun e =>
+    match e with
+    | .consume _ test => some test
+    | _ => none
+  let mut runs := 0
   for start in [:chars.size + 1] do
-    if let some feature := cursor p chars start then return some feature
-  return none
+    let skip := 0 < start && start < chars.size && !accepts &&
+      !(chars[start]?.any fun c => firsts.any (·.holds c))
+    unless skip do
+      runs := runs + 1
+      if let some feature := cursor p chars start then return (some feature, runs)
+  return (none, runs)
+
+/-- One stderr line's match (`matchLineRuns`). -/
+def matchLine (p : Pattern) (line : String) : Option String := (matchLineRuns p line).1
 
 /-- Match each line independently, retaining the first matching line's feature. -/
 def search (pattern text : String) : Option String := do

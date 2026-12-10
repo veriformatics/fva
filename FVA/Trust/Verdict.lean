@@ -1,4 +1,5 @@
 import FVA.Spec.Trust
+import FvaRecheck.Policy
 
 /-!
 # Trust verdict (verified implementation)
@@ -23,18 +24,21 @@ inductive Verdict where
   | pass | fail
 deriving Repr, DecidableEq, Inhabited
 
-/-- `Status.Bad`, decided. -/
-def Status.bad : Status → Bool
-  | .reject | .crash | .timeout => true
-  | .accept | .decline => false
-
 /-- Status name for reports. -/
-def Status.name : Status → String
+def statusName : Status → String
   | .accept => "accepted"
   | .reject => "rejected"
-  | .decline => "declined"
+  | .decline _ => "declined"
   | .crash => "crashed"
   | .timeout => "timed out"
+
+/-- Status word (`--json`, failure bundles). -/
+def statusWord : Status → String
+  | .accept => "accept"
+  | .reject => "reject"
+  | .decline _ => "decline"
+  | .crash => "crash"
+  | .timeout => "timeout"
 
 /-- The failed parts of a link check, for the report. -/
 def Link.problems (l : Link) : List String :=
@@ -47,10 +51,6 @@ def Link.problems (l : Link) : List String :=
 /-- A link check passes. -/
 def Link.ok (l : Link) : Bool :=
   l.present && l.bytesMatch && l.lenMatch && (l.kind != .wasm || l.decodeEq) && l.regenerates
-
-/-- A canary accepted by `c.kernel` is covered: a known defect another kernel rejects. -/
-def canaryCovered (cs : List CanaryRun) (c : CanaryRun) : Bool :=
-  c.knownAccept && cs.any fun d => d.canary == c.canary && d.status == .reject
 
 /-! ## One function per rule of `Pass` (contract V2), each listing its violations -/
 
@@ -131,31 +131,69 @@ def ruleLink (r : Report) : List Issue :=
   r.links.flatMap fun l =>
     if l.ok then [] else [⟨"link", s!"{l.file}: {"; ".intercalate l.problems}"⟩]
 
-/-- `[replay]`. -/
+/-- `[replay]` with an export: the selection itself (empty, a kernel twice), each selected kernel
+without exactly one run, each run of a kernel outside the selection (`FvaRecheck.complete`). -/
+def replayRuns (r : Report) : List Issue :=
+  (if r.selected.isEmpty then [⟨"replay", "no kernel is selected"⟩] else []) ++
+  (if decide r.selected.Nodup then [] else [⟨"replay", "a kernel is selected twice"⟩]) ++
+  r.selected.flatMap (fun k =>
+    let n := (r.replay.map (·.kernel)).count k
+    if n == 1 then [] else if n == 0 then [⟨"replay", s!"{k} did not run on the export"⟩]
+    else [⟨"replay", s!"{k} ran {n} times on the export"⟩]) ++
+  r.replay.flatMap fun x =>
+    if r.selected.contains x.kernel then []
+    else [⟨"replay", s!"{x.kernel} ran but is not selected"⟩]
+
+/-- `[replay]`: the export failed (its runs are then absent by construction), else the runs
+against the selection; each reject, crash or timeout; no accept outside Lean's lineage
+(`FvaRecheck.Policy.eval .fva`). -/
 def ruleReplay (r : Report) : List Issue :=
-  [if r.exportOk then [] else [⟨"replay", "the export failed"⟩],
-   r.replay.flatMap (fun k =>
-     if k.status.bad then [⟨"replay", s!"{k.kernel} {k.status.name} the export"⟩] else []),
-   if r.replay.any (fun k => k.status == .accept && k.lineage != "lean") then []
-   else [⟨"replay", "no kernel outside Lean's own lineage accepted the export"⟩]].flatten
+  (if r.exportOk then replayRuns r else [⟨"replay", "the export failed"⟩]) ++
+  r.replay.flatMap (fun k =>
+    if k.status.admissible .allow then []
+    else [⟨"replay", s!"{k.kernel} {statusName k.status} the export"⟩]) ++
+  if FvaRecheck.acceptedOutside "lean" r.replay then []
+  else [⟨"replay", "no kernel outside Lean's own lineage accepted the export"⟩]
 
-/-- Pinned canaries run-set kernel `k` did not decide (never run, or timed out). -/
-def untested (r : Report) (k : KernelRun) : List String :=
-  r.canarySet.filter fun n =>
-    !r.canaries.any fun c => c.kernel == k.kernel && c.canary == n && c.status != .timeout
+/-- Runs of kernel `k` on canary `n`. -/
+def pairCount (r : Report) (k n : String) : Nat :=
+  (r.canaries.filter fun c => decide (c.kernel = k ∧ c.canary = n)).length
 
-/-- `[checker]`. -/
+/-- Pinned canaries selected kernel `k` has no run on (a missing or altered file is never run). -/
+def unrun (r : Report) (k : String) : List String :=
+  r.canarySet.filter fun n => pairCount r k n == 0
+
+/-- `[checker]`, per selected kernel: canaries it has no run on, canaries it ran on twice
+(`FvaRecheck.oncePerPair`). -/
+def pairIssues (r : Report) : List Issue :=
+  r.selected.flatMap fun k =>
+    (if (unrun r k).isEmpty then []
+     else [⟨"checker", s!"{k} did not decide {(unrun r k).length} pinned canaries " ++
+       s!"(first: {(unrun r k).headD ""}; missing file: scripts/fetch-canaries; " ++
+       "timeout: --canary-limit)"⟩]) ++
+    r.canarySet.filterMap fun n =>
+      if 1 < pairCount r k n then some ⟨"checker", s!"{k} ran {pairCount r k n} times on {n}"⟩
+      else none
+
+/-- `[checker]` (`FvaRecheck.covered`): the selection (empty, a kernel twice), no canary set or a
+canary twice, each (selected kernel, canary) pair without exactly one run, runs outside them, each
+timeout (it decides nothing), each accept that is no documented defect a reject catches. -/
 def ruleChecker (r : Report) : List Issue :=
+  (if r.selected.isEmpty then [⟨"checker", "no kernel is selected"⟩] else []) ++
+  (if decide r.selected.Nodup then [] else [⟨"checker", "a kernel is selected twice"⟩]) ++
   (if r.canarySet.isEmpty then [⟨"checker", "no pinned canary set: the kernels are untested"⟩]
    else []) ++
-  r.replay.flatMap (fun k => match untested r k with
-    | [] => []
-    | n :: ns => [⟨"checker", s!"{k.kernel} did not decide {ns.length + 1} pinned canaries " ++
-        s!"(first: {n}; missing file: scripts/fetch-canaries; timeout: --canary-limit)"⟩]) ++
+  (if decide r.canarySet.Nodup then [] else [⟨"checker", "the canary set names a canary twice"⟩]) ++
+  pairIssues r ++
+  r.canaries.flatMap (fun c =>
+    if r.selected.contains c.kernel && r.canarySet.contains c.canary then []
+    else [⟨"checker", s!"{c.kernel} ran on {c.canary}: no selected kernel on a pinned canary"⟩]) ++
+  r.canaries.flatMap (fun c =>
+    if c.status != .timeout then []
+    else [⟨"checker", s!"{c.kernel} timed out on the canary {c.canary} (--canary-limit)"⟩]) ++
   r.canaries.flatMap fun c =>
-    if c.status == .accept && !canaryCovered r.canaries c then
-      [⟨"checker", s!"{c.kernel} accepted the known-false canary {c.canary}"⟩]
-    else []
+    if FvaRecheck.acceptCaught r.known r.canaries c then []
+    else [⟨"checker", s!"{c.kernel} accepted the known-false canary {c.canary}"⟩]
 
 /-- `[surface]`: a review module whose source was not read. -/
 def ruleSources (r : Report) : List Issue :=

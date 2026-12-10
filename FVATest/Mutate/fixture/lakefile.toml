@@ -1,6 +1,10 @@
 name = "fix"
 defaultTargets = ["Fix", "fixtest"]
 
+[[require]]
+name = "sub"
+path = "sub"
+
 [[lean_lib]]
 name = "Fix"
 

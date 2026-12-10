@@ -40,6 +40,9 @@ structure Config where
   srcRoots : List String
   /-- Path prefixes left out of the module graph (tooling, fixtures). -/
   exclude : List String := []
+  /-- Directories of local path packages under the root (`[[require]] path`): their modules are
+  named from their own directory, their builds live in `<dir>/.lake/build`. -/
+  packages : List String := []
   /-- Modules defining `main` (never imported together). -/
   exeRoots : List String
   /-- Modules whose closures hold the proofs (stage `proofs`). -/

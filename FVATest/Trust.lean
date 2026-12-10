@@ -117,18 +117,63 @@ open FVA.Trust Lean
 
 /-! ## Report text (E4): status words, link faults in check order, the canary count, axioms -/
 
-#guard [Status.accept, .reject, .decline, .crash, .timeout].map Status.name ==
+#guard ([.accept, .reject, .decline "", .crash, .timeout] : List Status).map statusName ==
   ["accepted", "rejected", "declined", "crashed", "timed out"]
+#guard ([.accept, .reject, .decline "x", .crash, .timeout] : List Status).map statusWord ==
+  ["accept", "reject", "decline", "crash", "timeout"]
 #guard Link.problems ⟨"L.lean", .wasm, true, true, true, true, true⟩ == []
 #guard Link.problems ⟨"L.lean", .wasm, false, false, false, false, false⟩ ==
   ["the file is missing or outside the project", "`bytes` is not the file's bytes",
    "`len` is not the file's size", "`decode_eq` is missing or mistyped",
    "the module is not its generator's output for the file"]
 #guard (ruleChecker { (default : Report) with
-    canarySet := ["a", "b", "c"], replay := [⟨"k", "lean", .accept⟩],
-    canaries := [⟨"k", "a", .reject, false⟩] }).map (·.detail) ==
+    canarySet := ["a", "b", "c"], selected := ["k"], replay := [⟨"k", "lean", .accept⟩],
+    canaries := [⟨"k", "a", .reject⟩] }).map (·.detail) ==
   ["k did not decide 2 pinned canaries (first: b; missing file: scripts/fetch-canaries; " ++
    "timeout: --canary-limit)"]
+-- U41 (contract U38 C11): each (selected kernel, canary) pair once, nothing outside the selection
+-- or the set, no timeout; the selection + set themselves
+#guard (ruleChecker { (default : Report) with
+    canarySet := ["a"], selected := ["k"],
+    canaries := [⟨"k", "a", .reject⟩, ⟨"k", "a", .reject⟩, ⟨"j", "a", .reject⟩,
+      ⟨"k", "z", .timeout⟩] }).map (·.detail) ==
+  ["k ran 2 times on a", "j ran on a: no selected kernel on a pinned canary",
+   "k ran on z: no selected kernel on a pinned canary",
+   "k timed out on the canary z (--canary-limit)"]
+#guard (ruleChecker { (default : Report) with
+    canarySet := ["a", "a"], selected := ["k", "k"] }).map (·.detail) ==
+  ["a kernel is selected twice", "the canary set names a canary twice",
+   "k did not decide 2 pinned canaries (first: a; missing file: scripts/fetch-canaries; " ++
+   "timeout: --canary-limit)",
+   "k did not decide 2 pinned canaries (first: a; missing file: scripts/fetch-canaries; " ++
+   "timeout: --canary-limit)"]
+#guard (ruleChecker { (default : Report) with canarySet := [], selected := [] }).map (·.detail) ==
+  ["no kernel is selected", "no pinned canary set: the kernels are untested"]
+-- an accept passes only as a known pair a reject of the same canary catches
+#guard (ruleChecker { (default : Report) with
+    canarySet := ["a"], selected := ["k", "j"], known := [("k", "a")],
+    canaries := [⟨"k", "a", .accept⟩, ⟨"j", "a", .reject⟩] }).map (·.detail) == []
+#guard (ruleChecker { (default : Report) with
+    canarySet := ["a"], selected := ["k", "j"], known := [("j", "a")],
+    canaries := [⟨"k", "a", .accept⟩, ⟨"j", "a", .reject⟩] }).map (·.detail) ==
+  ["k accepted the known-false canary a"]
+#guard (ruleReplay { (default : Report) with
+    exportOk := true, selected := ["k", "n"],
+    replay := [⟨"k", "lean", .accept⟩, ⟨"k", "lean", .accept⟩, ⟨"x", "con", .accept⟩] }).map
+  (·.detail) == ["k ran 2 times on the export", "n did not run on the export",
+    "x ran but is not selected"]
+-- an export that failed: its runs are absent by construction, so no per-kernel issue
+#guard (ruleReplay { (default : Report) with
+    exportOk := false, selected := ["k"] }).map
+  (·.detail) == ["the export failed", "no kernel outside Lean's own lineage accepted the export"]
+#guard (ruleReplay { (default : Report) with
+    exportOk := true, selected := ["k", "n"],
+    replay := [⟨"k", "lean", .accept⟩, ⟨"n", "con", .decline "limit"⟩] }).map (·.detail) ==
+  ["no kernel outside Lean's own lineage accepted the export"]
+#guard (ruleReplay { (default : Report) with
+    exportOk := true, selected := ["k", "n"],
+    replay := [⟨"k", "lean", .timeout⟩, ⟨"n", "con", .accept⟩] }).map (·.detail) ==
+  ["k timed out the export"]
 #guard (ruleAxiom { (default : Report) with
     claims := [⟨"c", false, [⟨"p", ["propext", "Classical.choice", "Quot.sound", "sorryAx"]⟩],
       ["S"], .notRequired, [], []⟩] }).map (·.detail) == ["p (proof of c) depends on sorryAx"]
@@ -152,6 +197,28 @@ open FVA.Trust Lean
 
 #guard (ruleSubject { (default : Report) with subjectMeaning := ["I (M) is an instance"] }).map
     (fun i => (i.tag, i.detail)) == [("subject", "I (M) is an instance")]
+
+/-! ## Status rules (U41, contract U38 C13 v2.3): the Lean runtime's fatal error (exit 1 +
+`INTERNAL PANIC: `: con-leche's whole output past its address-space cap, and the same after a
+partial stdout line) = crash for every kernel; exit 1 without it
+= reject; exit 2 = decline; lean4lean's limit message on its final line stays a decline when an
+earlier line quotes the panic text -/
+
+/-- The status fva's rules give kernel `k`'s run that exited `code` with merged output `out`. -/
+def statusOf (k : KernelDef) (code : Nat) (out : String) : Option Status :=
+  (FvaRecheck.classifyWhy FvaRecheck.Regex.searchBytes (rulesFor k.declineOn)
+    { «end» := .exited code, out := { bytes := out.toUTF8.toList, complete := true },
+      err := { bytes := [], complete := true } }).1
+
+#guard kernelDefs.all fun k => statusOf k 1 "INTERNAL PANIC: out of memory\n" == some .crash &&
+  statusOf k 1 "Fva.declINTERNAL PANIC: out of memory\nFva.rest\n" == some .crash
+#guard kernelDefs.all fun k => statusOf k 1 "error: Fva.x: type mismatch\n" == some .reject
+#guard kernelDefs.all fun k =>
+  statusOf k 2 "INTERNAL PANIC: out of memory\n" == some (.decline "")
+#guard (kernelDefs.filter (·.id == "lean4lean")).all fun k =>
+  statusOf k 1 ("Fva.«INTERNAL PANIC: x»\n" ++
+    "uncaught exception: at Fva.y: (kernel) deep recursion detected\n") ==
+    some (.decline "deep recursion detected")
 
 /-! ## Subject meaning (D8): an occurrence is a subject function's input only directly under one -/
 
@@ -263,81 +330,52 @@ def expect {α : Type} [BEq α] [ToString α] (what : String) (got want : α) : 
   expect "absolute" (← ok (tmp / "outside.wasm").toString) false
   expect "symlink escape" (← ok "link.wasm") false
 
--- Replay statuses (F5): exit codes, plus a kernel's resource messages turning rc 1 into decline
-#eval show IO Unit from IO.FS.withTempDir fun tmp => do
-  let fake (name body : String) : IO System.FilePath := do
-    let p := tmp / name
-    IO.FS.writeFile p s!"#!/bin/sh\n{body}\n"
-    let _ ← IO.Process.output { cmd := "chmod", args := #["+x", p.toString] }
-    return p
-  let k : Kernel :=
-    { name := "k", lineage := "lean", bin := "k", args := ["EXPORT"],
-      declineOn := ["deep recursion detected"] }
-  let st (bin : System.FilePath) : IO Status := return (← runKernel k bin "x" (tmp / "c.json") 30).1
-  expect "rc 0" (repr (← st (← fake "ok" "exit 0"))).pretty "FVA.Trust.Status.accept"
-  expect "rc 1" (repr (← st (← fake "no" "echo 'type mismatch' >&2; exit 1"))).pretty
-    "FVA.Trust.Status.reject"
-  expect "rc 1 + resource message" (repr (← st (← fake "deep"
-    "echo 'uncaught exception: at X: (kernel) deep recursion detected, use set_option' >&2
-     exit 1"))).pretty
-    "FVA.Trust.Status.decline"
-  expect "rc 2" (repr (← st (← fake "dec" "exit 2"))).pretty "FVA.Trust.Status.decline"
-  expect "panic" (repr (← st (← fake "panic" "exit 101"))).pretty "FVA.Trust.Status.crash"
-  expect "signal" (repr (← st (← fake "sig" "kill -SEGV $$"))).pretty "FVA.Trust.Status.crash"
-  let slow : Kernel := { k with declineOn := [] }
-  let (slept, _) ← runKernel slow (← fake "slow" "sleep 30") "x" (tmp / "s.json") 1
-  expect "timeout" (repr slept).pretty "FVA.Trust.Status.timeout"
-  -- the run set's own lean4lean entry: its limits decline, a refutation still rejects
-  let some l4l := kernels.find? (·.name == "lean4lean")
-    | throw (IO.userError "check: no lean4lean entry in the run set")
-  let l4 (bin : System.FilePath) : IO Status :=
-    return (← runKernel l4l bin "x" (tmp / "l.json") 30).1
-  expect "lean4lean heartbeat limit" (repr (← l4 (← fake "l4t"
-    "echo 'uncaught exception: at X: (kernel) deterministic timeout' >&2; exit 1"))).pretty
-    "FVA.Trust.Status.decline"
-  expect "lean4lean recursion limit" (repr (← l4 (← fake "l4d"
-    "echo 'uncaught exception: at X: (kernel) deep recursion detected' >&2; exit 1"))).pretty
-    "FVA.Trust.Status.decline"
-  expect "lean4lean refutation" (repr (← l4 (← fake "l4r"
-    "echo 'uncaught exception: at X: (kernel) declaration type mismatch' >&2; exit 1"))).pretty
-    "FVA.Trust.Status.reject"
-  -- D61: only the final exception's message decides; lean4lean prints the declarations it
-  -- checks, and a message can quote a declaration's name
-  expect "a declaration named like a limit, then a refutation" (repr (← l4 (← fake "l4n"
-    ("echo 'deterministic timeout'; echo 'uncaught exception: at Y: (kernel) declaration type " ++
-     "mismatch' >&2; exit 1")))).pretty "FVA.Trust.Status.reject"
-  expect "the name quoted in the message" (repr (← l4 (← fake "l4q"
-    ("echo \"uncaught exception: at «deterministic timeout»: (kernel) declaration type " ++
-     "mismatch, '«deterministic timeout»' has type\" >&2; exit 1")))).pretty
-    "FVA.Trust.Status.reject"
-  expect "the marker inside the name" (repr (← l4 (← fake "l4m"
-    ("echo 'uncaught exception: at «x: (kernel) unknown constant»: (kernel) declaration " ++
-     "type mismatch' >&2; exit 1")))).pretty "FVA.Trust.Status.reject"
-  expect "an exception without the kernel marker" (repr (← l4 (← fake "l4p"
-    "echo 'uncaught exception: deep recursion detected' >&2; exit 1"))).pretty
-    "FVA.Trust.Status.decline"
+-- Replay statuses (F5 → U38 C13's fva rules, the package's classifier): exit codes, plus
+-- lean4lean's limit messages on its final exception line turning rc 1 into decline
+/-- What fva's rules give kernel `k` exiting `code` with (merged) output `out`. -/
+def st (k : String) (code : Nat) (out : String) (complete := true) : Option Status :=
+  let rules := ((kernelDefs.find? (·.id == k)).map fun d => rulesFor d.declineOn).getD []
+  FvaRecheck.classify (fun _ _ => none) rules
+    { «end» := .exited code, out := { bytes := out.toUTF8.toList, complete },
+      err := { bytes := [], complete := true } }
 
--- Canary runs (F6): a decided status is cached per sha256 pair, a timeout never is
-#eval show IO Unit from IO.FS.withTempDir fun root => do
-  IO.FS.createDirAll (root / ".cache" / "canaries" / "t")
-  IO.FS.writeFile (root / ".cache" / "canaries" / "t" / "c.ndjson") "canary"
-  let csha := ((← sha256Of #[root / ".cache" / "canaries" / "t" / "c.ndjson"]).toList.head!).2
-  let c : Canary := { name := "t/c", sha256 := csha, bad := true }
-  let mk (name body : String) : IO Kernel := do
-    let p := root / name
-    IO.FS.writeFile p s!"#!/bin/sh\n{body}\n"
-    let _ ← IO.Process.output { cmd := "chmod", args := #["+x", p.toString] }
-    return { name, lineage := "lean", bin := name, args := ["EXPORT"], binPath := p.toString }
-  let rejects ← mk "rejects" "exit 1"
-  let slow ← mk "slow" "sleep 30"
-  let altered : Canary := { c with sha256 := String.ofList (List.replicate 64 '0') }
-  let rs ← runCanaries root [rejects, slow] #[c, altered] 1 4
-  expect "results (the altered canary never runs)" rs.size 2
-  let statusOf (k : String) : String :=
-    ((rs.find? (·.kernel == k)).map fun x => (repr x.status).pretty).getD "none"
-  expect "reject" (statusOf "rejects") "FVA.Trust.Status.reject"
-  expect "timeout" (statusOf "slow") "FVA.Trust.Status.timeout"
-  let cached ← (root / ".cache" / "canaries" / "results").readDir
-  expect "cache entries (the timeout uncached)" cached.size 1
+#guard kernelDefs.map (·.id) ==
+  ["leanchecker", "leanchecker-paranoid", "lean4lean", "nanoda", "con-leche", "con-ron"]
+#guard st "leanchecker" 0 "" == some .accept
+#guard st "leanchecker" 1 "type mismatch\n" == some .reject
+#guard st "leanchecker" 2 "" == some (.decline "")
+#guard st "leanchecker" 101 "panic\n" == some .crash
+#guard st "leanchecker" 139 "" == some .crash
+-- only lean4lean's limits decline
+#guard st "leanchecker" 1 "uncaught exception: at X: (kernel) deep recursion detected\n" ==
+  some .reject
+#guard st "lean4lean" 1 "uncaught exception: at X: (kernel) deterministic timeout\n" ==
+  some (.decline "deterministic timeout")
+#guard st "lean4lean" 1
+  "uncaught exception: at X: (kernel) deep recursion detected, use set_option\n" ==
+  some (.decline "deep recursion detected, use set_option")
+#guard st "lean4lean" 1 "uncaught exception: at X: (kernel) unknown constant 'Char.ofNat'\n" ==
+  some (.decline "unknown constant 'Char.ofNat'")
+#guard st "lean4lean" 1 "uncaught exception: at X: (kernel) declaration type mismatch\n" ==
+  some .reject
+-- D61: only the final exception's message decides; lean4lean prints the declarations it checks,
+-- and a message can quote a declaration's name
+#guard st "lean4lean" 1
+  "deterministic timeout\nuncaught exception: at Y: (kernel) declaration type mismatch\n" ==
+  some .reject
+#guard st "lean4lean" 1 ("uncaught exception: at «deterministic timeout»: (kernel) declaration " ++
+  "type mismatch, '«deterministic timeout»' has type\n") == some .reject
+#guard st "lean4lean" 1 ("uncaught exception: at «x: (kernel) unknown constant»: (kernel) " ++
+  "declaration type mismatch\n") == some .reject
+#guard st "lean4lean" 1 "uncaught exception: deep recursion detected\n" ==
+  some (.decline "deep recursion detected")
+-- output cut short: the final line is unknown, so a limit message never declines
+#guard st "lean4lean" 1 "uncaught exception: at X: (kernel) deterministic timeout\n"
+  (complete := false) == some .reject
+-- a decline's reason is capped at 1,024 bytes
+#guard (st "lean4lean" 1 ("uncaught exception: at X: (kernel) deterministic timeout " ++
+  String.ofList (List.replicate 2000 'x'))).map (fun
+    | .decline d => d.utf8ByteSize
+    | _ => 0) == some 1024
 
 end FVA.Trust.Check

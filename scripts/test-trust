@@ -17,6 +17,14 @@ grep -P '^arena/bad/bugs/constlevels\t' "$set" | sed 's/\t[0-9a-f]\{64\}\t/\t'"$
 # Lean's kernel accepts the #15704 export by design: covered by con-leche's reject when known
 grep -P '^prelude-15704/replaced-prelude\t' "$set" >"$tmp/prelude.tsv"
 for f in good altered prelude; do [[ -s $tmp/$f.tsv ]] || exit 2; done
+# U41: the package's real-kernel smoke (`fvaRecheckTest live-kernels`, its test driver built in place
+# before any job imports the package's build): leanchecker + con-leche from this toolchain accept a
+# good arena export + reject a known-false one, the fva policy passes, the canary covered
+(cd fvaRecheck && lake build fvaRecheckTest >"$tmp/live.build.log" 2>&1) || {
+	echo "test-trust: the fvaRecheck test driver does not build"
+	tail -5 "$tmp/live.build.log"
+	exit 2
+}
 # project, wanted tag set, extra `fva trust` arguments
 pinned="Clean PASS
 Clean checker --canary-set $tmp/empty.tsv
@@ -78,7 +86,7 @@ lake --wfail build FVATest.Certs FVATest.Certs.Custom.Rev >/dev/null || exit 2
 subjects=()
 for m in FVA.Impl.Decode FVA.Impl.Decode.Reader FVA.Impl.Decode.Instr FVA.Impl.Decode.Module \
 	FVA.Impl.Exec.Ref FVA.Impl.Exec.Prepare FVA.Impl.Exec.Det FVA.Impl.Numerics.Float FVA.Trust.Verdict \
-	FVA.Impl.Cert.Sort FVA.Impl.Cert.Compile FVA.Impl.Valid; do
+	FVA.Impl.Cert.Sort FVA.Impl.Cert.Compile FVA.Impl.Valid FvaRecheck.Policy FvaRecheck.Rules; do
 	subjects+=(--subject "$m")
 done
 # a relative project directory, from a directory outside it where `lean` finds no toolchain
@@ -172,6 +180,9 @@ job bundle.Sorry env FVA_TRUST_BUNDLE="$tmp/bundle.Sorry" "$fva" trust . \
 	--spec-module FVATest.Cheats.Sorry.Spec --root-module FVATest.Cheats.Sorry
 job bundle.Clean env FVA_TRUST_BUNDLE="$tmp/bundle.Clean" "$fva" trust . \
 	--spec-module FVATest.Cheats.Clean.Spec --root-module FVATest.Cheats.Clean
+c=$PWD/.cache/canaries/arena
+job live.kernels fvaRecheck/.lake/build/bin/fvaRecheckTest live-kernels "$(lean --print-prefix)" \
+	"$c/good/other/nat-lit-add.ndjson" "$c/bad/bugs/k-rec-conv.ndjson"
 wait
 runs=$(find "$tmp" -maxdepth 1 -name '*.sec' | wc -l)
 slowest=$(for f in "$tmp"/*.sec; do printf '%s %s\n' "$(<"$f")" "$(basename "$f" .sec)"; done |
@@ -187,6 +198,26 @@ grep -A7 'Kernel replay' "$tmp/paranoid.log"
 if (($(rc paranoid) != 0)); then
 	echo "test-trust: self package --paranoid rc $(rc paranoid)"
 	head -20 "$tmp/paranoid.log"
+	fail=1
+fi
+# U41.self-claims (C11 self): in both modes the shared re-check's policy, coverage + rule-evaluator
+# claims are proven about the package's modules (declared subjects) and witnessed
+for m in self paranoid; do
+	for c in RecheckPolicyCorrect:FvaRecheck.Policy RecheckCoveredCorrect:FvaRecheck.Policy \
+		RecheckClassifyCorrect:FvaRecheck.Rules; do
+		if ! awk -v c="  FVA.Self.${c%%:*} — about " -v s="${c#*:}" '
+			index($0, c) == 1 && index($0, s) {on = 4; next}
+			on && index($0, "    witnessed by FVA.Self.Proof.") == 1 {found = 1}
+			on {on--}
+			END {exit !found}' "$tmp/$m.log"; then
+			echo "test-trust: U41.self-claims: $m: ${c%%:*} is not proven + witnessed about ${c#*:}"
+			fail=1
+		fi
+	done
+done
+if (($(rc live.kernels) != 0)) || ! grep -qx 'LIVE| pass true covered (some true)' "$tmp/live.kernels.log"; then
+	echo "test-trust: fvaRecheckTest live-kernels → rc $(rc live.kernels), want a pass with the canary covered"
+	tail -8 "$tmp/live.kernels.log"
 	fail=1
 fi
 # the bundle: a manifest row per default run-set kernel (leanchecker, con-leche) with a status

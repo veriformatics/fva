@@ -115,6 +115,21 @@ printf '1\n' >"$d/results/Matrix.Program.paranoid.rc"
 printf 'fva trust: FAIL\n  [fixture] paranoid planted failure\nRead these: 11 code lines\n' \
 	>"$d/results/Matrix.Program.paranoid.log"
 run_case paranoid-only-failure "$d" 1 'Matrix.Program paranoid trust rc 1' '[fixture] paranoid planted failure'
+d=$(fresh infra-only) || exit 2
+printf '2\n' >"$d/results/Matrix.Program.default.rc"
+printf 'fva trust: cannot re-check: fixture pin\n' >"$d/results/Matrix.Program.default.log"
+run_case infra-only "$d" 2 'Matrix.Program default no verdict, trust rc 2' 'fva trust: cannot re-check'
+d=$(fresh infra-and-failure) || exit 2
+printf '2\n' >"$d/results/Matrix.Program.default.rc"
+printf 'fva trust: cannot re-check: fixture pin\n' >"$d/results/Matrix.Program.default.log"
+printf '1\n' >"$d/results/Matrix.Certificate.paranoid.rc"
+printf 'fva trust: FAIL\n  [fixture] planted failure\nRead these: 7 code lines\n' \
+	>"$d/results/Matrix.Certificate.paranoid.log"
+run_case infra-and-failure "$d" 2 'Matrix.Certificate paranoid trust rc 1' 'Matrix.Program default no verdict'
+d=$(fresh infra-and-crash) || exit 2
+printf '2\n' >"$d/results/Matrix.Program.default.rc"
+printf '139\n' >"$d/results/Matrix.Certificate.default.rc"
+run_case infra-and-crash "$d" 3 'Matrix.Certificate default crashed, rc 139' 'Matrix.Program default no verdict'
 d=$(fresh default-only-failure) || exit 2
 printf '1\n' >"$d/results/Matrix.Program.default.rc"
 printf 'fva trust: FAIL\n  [fixture] default planted failure\nRead these: 11 code lines\n' \

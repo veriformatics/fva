@@ -19,11 +19,15 @@ namespace FVA.Tool.Init
 open Lean
 
 /-- Files and directories of the FVA package that a project vendors (relative to FVA's root);
-`trust/oleans.tsv` = the `.olean` pins an `fva` built from the vendored copy reads (D67). -/
+`trust/oleans.tsv` + `trust/kernel-pins.tsv` = the `.olean` + kernel pins an `fva` built from the
+vendored copy reads (D67, U38 C6); the shared re-check (`fvaRecheck/`) by an explicit allowlist:
+its library sources, lakefile, manifest, toolchain + license, never its `.lake` or tests. -/
 def vendored : List String :=
   ["FVA", "FVA.lean", "Main.lean", "lean-toolchain", "lake-manifest.json", "trust/canaries",
-   "trust/oleans.tsv", "scripts/fetch-tools", "scripts/fetch-canaries", "LICENSE", "README.md",
-   "AGENT.md"]
+   "trust/oleans.tsv", "trust/kernel-pins.tsv", "scripts/fetch-tools", "scripts/fetch-canaries",
+   "LICENSE", "README.md", "AGENT.md", "fvaRecheck/FvaRecheck.lean", "fvaRecheck/FvaRecheck",
+   "fvaRecheck/lakefile.toml", "fvaRecheck/lake-manifest.json", "fvaRecheck/lean-toolchain",
+   "fvaRecheck/LICENSE"]
 
 /-- The vendored package's lakefile: FVA's library and CLI, nothing of its test suite. -/
 def fvaLakefile : String :=
@@ -32,6 +36,7 @@ def fvaLakefile : String :=
   "[leanOptions]\nautoImplicit = false\nrelaxedAutoImplicit = false\n\n" ++
   "[[require]]\nname = \"mathlib\"\n" ++
   "git = \"https://github.com/leanprover-community/mathlib4\"\nrev = \"v4.35.0\"\n\n" ++
+  "[[require]]\nname = \"fvaRecheck\"\npath = \"fvaRecheck\"\n\n" ++
   "[[lean_lib]]\nname = \"FVA\"\n\n[[lean_exe]]\nname = \"fva\"\nroot = \"Main\"\n"
 
 /-- The project's lakefile. -/
@@ -40,10 +45,15 @@ def projectLakefile (name lib : String) : String :=
   "[leanOptions]\nautoImplicit = false\nrelaxedAutoImplicit = false\n\n" ++
   "[[require]]\nname = \"fva\"\npath = \"fva\"\n\n" ++ s!"[[lean_lib]]\nname = \"{lib}\"\n"
 
-/-- The project's manifest: the vendored FVA by path, then FVA's own pins, inherited. -/
+/-- The project's manifest: the vendored FVA by path, then FVA's own pins, inherited (a path
+package's directory rebased below `fva/`). -/
 def projectManifest (name : String) (fvaManifest : Json) : Json :=
   let pkgs := ((fvaManifest.getObjValD "packages").getArr?.toOption.getD #[]).map fun p =>
-    p.setObjVal! "inherited" true
+    let p := p.setObjVal! "inherited" true
+    match (p.getObjValAs? String "type").toOption, (p.getObjValAs? String "dir").toOption with
+    | some "path", some d =>
+      p.setObjVal! "dir" (toJson s!"./fva/{if d.startsWith "./" then (d.drop 2).toString else d}")
+    | _, _ => p
   let fva := Json.mkObj [("type", "path"), ("scope", ""), ("name", "fva"),
     ("manifestFile", "lake-manifest.json"), ("inherited", false), ("dir", "./fva"),
     ("configFile", "lakefile.toml")]
@@ -107,10 +117,11 @@ def main (fvaRoot : System.FilePath) (argv : List String) : IO UInt32 := do
     return 2
   let dir : System.FilePath := o.dir
   let name := (dir.fileName.getD "project").toLower.map fun c => if c.isAlphanum then c else '_'
-  -- the project requires the vendored package `fva`; a project of the same name cannot
-  if name == "fva" then
+  -- the project requires the vendored packages `fva` + `fvaRecheck`; a project of either name
+  -- cannot (any case: the name is lower-cased)
+  if name == "fva" || name == "fvarecheck" then
     IO.eprintln s!"fva init: a project in a directory named {dir.fileName.getD ""} would have \
-      the package name of the FVA package it requires. Choose another directory name."
+      the package name of a package FVA requires. Choose another directory name."
     return 2
   if ← dir.pathExists then
     unless (← dir.readDir).isEmpty do
@@ -124,7 +135,7 @@ def main (fvaRoot : System.FilePath) (argv : List String) : IO UInt32 := do
   IO.FS.writeFile (dir / "lean-toolchain") (← IO.FS.readFile (fvaRoot / "lean-toolchain"))
   let fm ← IO.ofExcept (FVA.parseJson (← IO.FS.readFile (fvaRoot / "lake-manifest.json")))
   IO.FS.writeFile (dir / "lake-manifest.json") ((projectManifest name fm).pretty ++ "\n")
-  IO.FS.writeFile (dir / ".gitignore") "/.lake/\n/fva/.lake/\n"
+  IO.FS.writeFile (dir / ".gitignore") "/.lake/\n/fva/.lake/\n/fva/fvaRecheck/.lake/\n"
   -- D23: the review-surface budget `fva trust` enforces; null = none (set it once measured)
   IO.FS.writeFile (dir / "fva.json") "{\"surfaceBudget\": null}\n"
   IO.FS.createDirAll (dir / o.lib)

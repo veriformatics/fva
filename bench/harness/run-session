@@ -163,14 +163,15 @@ if ((${#tools[@]} > 0)); then
 	broker=$!
 fi
 load_start=$(cut -d" " -f1 /proc/loadavg)
-start=$(date +%s%3N)
+# %s%N: uutils coreutils 0.10.0 prints %3N from the unpadded nanoseconds (.045 s → 451)
+start=$(date +%s%N)
 set +e
 (cd "$run/work" && "${jail[@]}" env -i "${public_env[@]}" "${command[@]}" "$prompt_text" \
 	</dev/null >"$run/stdout.jsonl" 2>"$run/stderr.log")
 rc=$?
 set -e
 [[ -z $broker ]] || kill "$broker" 2>/dev/null || true
-elapsed=$(($(date +%s%3N) - start))
+elapsed=$((($(date +%s%N) - start) / 1000000))
 load_end=$(cut -d" " -f1 /proc/loadavg)
 read -r _ cpu_user cpu_sys max_rss < <(tail -n 1 "$run/time.txt" 2>/dev/null || echo "0 0 0 0")
 rm -f -- "$run/codex/auth.json"

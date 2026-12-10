@@ -1,10 +1,14 @@
+import FvaRecheck.Spec
+
 /-!
 # Trust verdict specification (reviewed once)
 
 What a `fva trust` PASS means (contract `docs/contracts/U7-trust.md`, V1–V3): the report's facts
-satisfy every rule below. The facts are collected by unverified glue (`FVA.Trust.Collect`,
-`FVA.Trust.Replay`); the verdict over them is computed by `FVA.Trust.verdict`, proven equal to
-`Pass` (`FVA.Trust.verdict_pass_iff`). Names are plain strings, so this file imports nothing:
+satisfy every rule below. The facts are collected by unverified glue (`FVA.Trust.Collect`, the
+shared re-check `fvaRecheck`); the verdict over them is computed by `FVA.Trust.verdict`, proven
+equal to `Pass` (`FVA.Trust.verdict_pass_iff`). The kernel replay + canary rules are the shared
+re-check's (`FvaRecheck.Spec`, reviewed once with this file: contract
+`docs/contracts/U38-recheck.md` C11). Names are plain strings, so this file imports nothing else:
 it enters every project's import closure through the FVA root.
 -/
 
@@ -146,32 +150,15 @@ structure Link where
   regenerates : Bool
 deriving Repr, Inhabited
 
-/-- What a kernel said about an export. -/
-inductive Status where
-  | accept | reject | decline | crash | timeout
-deriving Repr, DecidableEq, Inhabited
+/-- What a kernel said about an export (a decline names why). -/
+abbrev Status := FvaRecheck.Status
 
-/-- One kernel run on the project's export. -/
-structure KernelRun where
-  /-- Kernel name. -/
-  kernel : String
-  /-- Implementation lineage: `"lean"` for Lean's own kernel family. -/
-  lineage : String
-  /-- Its verdict. -/
-  status : Status
-deriving Repr, Inhabited
+/-- One kernel run on the project's export: kernel, lineage (`"lean"` = Lean's own kernel family),
+status. -/
+abbrev KernelRun := FvaRecheck.Run
 
 /-- One kernel run on a canary (a known-false export). -/
-structure CanaryRun where
-  /-- Kernel name. -/
-  kernel : String
-  /-- Canary name (an entry of `Report.canarySet`). -/
-  canary : String
-  /-- Its verdict. -/
-  status : Status
-  /-- The canary table lists this acceptance as a known defect of this kernel. -/
-  knownAccept : Bool
-deriving Repr, Inhabited
+abbrev CanaryRun := FvaRecheck.CanaryRun
 
 /-- Every fact the verdict depends on. -/
 structure Report where
@@ -209,12 +196,19 @@ structure Report where
   links : List Link
   /-- The export of claims, proofs and the fixed bundle succeeded. -/
   exportOk : Bool
+  /-- The kernels the run selects, from its options (never from the runs): the default pair, or
+  every bundled kernel under `--paranoid`. -/
+  selected : List String
   /-- Kernel runs on the export. -/
   replay : List KernelRun
   /-- Kernel runs on the canaries. -/
   canaries : List CanaryRun
-  /-- The pinned canary set: every run-set kernel must decide each (a timeout decides none). -/
+  /-- The pinned known-false canaries: each selected kernel runs once on each and decides it. -/
   canarySet : List String
+  /-- Acceptances that are a kernel's documented design: (kernel, canary). -/
+  known : List (String × String)
+  /-- How the kernels ran: `full`, `nested`, `noNet` (sandboxed) or `off` (`--no-sandbox`). -/
+  kernelMode : String
   /-- The surface budget, if any. -/
   budget : Option Nat
 deriving Repr, Inhabited
@@ -222,10 +216,8 @@ deriving Repr, Inhabited
 /-- The review surface's size in code lines. -/
 def Report.surfaceLines (r : Report) : Nat := (r.reviewModules.map (·.codeLines)).sum
 
-/-- A status that withholds acceptance without refuting it. -/
-def Status.Bad (s : Status) : Prop := s = .reject ∨ s = .crash ∨ s = .timeout
-
-/-- The PASS rules (contract V2, one conjunct per tag). -/
+/-- The PASS rules (contract V2, one conjunct per tag; replay + checker = the shared re-check's fva
+policy + canary coverage, contract U38 C11). -/
 structure Pass (r : Report) : Prop where
   build : r.built = true
   claims : r.claims ≠ []
@@ -243,13 +235,8 @@ structure Pass (r : Report) : Prop where
   link : (r.needsLink = true → r.links ≠ []) ∧
     ∀ l ∈ r.links, l.present = true ∧ l.bytesMatch = true ∧ l.lenMatch = true ∧
       (l.kind = .wasm → l.decodeEq = true) ∧ l.regenerates = true
-  replay : r.exportOk = true ∧ (∀ k ∈ r.replay, ¬ k.status.Bad) ∧
-    ∃ k ∈ r.replay, k.status = .accept ∧ k.lineage ≠ "lean"
-  checker : r.canarySet ≠ [] ∧
-    (∀ k ∈ r.replay, ∀ n ∈ r.canarySet,
-      ∃ c ∈ r.canaries, c.kernel = k.kernel ∧ c.canary = n ∧ c.status ≠ .timeout) ∧
-    ∀ c ∈ r.canaries, c.status = .accept →
-      c.knownAccept = true ∧ ∃ d ∈ r.canaries, d.canary = c.canary ∧ d.status = .reject
+  replay : r.exportOk = true ∧ FvaRecheck.Pass .fva r.selected r.replay
+  checker : FvaRecheck.Covered r.selected r.canarySet r.known r.canaries
   surface : (∀ m ∈ r.reviewModules, m.found = true) ∧
     ∀ b, r.budget = some b → r.surfaceLines ≤ b
 
