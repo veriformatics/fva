@@ -19,7 +19,7 @@ FVA/Spec/Rel/Compile.lean	38
 FVA/Spec/Rel/Sort.lean	7
 FVA/Spec/Rel/Text.lean	6
 FVA/Spec/Syntax.lean	272
-FVA/Spec/Trust.lean	126
+FVA/Spec/Trust.lean	113
 FVA/Spec/Types.lean	222
 FVA/Spec/Valid/Instr.lean	346
 FVA/Spec/Valid/Module.lean	104
@@ -29,4 +29,6 @@ FVA/Spec/Wasi/Abi.lean	75
 FVA/Spec/Wasi/Call.lean	422
 FVA/Spec/Wasi/State.lean	140
 FVA/Spec/Wasi/World.lean	83
-total	4223
+fvaRecheck/FvaRecheck/Spec.lean	53
+fvaRecheck/FvaRecheck/Spec/Rules.lean	117
+total	4380

@@ -46,7 +46,9 @@ jobs:
         run: lake --wfail build && lake --wfail build fvatest fvafuzz
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .lake/build
+          path: |
+            .lake/build
+            fvaRecheck/.lake/build
           key: fva-build-${{ github.sha }}
 
   plan:
@@ -75,7 +77,9 @@ jobs:
           use-github-cache: "false"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .lake/build
+          path: |
+            .lake/build
+            fvaRecheck/.lake/build
           key: fva-build-${{ github.sha }}
       - name: Plan
         id: plan
@@ -119,11 +123,19 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: restore
         with:
-          path: .lake/build
+          path: |
+            .lake/build
+            fvaRecheck/.lake/build
           key: fva-build-${{ github.sha }}
       - name: Build (cache evicted)
         if: steps.restore.outputs.cache-hit != 'true'
         run: lake --wfail build && lake --wfail build fvatest fvafuzz
+      # test:recheck runs the fvaRecheck package's lake test, whose live launcher tests use bwrap:
+      # absent from the image, and Ubuntu 24.04's AppArmor default denies its user namespace
+      - name: Sandbox
+        run: |
+          sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Mutants
         timeout-minutes: 345
         env:

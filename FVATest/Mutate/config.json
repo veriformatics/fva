@@ -1,14 +1,17 @@
 {
-  "srcRoots": ["FVA", "FVATest", "Main.lean", "FVA.lean"],
+  "srcRoots": ["FVA", "FVATest", "Main.lean", "FVA.lean", "fvaRecheck/FvaRecheck",
+               "fvaRecheck/FvaRecheck.lean"],
   "exclude": ["FVATest/Mutate", "FVATest/Fuzz", "FVATest/Cheats", "FVATest/Examples", "FVATest/Certs/Neg",
               "FVATest/Subjects"],
+  "packages": ["fvaRecheck"],
   "exeRoots": ["Main", "FVATest.Main"],
-  "proofRoots": ["FVA", "FVATest.Certs"],
-  "exes": ["fva", "fvatest"],
+  "proofRoots": ["FVA", "FVATest.Certs", "FvaRecheck.Proof"],
+  "exes": ["fva", "fvatest", "fvaRecheck/fvaRecheckTest"],
   "shared": [".lake/packages", ".tools", ".cache/corpus"],
   "tools": [".tools/bin/wasmtime", ".tools/bin/wasm-tools"],
   "versions": [["lean", "--version"], ["lake", "--version"]],
-  "keyFiles": ["lakefile.toml", "lake-manifest.json", "lean-toolchain"],
+  "keyFiles": ["lakefile.toml", "lake-manifest.json", "lean-toolchain", "fvaRecheck/lakefile.toml",
+               "fvaRecheck/lake-manifest.json", "fvaRecheck/lean-toolchain"],
   "tests": [
     {"name": "decoder", "cmd": ["scripts/test-decoder"],
      "exeRoots": ["FVA.Tool.Decode", "FVA.Tool.Lift", "FVA.Tool.Encode", "FVA.Lifted"],
@@ -42,7 +45,10 @@
     {"name": "wasi", "cmd": ["scripts/test-wasi"],
      "exeRoots": ["FVA.Spec.Wasi.World", "FVA.Json"],
      "files": ["scripts/test-wasi", "scripts/wasi-vectors.lean", "scripts/wasi-imports.lean",
-               "FVATest/Wasi/vectors", "FVATest/Wasi/oracle"]}
+               "FVATest/Wasi/vectors", "FVATest/Wasi/oracle"]},
+    {"name": "recheck", "cmd": ["bash", "-c", "IFS=: read -ra d <<<\"$PATH\"; p=; for x in \"${d[@]}\"; do [[ $x == */scripts/mutation-bin ]] || p=${p:+$p:}$x; done; cd fvaRecheck && PATH=$p exec lake test"],
+     "exeRoots": ["FvaRecheck"],
+     "files": ["fvaRecheck/FvaRecheckTest", "fvaRecheck/FvaRecheckTest.lean"]}
   ],
   "groups": [
     {"name": "decode", "dirs": ["FVA/Impl/Decode"], "reachFrom": [], "within": "",
@@ -66,7 +72,11 @@
      "stages": ["module", "exes", "test:spec", "test:numerics", "test:floatdiff",
                 "test:difftest", "test:decoder", "test:p2exec", "test:p2valid", "test:gcexec",
                 "test:gcvalid", "proofs",
-                "test:wasi"]}
+                "test:wasi"]},
+    {"name": "recheck", "dirs": ["fvaRecheck/FvaRecheck/Policy.lean", "fvaRecheck/FvaRecheck/Rules.lean"],
+     "reachFrom": [], "within": "", "stages": ["module", "proofs", "test:recheck"]},
+    {"name": "recheck-helpers", "dirs": [], "reachFrom": ["recheck", "trust"],
+     "within": "FvaRecheck.Spec", "stages": ["module", "proofs", "test:recheck"]}
   ],
   "results": "FVATest/Mutate/results.tsv",
   "rulings": "FVATest/Mutate/rulings.tsv",

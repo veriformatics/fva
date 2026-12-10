@@ -2,10 +2,30 @@
 # scripts/test-accept): `ID [HOST]`, each unit appending the checks it turns green (red at ccf13446 =
 # credited). U39: the 4 package checks; its 269 vectors (FvaRecheckTest/Accept/*.jsonl) run in the
 # package's lake test, which U39.A1-standalone runs (scripts/check-recheck). U40: the two generators'
-# guard modes; its 279 vectors join the package's lake test.
+# guard modes; its 279 vectors join the package's lake test. U41: 17 checks (16 red at ccf13446;
+# U41.C12-subject-control = a control, green there); its 100 vectors run in fva's lake test
+# (FVATest/AcceptRecheck.lean); U41.A2-trust/-subjects/-init/-matrix = cold on the proof host at
+# U41's P5 + the phase close, never here (.claude/rules/fva-checks.md test-accept; D127).
 U39.C1-package-files
 U39.A1-standalone
 U39.C1-toolchain-pins
 U39.C1-renovate
 U40.C6-kernel-pins
 U40.C9-source-key
+U41.A5-unlisted-false-canary
+U41.A5-known-control
+U41.C11-paranoid-selection
+U41.C11-off-mode
+U41.C11-zero-kernel-limit
+U41.C11-zero-canary-limit
+U41.A4-executable
+U41.A4-library
+U41.C12-explain-infra
+U41.C11-exporter-failure
+U41.C11-build-failure-json
+U41.C12-vendor-package
+U41.C12-vendor-name-clash
+U41.C12-subject-infra
+U41.C12-subject-infra-mixed
+U41.C12-subject-control
+U41.C12-bench-prep

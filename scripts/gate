@@ -14,21 +14,29 @@ declare -A groups=(
 	[trust]="build trust"
 	[trustchar]="build trust-char"
 	[accept]="build accept"
+	["accept-recheck"]="build accept-recheck"
 	[init]="build init"
 	[subjects]="build subjects"
 	[static]="format-lean shellcheck shfmt spec-lint scope json notices actionlint zizmor gitleaks-tree gitleaks-history osv-scanner"
 )
 # the subjects step = CI jobs subjects-1..N, each one shard of scripts/test-subjects (its map assigns
-# each subject directory); a run without a subjects-K group takes every shard in one step
+# each subject directory); the accept-recheck step = CI jobs accept-recheck-1..M, each one shard of
+# tester-11's suite (FVATest/Accept/Recheck/shards: the suite alone ran past a 60-min job at U41, run
+# 48567200399); a run without such a group takes every shard in one step
 subject_shards=4
+accept_shards=3
 ci_groups() {
-	local g k
+	local g k n
 	for g in "${!groups[@]}"; do
-		[[ $g == subjects ]] || {
+		case $g in
+		subjects) n=$subject_shards ;;
+		accept-recheck) n=$accept_shards ;;
+		*)
 			echo "$g"
 			continue
-		}
-		for ((k = 1; k <= subject_shards; k++)); do echo "subjects-$k"; done
+			;;
+		esac
+		for ((k = 1; k <= n; k++)); do echo "$g-$k"; done
 	done | sort
 }
 fast=0 group='' shard=all
@@ -42,6 +50,8 @@ case ${1:-} in
 	group=${2:-}
 	if [[ $group =~ ^subjects-([1-9][0-9]*)$ ]] && ((BASH_REMATCH[1] <= subject_shards)); then
 		shard=${BASH_REMATCH[1]} group=subjects
+	elif [[ $group =~ ^accept-recheck-([1-9][0-9]*)$ ]] && ((BASH_REMATCH[1] <= accept_shards)); then
+		shard=${BASH_REMATCH[1]} group=accept-recheck
 	fi
 	[[ -n ${groups[$group]+x} ]] || {
 		echo "gate: no group '$group' (--groups lists them)" >&2
@@ -68,8 +78,17 @@ scripts/fetch-corpus >/dev/null || {
 	echo "gate: scripts/fetch-corpus failed" >&2
 	exit 1
 }
-logs=$(mktemp -d)
-trap 'rm -rf "$logs"' EXIT
+# GATE_LOGS = a new directory for the step logs, kept after the run (gate.yml: a job cut at its time
+# limit prints its unfinished steps' logs, since this table prints at the end alone); else a temporary
+# one. Unset for the steps: test-checks runs gate copies of its own.
+if [[ -n ${GATE_LOGS:-} ]]; then
+	logs=$GATE_LOGS
+	mkdir "$logs" || exit 1
+else
+	logs=$(mktemp -d)
+	trap 'rm -rf "$logs"' EXIT
+fi
+unset GATE_LOGS
 
 run() { # name cmd... -> logs/name.{out,rc,sec}, when the selected group has the step
 	local name=$1 t0
@@ -110,8 +129,11 @@ lean_lane() {
 	if ((fast)); then run char scripts/test-char --fast & else run char scripts/test-char & fi
 	# U29c: the chunked decode_eq on small fixtures at test policies + its kernel plants
 	run lift-chunks scripts/test-lift-chunks &
-	# the acceptance checks merged so far (FVATest/Accept/LWR/merged): full gate only
-	if ((! fast)); then run accept scripts/test-accept & fi
+	# the acceptance checks merged so far, one CI job per suite (one job of both ran past its 60-min
+	# limit at U41: run 48552308105): tester-1's (FVATest/Accept/LWR) + tester-11's
+	# (FVATest/Accept/Recheck, in accept_shards jobs); full gate only
+	if ((! fast)); then run accept scripts/test-accept --suite lwr & fi
+	if ((! fast)); then run accept-recheck scripts/test-accept --suite recheck --shard "$shard/$accept_shards" & fi
 	run decoder scripts/test-decoder
 	run numerics scripts/test-numerics
 	if ((fast)); then run floatdiff scripts/test-floatdiff --fast; else run floatdiff scripts/test-floatdiff; fi

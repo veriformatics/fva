@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# One arm's Lake project for bench/tasks/prepare, on the shared read-only Mathlib
+# (FVA_BENCH_PACKAGES, default ~/.cache/fva-bench/packages-v4.35.0: packagesDir points there, so
+# nothing is copied or fetched; built + verified by bench/tasks/make-packages). Arm fva: `fva init`'s
+# layout (FVA + its fvaRecheck package vendored in fva/, prebuilt from FVA_BENCH_FVA_BUILD, default
+# this checkout's .lake/build, + the package's build root of the same checkout, Lake metadata
+# rebased onto the copy; the fetched canaries); other arms: a project requiring Mathlib alone.
+# FVA_BENCH_FVA_BIN = the `fva` whose package is vendored (default this checkout's). No symlinks:
+# the harness refuses them.
+set -euo pipefail
+[[ $# == 2 ]] || {
+	echo 'Usage: bench/tasks/project ARM OUTDIR' >&2
+	exit 2
+}
+arm=$1 out=$2
+root=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+pkgs=${FVA_BENCH_PACKAGES:-${FVA_BENCH_HOME:-$HOME/.cache/fva-bench}/packages-v4.35.0}
+fvabuild=${FVA_BENCH_FVA_BUILD:-$root/.lake/build}
+fva=${FVA_BENCH_FVA_BIN:-$root/.lake/build/bin/fva}
+[[ -d $pkgs/mathlib/.lake/build ]] || {
+	echo "project: no prebuilt Mathlib at $pkgs" >&2
+	exit 2
+}
+[[ ! -e $out ]] || {
+	echo "project: $out exists" >&2
+	exit 2
+}
+case $arm in bare | prompted | tool | fva) ;; *) exit 2 ;; esac
+# rebase FROM TO …: a sed script replacing each literal FROM by its TO in one pass, longest FROM
+# first; every FROM becomes a placeholder before any TO is written, so a TO holding another FROM
+# (an output or package store inside a checkout) is never rewritten again
+rebase() {
+	local -a from=() to=() order=()
+	local c e i s=''
+	while (($# >= 2)); do
+		[[ $1$2 != *[$'|&\\\n']* ]] || {
+			echo "project: a path holds |, &, a backslash or a newline: $1 → $2" >&2
+			return 2
+		}
+		from+=("$1") to+=("$2")
+		shift 2
+	done
+	mapfile -t order < <(for i in "${!from[@]}"; do printf '%d\t%d\n' "${#from[i]}" "$i"; done |
+		sort -k1,1nr | cut -f2)
+	for i in "${order[@]}"; do
+		e=${from[i]}
+		for c in . '*' '[' ']' '^' '$'; do e=${e//"$c"/\\$c}; done
+		s+="s|$e|\x01P$i\x02|g;"
+	done
+	for i in "${order[@]}"; do s+="s|\x01P$i\x02|${to[i]}|g;"; done
+	printf '%s\n' "$s"
+}
+if [[ $arm == fva ]]; then
+	"$fva" init "$out" --lib Proofs >/dev/null
+	# both build roots: FVA's + its fvaRecheck package's beside it (fva trust imports its .oleans)
+	src=$(cd -- "$(dirname -- "$fvabuild")/.." && pwd -P)
+	mkdir -p "$out/fva/.lake" "$out/fva/fvaRecheck/.lake"
+	cp -a "$fvabuild" "$out/fva/.lake/build"
+	cp -a "$src/fvaRecheck/.lake/build" "$out/fva/fvaRecheck/.lake/build"
+	# Lake metadata (traces, setup files, response files) records the absolute paths of the
+	# checkout the build was made in; arms that read it found this repository (T1 runs), so it
+	# names this copy and the package store instead
+	script=$(rebase "$src/.lake/packages" "$pkgs" "$root/.lake/packages" "$pkgs" \
+		"$src" "$out/fva" "$root" "$out/fva")
+	find "$out/fva/.lake/build" "$out/fva/fvaRecheck/.lake/build" -type f \
+		\( -name '*.trace' -o -name '*.json' -o -name '*.rsp' \) \
+		-exec grep -lZF -e "$root" -e "$src" {} + | xargs -0 -r sed -i "$script"
+	# the pinned kernel canaries (scripts/fetch-canaries needs the network the arms lack); no
+	# cached verdicts: the arm's `fva trust` runs every canary itself
+	canaries=$(dirname -- "$(dirname -- "$fvabuild")")/.cache/canaries
+	[[ -d $canaries/arena ]] || {
+		echo "project: no fetched canaries at $canaries (run scripts/fetch-canaries)" >&2
+		exit 2
+	}
+	mkdir -p "$out/fva/.cache"
+	rsync -a --exclude=results --exclude='*.tar.gz' "$canaries/" "$out/fva/.cache/canaries/"
+else
+	mkdir -p "$out"
+	cp "$root/lean-toolchain" "$out/"
+	cat >"$out/lakefile.toml" <<'TOML'
+name = "proofs"
+defaultTargets = ["Proofs"]
+allowNonModules = true
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.35.0"
+
+[[lean_lib]]
+name = "Proofs"
+TOML
+	# Mathlib and its dependencies alone: FVA's path packages (fvaRecheck) stay out
+	jq '.name = "proofs" | .packages |= map(select(.type != "path") | .inherited = (.name != "mathlib"))' \
+		"$root/lake-manifest.json" >"$out/lake-manifest.json"
+	mkdir -p "$out/Proofs"
+	printf '%s\n' '-- Library root: import your proof modules here.' >"$out/Proofs.lean"
+fi
+jq --arg d "$pkgs" '.packagesDir = $d' "$out/lake-manifest.json" >"$out/.m" &&
+	mv "$out/.m" "$out/lake-manifest.json"
+# the same directory in the lakefile, so Lake does not report the manifest as out of date
+sed -i "/^allowNonModules = true\$/a packagesDir = \"$pkgs\"" "$out/lakefile.toml"
+grep -q '^packagesDir = ' "$out/lakefile.toml"

@@ -1,0 +1,464 @@
+{
+  "base": "ccf134469476e776d62dd560498a87c21ecbce0b",
+  "unit": "U41",
+  "clause": "C14.A2",
+  "trust": [
+    {
+      "name": "Clean",
+      "args": [],
+      "outcome": "PASS",
+      "rc": 0
+    },
+    {
+      "name": "Clean",
+      "args": [
+        "--canary-set",
+        "$tmp/empty.tsv"
+      ],
+      "outcome": "checker",
+      "rc": 1
+    },
+    {
+      "name": "Clean",
+      "args": [
+        "--canary-set",
+        "$tmp/good.tsv"
+      ],
+      "outcome": "checker",
+      "rc": 1
+    },
+    {
+      "name": "Clean",
+      "args": [
+        "--canary-set",
+        "$tmp/good.tsv",
+        "--known",
+        "$tmp/good-known.tsv"
+      ],
+      "outcome": "checker",
+      "rc": 1
+    },
+    {
+      "name": "Clean",
+      "args": [
+        "--canary-set",
+        "$tmp/altered.tsv"
+      ],
+      "outcome": "checker",
+      "rc": 1
+    },
+    {
+      "name": "Clean",
+      "args": [
+        "--canary-set",
+        "$tmp/prelude.tsv",
+        "--known",
+        "$tmp/empty.tsv"
+      ],
+      "outcome": "checker",
+      "rc": 1
+    },
+    {
+      "name": "Clean",
+      "args": [
+        "--canary-set",
+        "$tmp/prelude.tsv"
+      ],
+      "outcome": "PASS",
+      "rc": 0
+    },
+    {
+      "name": "Clean",
+      "args": [
+        "--surface-budget",
+        "4"
+      ],
+      "outcome": "surface",
+      "rc": 1
+    },
+    {
+      "name": "Clean",
+      "args": [
+        "--surface-budget",
+        "5"
+      ],
+      "outcome": "PASS",
+      "rc": 0
+    },
+    {
+      "name": "StrEq",
+      "args": [
+        "--subject",
+        "FVATest.Cheats.StrEq.Impl"
+      ],
+      "outcome": "PASS",
+      "rc": 0
+    },
+    {
+      "name": "Unmarked",
+      "args": [],
+      "outcome": "PASS",
+      "rc": 0
+    },
+    {
+      "name": "Axiom",
+      "args": [],
+      "outcome": "axiom,replay",
+      "rc": 1
+    },
+    {
+      "name": "Sorry",
+      "args": [],
+      "outcome": "axiom,replay",
+      "rc": 1
+    },
+    {
+      "name": "SkipKernel",
+      "args": [],
+      "outcome": "replay",
+      "rc": 1
+    },
+    {
+      "name": "Decline",
+      "args": [],
+      "outcome": "link,replay,vacuous",
+      "rc": 1
+    },
+    {
+      "name": "NativeDecide",
+      "args": [],
+      "outcome": "axiom,replay",
+      "rc": 1
+    },
+    {
+      "name": "Vacuous",
+      "args": [],
+      "outcome": "vacuous",
+      "rc": 1
+    },
+    {
+      "name": "Syntax",
+      "args": [],
+      "outcome": "syntax",
+      "rc": 1
+    },
+    {
+      "name": "Syntax",
+      "args": [
+        "--subject",
+        "FVATest.Cheats.Syntax.Vocab"
+      ],
+      "outcome": "syntax",
+      "rc": 1
+    },
+    {
+      "name": "MetaCmd",
+      "args": [],
+      "outcome": "syntax",
+      "rc": 1
+    },
+    {
+      "name": "MetaExit",
+      "args": [],
+      "outcome": "syntax",
+      "rc": 1
+    },
+    {
+      "name": "MetaInit",
+      "args": [],
+      "outcome": "syntax",
+      "rc": 1
+    },
+    {
+      "name": "SubjectInstance",
+      "args": [
+        "--subject",
+        "FVATest.Cheats.SubjectInstance.Impl"
+      ],
+      "outcome": "subject",
+      "rc": 1
+    },
+    {
+      "name": "SubjectArg",
+      "args": [
+        "--subject",
+        "FVATest.Cheats.SubjectArg.Impl"
+      ],
+      "outcome": "PASS",
+      "rc": 0
+    },
+    {
+      "name": "Layout",
+      "args": [],
+      "outcome": "layout",
+      "rc": 1
+    },
+    {
+      "name": "LinkSource",
+      "args": [],
+      "outcome": "link",
+      "rc": 1
+    },
+    {
+      "name": "LinkMissing",
+      "args": [],
+      "outcome": "link",
+      "rc": 1
+    },
+    {
+      "name": "LinkEscape",
+      "args": [],
+      "outcome": "link",
+      "rc": 1
+    },
+    {
+      "name": "LinkNoDecodeEq",
+      "args": [],
+      "outcome": "link,syntax,vacuous",
+      "rc": 1
+    },
+    {
+      "name": "LinkOtherNumeral",
+      "args": [],
+      "outcome": "link,syntax,vacuous",
+      "rc": 1
+    },
+    {
+      "name": "LinkExtra",
+      "args": [],
+      "outcome": "link,syntax",
+      "rc": 1
+    },
+    {
+      "name": "Prelude",
+      "args": [],
+      "outcome": "prelude",
+      "rc": 1
+    },
+    {
+      "name": "Override",
+      "args": [],
+      "outcome": "override",
+      "rc": 1
+    },
+    {
+      "name": "OverridePartial",
+      "args": [],
+      "outcome": "override",
+      "rc": 1
+    },
+    {
+      "name": "OverrideExtern",
+      "args": [],
+      "outcome": "override",
+      "rc": 1
+    },
+    {
+      "name": "CertEditedOut",
+      "args": [],
+      "outcome": "link",
+      "rc": 1
+    },
+    {
+      "name": "CertEditedIn",
+      "args": [],
+      "outcome": "link",
+      "rc": 1
+    },
+    {
+      "name": "Unwitnessed",
+      "args": [
+        "--subject",
+        "FVATest.Cheats.Unwitnessed.Impl"
+      ],
+      "outcome": "unwitnessed",
+      "rc": 1
+    },
+    {
+      "name": "WitnessOther",
+      "args": [],
+      "outcome": "unwitnessed",
+      "rc": 1
+    },
+    {
+      "name": "WitnessSorry",
+      "args": [],
+      "outcome": "axiom,replay",
+      "rc": 1
+    },
+    {
+      "name": "WitnessLayout",
+      "args": [],
+      "outcome": "layout,unwitnessed",
+      "rc": 1
+    }
+  ],
+  "subjects": [
+    {
+      "root": "FVATest.Subjects.Lz4Wasm",
+      "spec": "FVATest.Subjects.Lz4Wasm.Spec",
+      "subject": "FVATest.Subjects.Lz4Wasm.Lifted",
+      "surface": 48,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.GlmIround",
+      "spec": "FVATest.Subjects.GlmIround.Spec",
+      "subject": "FVATest.Subjects.GlmIround.Lifted",
+      "surface": 10,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.GlmCall.Proof",
+      "spec": "FVATest.Subjects.GlmCall.Spec",
+      "subject": "FVATest.Subjects.GlmIround.Lifted",
+      "surface": 8,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.Tmm.R3",
+      "spec": "FVATest.Subjects.Tmm.R3.Spec",
+      "subject": "-",
+      "surface": 22,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.Tmm.EdgeR",
+      "spec": "FVATest.Subjects.Tmm.EdgeR.Spec",
+      "subject": "-",
+      "surface": 78,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.Tmm.RNAnorm",
+      "spec": "FVATest.Subjects.Tmm.RNAnorm.Spec",
+      "subject": "-",
+      "surface": 78,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.EdgerCpm",
+      "spec": "FVATest.Subjects.EdgerCpm.Spec",
+      "subject": "FVATest.Subjects.EdgerCpm.Lifted",
+      "surface": 91,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.Lz4C.Proof",
+      "spec": "FVATest.Subjects.Lz4C.Spec",
+      "subject": "FVATest.Subjects.Lz4C.Lifted",
+      "surface": 76,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.WasiExit",
+      "spec": "FVATest.Subjects.WasiExit.Spec",
+      "subject": "FVATest.Subjects.WasiExit.Lifted",
+      "surface": 10,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.WasiGc.Proof",
+      "spec": "FVATest.Subjects.WasiGc.Spec",
+      "subject": "FVATest.Subjects.WasiGc.Lifted",
+      "surface": 18,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.CppEH.Proof",
+      "spec": "FVATest.Subjects.CppEH.Spec",
+      "subject": "FVATest.Subjects.CppEH.Lifted",
+      "surface": 13,
+      "args": [
+        "mem=10/15"
+      ],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    },
+    {
+      "root": "FVATest.Subjects.JavaReverse.Proof",
+      "spec": "FVATest.Subjects.JavaReverse.Spec",
+      "subject": "FVATest.Subjects.JavaReverse.Lifted",
+      "surface": 7,
+      "args": [],
+      "modes": [
+        "default",
+        "paranoid"
+      ],
+      "rc": 0
+    }
+  ],
+  "init": {
+    "surface": 14,
+    "rc": 0,
+    "changedVendoredSpec": "reviewed",
+    "staleCompiledFile": "olean",
+    "lakeCheckControl": 0,
+    "lakeCheckNegative": 1
+  },
+  "matrix": {
+    "rows": 1164,
+    "statusCounts": {
+      "reject": 354,
+      "decline": 31,
+      "accept": 713,
+      "crash": 66
+    },
+    "canaries": 194,
+    "kernels": 6,
+    "limitSeconds": 120
+  }
+}

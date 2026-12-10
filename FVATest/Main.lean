@@ -10,11 +10,14 @@ import FVATest.Trust
 import FVATest.Explain
 import FVATest.Witness
 import FVATest.Props
+import FVATest.AcceptRecheck
 import FVATest.Profile
 import FVATest.BaseLines
+import FVATest.Measure
 
 /-- Runtime checks (no arguments): the lakefile version matches `FVA.version`; the fixed-seed
-property tests (`FVATest.Props`, D69).
+property tests (`FVATest.Props`, D69); tester-11's U41 vectors (`FVATest.AcceptRecheck`).
+`accept-recheck`: those vectors alone (the harness's planted-row check).
 `reencode <in.wasm> <out.wasm>`: decode, then write the re-encoding (decoder differential, E2).
 `lift-chunked <in.wasm> <out.lean> <ns> <threshold> <target>`: `fva lift`'s file under a test
 chunking policy (U29c C2, `scripts/test-lift-chunks`).
@@ -84,6 +87,9 @@ def main : List String → IO UInt32
     catch e =>
       IO.eprintln s!"fvatest spec: {e}"
       return 2
+  | "measure" :: args => FVA.Test.Measure.main args
+  | ["accept-recheck"] => do
+    return if (← FVA.Test.AcceptRecheck.run) > 0 then 1 else 0
   | ["floatdiff", dir, seed, nBin, nOther] => do
     FVA.Test.FloatDiff.run dir seed.toNat!.toUInt64 nBin.toNat! nOther.toNat!
     return 0
@@ -92,7 +98,10 @@ def main : List String → IO UInt32
     let want := s!"version = \"{FVA.version}\""
     if (lake.splitOn "\n").contains want then
       IO.println s!"fvatest: ok (version {FVA.version})"
-      return ← FVA.Test.Props.run
+      let props ← FVA.Test.Props.run
+      -- tester-11's U41 acceptance vectors through fva's production code
+      let failed ← FVA.Test.AcceptRecheck.run
+      return if props != 0 then props else if failed > 0 then 1 else 0
     IO.eprintln s!"fvatest: lakefile.toml lacks {want}"
     return 1
   | args => do

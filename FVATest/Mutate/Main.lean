@@ -115,18 +115,18 @@ def listAll (ctx : Ctx) (opts : Opts) : IO (Array Job × Array (String × Listin
   for g in cfg.groups do
     if g.reachFrom.isEmpty then
       for f in ← filesOf g do
-        let m := modOfPath f
+        let m := ctx.graph.mod f
         let skip := ctx.facts.propDefs.toArray.filter fun c => ctx.facts.moduleOf.get? c == some m
         plan := plan.push (g, f, some ("--skip", skip))
     else
       let mut roots : NameSet := {}
       for gname in g.reachFrom do
         if let some src := cfg.groups.find? (·.name == gname) then
-          for f in ← filesOf src do roots := roots.insert (modOfPath f)
+          for f in ← filesOf src do roots := roots.insert (ctx.graph.mod f)
       let reached := ctx.facts.reach roots fun m => g.within.toName.isPrefixOf m
       let byFile := reached.toArray.foldl (fun (acc : Std.HashMap String (Array Name)) c =>
         match ctx.facts.moduleOf.get? c with
-        | some m => acc.insert (pathOfMod m) ((acc.getD (pathOfMod m) #[]).push c)
+        | some m => acc.insert (ctx.graph.file m) ((acc.getD (ctx.graph.file m) #[]).push c)
         | none => acc) {}
       for (f, names) in byFile.toArray.qsort (·.1 < ·.1) do
         plan := plan.push (g, f, some ("--keep", names))
@@ -162,22 +162,22 @@ def keyJobs (ctx : Ctx) (tmp : FilePath) (jobs : Array Job) : IO (Array Job) := 
       key := hs[3 * i]!, idHash := hs[3 * i + 1]!, decl := (hs[3 * i + 2]!.take 16).toString }
 
 /-- Inputs of an outcome (R2): `all`, `up:<module>` or `test:<name>`. -/
-def depKey (j : Job) (outcome killer : String) : String :=
+def depKey (g : Graph) (j : Job) (outcome killer : String) : String :=
   if needsRuling outcome then "all"
   else if killer.startsWith "test:" then killer
   else match (killer.splitOn " ").getD 1 "" |>.splitOn ":" with
-    | f :: _ => if f.endsWith ".lean" then s!"up:{modOfPath f}" else "all"
-    | [] => s!"up:{modOfPath j.m.file}"
+    | f :: _ => if f.endsWith ".lean" then s!"up:{g.mod f}" else "all"
+    | [] => s!"up:{g.mod j.m.file}"
 
 /-- Files of a dependency key. -/
 def depFiles (ctx : Ctx) (expand : List String → Array String) (key : String) : Array String :=
-  if key.startsWith "up:" then (ctx.graph.upstream (key.drop 3).toString.toName).map pathOfMod
+  if key.startsWith "up:" then (ctx.graph.upstream (key.drop 3).toString.toName).map ctx.graph.file
   else if key.startsWith "test:" then
     match ctx.cfg.tests.find? (s!"test:{·.name}" == key) with
     | some t => ctx.testInputs t expand
     | none => #[]
   else
-    ctx.graph.mods.map pathOfMod ++ ctx.cfg.tests.toArray.flatMap (ctx.testInputs · expand)
+    ctx.graph.mods.map ctx.graph.file ++ ctx.cfg.tests.toArray.flatMap (ctx.testInputs · expand)
 
 /-- Memoized dependency digests by (stage line, dependency key). -/
 structure Digests where
@@ -187,7 +187,7 @@ structure Digests where
 /-- Dependency digest of an outcome of `j`. -/
 def digestFor (ctx : Ctx) (expand : List String → Array String) (tmp : FilePath)
     (d : IO.Ref Digests) (j : Job) (outcome killer : String) : IO String := do
-  let k := depKey j outcome killer
+  let k := depKey ctx.graph j outcome killer
   let deciding := if needsRuling outcome then none else (killer.splitOn " ").head?
   let memoKey := s!"{ctx.stageLine j.group deciding}\n{k}"
   if let some v := (← d.get).memo.get? memoKey then return v
@@ -218,7 +218,8 @@ def sharedListing (root : FilePath) (paths : List String) : IO String := do
   runOk "bash" (#["-c", "find -L \"$@\" -type f -printf '%p %s %T@\\n' | sort", "_"] ++
     present.toArray) root
 
-/-- Fork the snapshot (K1): tracked + untracked-unignored files, the build, shared symlinks. -/
+/-- Fork the snapshot (K1): tracked + untracked-unignored files, each package's build + Lake
+config, shared symlinks. -/
 def makeSnapshot (ctx : Ctx) (snap : FilePath) : IO Unit := do
   if ← snap.pathExists then discard <| runOk "rm" #["-rf", snap.toString]
   IO.FS.createDirAll snap
@@ -227,10 +228,12 @@ def makeSnapshot (ctx : Ctx) (snap : FilePath) : IO Unit := do
     "git ls-files -co --exclude-standard -z | while IFS= read -r -d '' f; do " ++
       "[[ -e $f ]] && printf '%s\\0' \"$f\"; done | xargs -0 -r cp --parents -t \"$0\"",
     snap.toString] ctx.root
-  IO.FS.createDirAll (snap / ".lake")
-  for d in ["build", "config"] do
-    if ← (ctx.root / ".lake" / d).pathExists then
-      copyTree (ctx.root / ".lake" / d) (snap / ".lake" / d)
+  for pkg in "" :: ctx.cfg.packages do
+    let lake : FilePath := if pkg.isEmpty then ".lake" else FilePath.mk pkg / ".lake"
+    for d in ["build", "config"] do
+      if ← (ctx.root / lake / d).pathExists then
+        IO.FS.createDirAll (snap / lake)
+        copyTree (ctx.root / lake / d) (snap / lake / d)
   for p in ctx.cfg.shared do
     if ← (ctx.root / p).pathExists then
       IO.FS.createDirAll ((snap / p).parent.getD snap)
@@ -253,7 +256,8 @@ def limitFrom (floor : Nat) (times : Array (String × Nat)) (factor : Nat) (st :
 
 /-- Run `jobs` on `workers` (static partition); returns each job's verdict. `record` runs as
 each job finishes (the local cache keeps finished work when a run is interrupted). -/
-def runJobs (ctx : Ctx) (snap : FilePath) (snapList snapBuild : String) (workers : Array Worker)
+def runJobs (ctx : Ctx) (snap : FilePath) (snapList : String) (snapBuild : BuildList)
+    (workers : Array Worker)
     (jobs : Array Job) (limits : Job → String → Nat) (progress : IO.Ref Nat) (total : Nat)
     (record : Job → Res → IO Unit := fun _ _ => pure ()) :
     IO (Array (Job × Res × Array (String × Nat))) := do
@@ -319,12 +323,16 @@ def runMain (opts : Opts) : IO UInt32 := do
   if b.exitCode != 0 then
     IO.eprintln s!"fvamut: the unmutated tree does not build:\n{b.stdout.takeEnd 2000}"
     return 2
-  let graph ← Graph.build root cfg.srcRoots cfg.exclude
+  for r in buildRoots cfg.packages do
+    unless ← (root / r).isDir do
+      IO.eprintln s!"fvamut: the build left no {r}"
+      return 2
+  let graph ← Graph.build root cfg.srcRoots cfg.exclude cfg.packages
   let pkg : NameSet := graph.mods.foldl (·.insert ·) {}
   let factMods := graph.mods.filter fun m => !cfg.exeRoots.contains m.toString
   let facts ← loadFacts factMods pkg
   let testFiles ← expandFiles root (cfg.tests.flatMap (·.files))
-  let hashFiles := (graph.mods.map pathOfMod ++ testFiles ++ cfg.keyFiles.toArray ++
+  let hashFiles := (graph.mods.map graph.file ++ testFiles ++ cfg.keyFiles.toArray ++
     cfg.tools.toArray).filter (!·.isEmpty)
   let present ← hashFiles.filterM fun (f : String) => (root / f).pathExists
   let hashes ← sha256Files root present
@@ -426,7 +434,7 @@ def runMain (opts : Opts) : IO UInt32 := do
     let snap := runDir / "snap"
     makeSnapshot ctx snap
     let snapList ← treeListing ctx snap
-    let snapBuild ← buildListing snap
+    let snapBuild ← buildListing snap (buildRoots cfg.packages)
     let workers ← (Array.range nw).mapM fun i => do
       let w : Worker := { dir := runDir / s!"w{i}", logs := runDir / "logs" / s!"w{i}" }
       copyTree snap w.dir

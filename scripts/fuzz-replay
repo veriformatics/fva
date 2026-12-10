@@ -10,11 +10,11 @@ cd "$(dirname "$0")/.." || exit 2
 bin=${FVA_FUZZ_BIN:-.lake/build/bin/fvafuzz} dir=${FVA_FUZZ_DIR:-FVATest/Fuzz}
 [[ -n ${FVA_FUZZ_BIN:-} ]] || lake build fvafuzz >/dev/null || exit 2
 fail=0 n=0
-for target in lift blob codex; do
-	# + the committed seeds (codex: recorded lines; lift, blob: the tracked .wasm files)
+for target in lift blob codex records cache classify; do
+	# + the committed seeds (seeds/TARGET; lift, blob: the tracked .wasm files)
 	mapfile -t files < <({
 		find "$dir/corpus/$target" "$dir/crashes/$target" "$dir/seeds/$target" -type f 2>/dev/null
-		[[ $target == codex || -n ${FVA_FUZZ_DIR:-} ]] || git ls-files '*.wasm'
+		case $target in lift | blob) [[ -n ${FVA_FUZZ_DIR:-} ]] || git ls-files '*.wasm' ;; esac
 	} | LC_ALL=C sort)
 	((${#files[@]})) || continue
 	n=$((n + ${#files[@]}))

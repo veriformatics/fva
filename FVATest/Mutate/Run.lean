@@ -129,6 +129,10 @@ def diags (log : String) : Array Diag := Id.run do
   if let some d := cur then out := out.push d
   return out
 
+/-- Located diagnostics of a Lake log, each file read as a repo-relative path. -/
+def Ctx.diags (ctx : Ctx) (log : String) : Array Diag :=
+  (FVA.Mutate.diags log).map fun d => { d with file := ctx.graph.diagFile d.file }
+
 /-- Resource exhaustion, never evidence that a proof rejects the mutant (K5). -/
 def isResource (msg : String) : Bool :=
   let m := msg.toLower
@@ -182,7 +186,7 @@ def classifyHere (j : Job) (text : String) (d : Diag) (stage : String) : Res :=
 def classifyDown (ctx : Ctx) (d : Diag) (stage : String) : IO Res := do
   let loc := s!"{stage} {d.file}:{d.line}"
   if isResource d.msg then return .inconclusive s!"{loc} resource"
-  match ctx.facts.kindAt (modOfPath d.file) d.line with
+  match ctx.facts.kindAt (ctx.graph.mod d.file) d.line with
   | some ("theorem", _) => return .killed loc
   | some _ => return .downUnviable loc
   | none =>
@@ -202,7 +206,7 @@ deriving Inhabited
 def runStage (ctx : Ctx) (w : Worker) (j : Job) (text : String) (stage : String)
     (limit : Nat) : IO Res := do
   let log := w.logs / s!"{stage.replace ":" "-"}.log"
-  let mod := modOfPath j.m.file
+  let mod := ctx.graph.mod j.m.file
   let mem := ctx.cfg.memLimitMiB
   let over := s!"crash: memory over {mem} MiB"
   if stage == "module" then
@@ -212,7 +216,7 @@ def runStage (ctx : Ctx) (w : Worker) (j : Job) (text : String) (stage : String)
     | .exit 0 => return .pass
     | .exit _ =>
       let out ← IO.FS.readFile log
-      match (diags out).find? (·.file == j.m.file) with
+      match (ctx.diags out).find? (·.file == j.m.file) with
       | some d => return classifyHere j text d "module"
       | none => return if isCrash out then .inconclusive "module crash"
           else .error s!"module: build failed without a located error ({log})"
@@ -232,7 +236,7 @@ def runStage (ctx : Ctx) (w : Worker) (j : Job) (text : String) (stage : String)
       | .exit 0 => pure ()
       | .exit _ =>
         let out ← IO.FS.readFile plog
-        match (diags out).find? (·.file == pathOfMod p) with
+        match (ctx.diags out).find? (·.file == ctx.graph.file p) with
         | none =>
           unless isCrash out do
             return .error s!"proofs: {p} failed without a located error ({plog})"
@@ -254,7 +258,7 @@ def runStage (ctx : Ctx) (w : Worker) (j : Job) (text : String) (stage : String)
     | .exit 0 => return .pass
     | .exit _ =>
       let out ← IO.FS.readFile log
-      match (diags out)[0]? with
+      match (ctx.diags out)[0]? with
       | some d => classifyDown ctx d "exes"
       | none => return if isCrash out then .inconclusive "exes crash"
           else .error s!"exes: build failed without a located error ({log})"
@@ -269,42 +273,85 @@ def runStage (ctx : Ctx) (w : Worker) (j : Job) (text : String) (stage : String)
     | .exit 3 => return .inconclusive s!"{stage} crash"
     | .exit rc => return .error s!"{stage}: rc {rc} (infrastructure, {log})"
 
-/-- Content listing (sha256 + path) of a worker tree, minus the build directory and the shared
-paths: a stray write of any size shows. -/
+/-- Content listing (sha256 + path) of a worker tree, minus the build roots and the shared paths:
+a stray write of any size shows. -/
 def treeListing (ctx : Ctx) (dir : FilePath) : IO String := do
-  let prunes := " ".intercalate <| (".lake/build" :: ctx.cfg.shared).map fun p =>
+  let prunes := " ".intercalate <| (buildRoots ctx.cfg.packages ++ ctx.cfg.shared).map fun p =>
     s!"-path './{p}' -prune -o"
   runOk "bash" #["-c", s!"find . {prunes} -type f -print0 | sort -z | xargs -0 -r sha256sum"] dir
 
-/-- Sorted (path, size) listing of a build directory. -/
-def buildListing (dir : FilePath) : IO String := do
-  let s ← runOk "find" #[".lake/build", "-type", "f", "-printf", "%P %s\\n"] dir
-  return "\n".intercalate (((s.splitOn "\n").toArray.qsort (· < ·)).toList)
+/-- Files + links under the build roots of a tree, sorted by path: (path, `type size target`). A
+line that does not split in two (a tab or newline inside a path) stays an entry of its own, so the
+comparison still fails on it and the full copy takes over. -/
+abbrev BuildList := Array (String × String)
 
-/-- Restore `w/.lake/build` to the snapshot's: files changed since `stamp` (by ctime, which no
-writer can preserve, unlike `cp -p`'s mtime) go, then come back from the snapshot where it has
-them; a listing mismatch falls back to a full copy, any failure aborts the run. Unlink first: a
-binary that a process outside the stage still executes refuses an in-place write (`Text file
-busy`), and such a failed copy kept the mutant's binary under the snapshot's trace, for a later
-mutant's test to run (D77). A full copy per mutant would move 0.4 GB each time where reflinks
-are unavailable. -/
-def resetBuild (snap : FilePath) (w : Worker) (stamp : FilePath) (snapBuild : String) :
-    IO Unit := do
+/-- The build listing of `dir` over `roots`. -/
+def buildListing (dir : FilePath) (roots : List String) : IO BuildList := do
+  let s ← runOk "find" (roots.toArray ++
+    #["(", "-type", "f", "-o", "-type", "l", ")", "-printf", "%p\\t%y %s %l\\n"]) dir
+  let rows := ((s.splitOn "\n").filter (· != "")).map fun l =>
+    match l.splitOn "\t" with
+    | [p, a] => (p, a)
+    | _ => (l, "?")
+  return rows.toArray.qsort (·.1 < ·.1)
+
+/-- The entries of `a` that `b` lacks or lists with other attributes. -/
+def buildMinus (a b : BuildList) : BuildList :=
+  let m : Std.HashMap String String := b.foldl (fun m e => m.insert e.1 e.2) {}
+  a.filter fun e => m.get? e.1 != some e.2
+
+/-- Up to three entries of each side that the other lacks (the full copy's log line). -/
+def buildDiff (got want : BuildList) : String :=
+  let fmt (a : BuildList) := ", ".intercalate ((a.toList.take 3).map fun e => s!"{e.1} [{e.2}]")
+  s!"worker: {fmt (buildMinus got want)}; snapshot: {fmt (buildMinus want got)}"
+
+/-- Restore every build root of worker `w` to the snapshot's (listing `want`). Entries (files,
+links) changed since `stamp` go, then come back from the snapshot where it has them (by `lstat`: a
+dangling link included). `find -cnewer` compares an entry's ctime, which no writer can preserve
+(unlike `cp -p`'s mtime), with the stamp's mtime, set 1 s before the stage: coarse file clocks would
+miss a write within the stamp's own tick. `find` cannot see a deleted entry, and Lake deletes a
+module's outputs (`.olean`, `.ilean`, IR, C, `.hash`, `.trace`) before it rebuilds the module, so a
+build the mutant breaks leaves them deleted: the listing then decides — an entry the worker lacks or
+lists with other attributes comes back from the snapshot, one the snapshot lacks goes — and a
+listing that still differs copies the roots whole (logged, naming the entries). Unlink first: a
+binary that a process outside the stage still executes refuses an in-place write (`Text file busy`),
+and such a failed copy kept the mutant's binary under the snapshot's trace, for a later mutant's
+test to run (D77). Any failure, a traversal error included (`pipefail`), aborts the run. A full copy
+per mutant would move 0.4 GB each time where reflinks are unavailable. -/
+def resetBuild (snap : FilePath) (w : Worker) (stamp : FilePath) (roots : List String)
+    (want : BuildList) : IO Unit := do
+  discard <| runOk "bash" (#["-c",
+    "set -o pipefail; cd \"$0\" || exit 1; stamp=$1 snap=$2; shift 2; " ++
+    "find \"$@\" -cnewer \"$stamp\" \\( -type f -o -type l \\) -print0 | " ++
+    "while IFS= read -r -d '' f; do rm -f \"$f\" && " ++
+    "{ [[ ! -e $snap/$f && ! -L $snap/$f ]] || cp -a --reflink=auto \"$snap/$f\" \"$f\"; } || " ++
+    "exit 1; done",
+    w.dir.toString, stamp.toString, snap.toString] ++ roots.toArray)
+  let got ← buildListing w.dir roots
+  if got == want then return
+  let nul (a : BuildList) := String.join (a.toList.map (·.1 ++ "\x00"))
+  IO.FS.writeFile (w.logs / "drop") (nul (buildMinus got want))
+  IO.FS.writeFile (w.logs / "fetch") (nul (buildMinus want got))
   discard <| runOk "bash" #["-c",
-    "cd \"$0\" && find .lake/build -cnewer \"$1\" \\( -type f -o -type l \\) -print0 | " ++
-    "while IFS= read -r -d '' f; do rm -f \"$f\" && { [[ ! -e $2/$f ]] || " ++
-    "cp -a --reflink=auto \"$2/$f\" \"$f\"; } || exit 1; done",
-    w.dir.toString, stamp.toString, snap.toString]
-  if (← buildListing w.dir) != snapBuild then
-    copyTree (snap / ".lake" / "build") (w.dir / ".lake" / "build")
+    "cd \"$0\" || exit 1; snap=$1; " ++
+    "while IFS= read -r -d '' f; do rm -f \"$f\" || exit 1; done <\"$2\"; " ++
+    "while IFS= read -r -d '' f; do mkdir -p \"$(dirname \"$f\")\" && rm -f \"$f\" && " ++
+    "cp -a --reflink=auto \"$snap/$f\" \"$f\" || exit 1; done <\"$3\"",
+    w.dir.toString, snap.toString, (w.logs / "drop").toString, (w.logs / "fetch").toString]
+  let again ← buildListing w.dir roots
+  if again != want then
+    IO.println (s!"fvamut: {w.dir}: build listing differs after the restore " ++
+      s!"({buildDiff again want}); full copy")
+    for r in roots do copyTree (snap / r) (w.dir / r)
 
 /-- Run job `j`'s stages in `w`; restore the worker afterwards. Returns the verdict and the
 wall-clock of each stage (ms). -/
-def pipeline (ctx : Ctx) (snap : FilePath) (snapList snapBuild : String) (w : Worker) (j : Job)
-    (limits : String → Nat) : IO (Res × Array (String × Nat)) := do
+def pipeline (ctx : Ctx) (snap : FilePath) (snapList : String) (snapBuild : BuildList)
+    (w : Worker) (j : Job) (limits : String → Nat) : IO (Res × Array (String × Nat)) := do
   let text := j.m.apply j.src
   let stamp := w.logs / "stamp"
   IO.FS.writeFile stamp ""
+  discard <| runOk "touch" #["-m", "-d", "1 second ago", stamp.toString]
   IO.FS.writeFile (w.dir / j.m.file) text
   let mut times := #[]
   let mut inconcl : Option String := none
@@ -323,7 +370,7 @@ def pipeline (ctx : Ctx) (snap : FilePath) (snapList snapBuild : String) (w : Wo
       if st == "exes" then skipTests := true
     | r => verdict := some r; break
   IO.FS.writeFile (w.dir / j.m.file) j.src
-  resetBuild snap w stamp snapBuild
+  resetBuild snap w stamp (buildRoots ctx.cfg.packages) snapBuild
   if (← treeListing ctx w.dir) != snapList then
     copyTree snap w.dir -- later mutants on this worker start clean
     return (.error s!"worker {w.dir} changed outside its build directory", times)
@@ -335,7 +382,7 @@ def pipeline (ctx : Ctx) (snap : FilePath) (snapList snapBuild : String) (w : Wo
 /-- Repo-relative files of a test's inputs: its executables' closures + its declared files. -/
 def Ctx.testInputs (ctx : Ctx) (t : TestCfg) (expand : List String → Array String) :
     Array String :=
-  (t.exeRoots.toArray.flatMap fun r => (ctx.graph.upstream r.toName).map pathOfMod) ++
+  (t.exeRoots.toArray.flatMap fun r => (ctx.graph.upstream r.toName).map ctx.graph.file) ++
     expand t.files
 
 end FVA.Mutate

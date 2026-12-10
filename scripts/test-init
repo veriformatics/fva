@@ -62,11 +62,12 @@ sed 's/FVATest.Examples.Toy.Lifted/Demo.Lifted/; s/Examples.Toy/Demo/' "$ex/Spec
 	>"$p/Demo/Spec.lean"
 sed 's/FVATest.Examples.Toy.Spec/Demo.Spec/; s/Examples.Toy/Demo/' "$ex/Proof.lean" \
 	>"$p/Demo/Proof.lean"
-mkdir -p "$p/.lake" "$p/fva/.lake"
+mkdir -p "$p/.lake" "$p/fva/.lake" "$p/fva/fvaRecheck/.lake"
 # hard links, not a symlink: `lake check`'s sandbox sees the project alone (a link out of it
 # dangles there, and dependency resolution then fails on the existing path)
 cp -al "$PWD/.lake/packages" "$p/.lake/packages" || exit 2
 cp -a .lake/build "$p/fva/.lake/build"
+cp -a fvaRecheck/.lake/build "$p/fva/fvaRecheck/.lake/build"
 (cd "$p" && lake build >"$tmp/build.log" 2>&1) || {
 	echo "test-init: the project does not build"
 	tail -5 "$tmp/build.log"
@@ -94,7 +95,7 @@ lane_check() {
 	wait "$ok"
 	rc=$?
 	if ((rc == 2 || rc_cheat == 2)); then
-		tail -5 "$tmp/check.out" "$tmp/cheat.out"
+		tail -n 5 "$tmp/check.out" "$tmp/cheat.out"
 		exit 2
 	fi
 	if ((rc != 0)); then
@@ -263,10 +264,69 @@ EOF
 	return "$f"
 }
 
-# on the copy q (its own files and builds; Mathlib hard links, each planted file replaced): one
-# vendored spec file edited → reviewed; D48 + D49 below
+# on the copy q (its own files and builds; Mathlib hard links, each planted file replaced): U41 C12,
+# then one vendored spec file edited → reviewed; D48 + D49 below
 lane_planted() {
-	local f=0 m src olean round b bsrc bolean x
+	local f=0 m src olean round b bsrc bolean x rs rc
+	# U41 C12: the vendored fvaRecheck package's reviewed spec (FvaRecheck.Spec + .Rules, imported by
+	# the spec here) = FVA base by source: reviewed once, outside the review surface (PASS); its
+	# edited sources join the review surface; untouched sources whose compiled files are another
+	# build → [olean] naming each, rc 1; every planted file restored. First: it needs the vendored FVA
+	# base as `fva init` wrote it (the CAbi edit below takes FVA.Spec.CAbi out of the base)
+	rs=$q/fva/fvaRecheck/FvaRecheck
+	sed -i '1i import FvaRecheck.Spec.Rules' "$q/Demo/Spec.lean"
+	(cd "$q" && lake build >"$tmp/build3.log" 2>&1) || exit 2
+	(cd "$q" && "$fva" trust . --spec-module Demo.Spec --root-module Demo --json) \
+		>"$tmp/recheck-base.json" 2>"$tmp/recheck-base.err"
+	rc=$?
+	if ((rc != 0)) || ! jq -e '([.reviewedOnce.modules[].module] |
+		index("FvaRecheck.Spec") and index("FvaRecheck.Spec.Rules")) and ([.report.reviewModules[].module] |
+		(index("FvaRecheck.Spec") or index("FvaRecheck.Spec.Rules")) | not)' "$tmp/recheck-base.json" >/dev/null; then
+		echo "test-init: U41.base-vendored-identical: rc $rc; FvaRecheck.Spec + .Rules must be" \
+			"reviewed once and outside the review surface"
+		jq -c '[.verdict, .issues]' "$tmp/recheck-base.json" 2>&1 | cut -c1-800
+		head -c 800 "$tmp/recheck-base.err"
+		f=1
+	fi
+	cp -p "$rs/Spec.lean" "$tmp/recheck-Spec.lean" && cp -p "$rs/Spec/Rules.lean" "$tmp/recheck-Rules.lean" &&
+		echo '-- edited after vendoring' >>"$rs/Spec.lean" &&
+		echo '-- edited after vendoring' >>"$rs/Spec/Rules.lean" || exit 2
+	(cd "$q" && lake build >"$tmp/build4.log" 2>&1) || exit 2
+	(cd "$q" && "$fva" trust . --spec-module Demo.Spec --root-module Demo --json) \
+		>"$tmp/recheck-edited.json" 2>"$tmp/recheck-edited.err"
+	for x in FvaRecheck.Spec:U41.base-vendored-edited-source \
+		FvaRecheck.Spec.Rules:U41.base-vendored-edited-rules-source; do
+		if ! jq -e --arg m "${x%%:*}" '([.report.reviewModules[].module] | index($m)) and
+			([.reviewedOnce.modules[].module] | index($m) | not)' "$tmp/recheck-edited.json" >/dev/null; then
+			echo "test-init: ${x#*:}: an edited vendored ${x%%:*} stayed out of the review surface"
+			f=1
+		fi
+	done
+	cp -p "$tmp/recheck-Spec.lean" "$rs/Spec.lean" && cp -p "$tmp/recheck-Rules.lean" "$rs/Spec/Rules.lean" ||
+		exit 2
+	(cd "$q" && lake build >"$tmp/build5.log" 2>&1) || exit 2
+	mkdir -p "$tmp/planted-recheck/FvaRecheck/Spec" || exit 2
+	for x in FvaRecheck/Spec FvaRecheck/Spec/Rules; do
+		{
+			cat "$q/fva/fvaRecheck/$x.lean"
+			printf '\ntheorem fvaPlanted_%s : True := trivial\n' "${x//\//_}"
+		} >"$tmp/planted-recheck/$x.lean"
+		cp "$q/fva/fvaRecheck/.lake/build/lib/lean/$x.olean" "$tmp/planted-recheck/$x.olean.orig" &&
+			(cd "$q" && lake env lean -R "$tmp/planted-recheck" -o "$q/fva/fvaRecheck/.lake/build/lib/lean/$x.olean" \
+				"$tmp/planted-recheck/$x.lean") >"$tmp/planted-recheck.log" 2>&1 || exit 2
+	done
+	trust "$q" recheck-olean.out
+	rc=$?
+	for x in FvaRecheck.Spec:U41.base-stale-compiled-file FvaRecheck.Spec.Rules:U41.base-stale-compiled-rules-file; do
+		if ((rc != 1)) || ! grep -qF "  [olean] ${x%%:*}: compiled files differ" "$tmp/recheck-olean.out"; then
+			echo "test-init: ${x#*:}: another build of the vendored ${x%%:*} → rc $rc," \
+				"$(head -1 "$tmp/recheck-olean.out"), want [olean] naming it"
+			f=1
+		fi
+	done
+	for x in FvaRecheck/Spec FvaRecheck/Spec/Rules; do
+		cp "$tmp/planted-recheck/$x.olean.orig" "$q/fva/fvaRecheck/.lake/build/lib/lean/$x.olean" || exit 2
+	done
 	echo '-- edited after vendoring' >>"$q/fva/FVA/Spec/CAbi.lean"
 	(cd "$q" && lake build >"$tmp/build2.log" 2>&1) || exit 2
 	trust "$q" edited.out
@@ -362,7 +422,8 @@ lane() {
 # lanes building p side by side then rebuild it together, one missing the other's .olean; .git dirs
 # left out: Lake's git queries in the packages replace their index by rename (a new inode, p's own)
 pfiles() {
-	find "$p/.lake/build" "$p/.lake/packages" "$p/fva/.lake/build" -name .git -prune -o -type f \
+	find "$p/.lake/build" "$p/.lake/packages" "$p/fva/.lake/build" "$p/fva/fvaRecheck/.lake/build" \
+		-name .git -prune -o -type f \
 		-printf '%p\t%i %T@ %s\n'
 }
 pfiles >"$tmp/pfiles.before" || exit 2

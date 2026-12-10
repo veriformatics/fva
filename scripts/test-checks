@@ -74,7 +74,9 @@ rk_case() { # label want-rc dir [remote]
 	rc=$?
 	((rc == $2)) || {
 		echo "test-checks: check-recheck $1 → rc $rc, want $2"
-		tail -3 "$tmp/rk.log"
+		# prefixed: the failure repeat keeps `test-checks: ` lines alone (rk flakes on CI at 387d8119 +
+		# bee65904 lost their cause)
+		tail -3 "$tmp/rk.log" | sed 's/^/test-checks:   /'
 		fail=1
 	}
 }
@@ -263,8 +265,8 @@ d=$tmp/init-reuse && mkdir -p "$d/bin" "$d/c" || exit 2
 printf '#!/bin/sh\necho "$0" >>"%s/calls"\nexit 1\n' "$d" >"$d/bin/lake" &&
 	cp "$d/bin/lake" "$d/fva" && chmod +x "$d/bin/lake" "$d/fva" || exit 2
 init_run() {
-	FVA=$d/fva FVA_PINS_CHECK=${pins:-true} FVA_INIT_CACHE=$d/c FVA_FETCH_CANARIES=true \
-		PATH=$d/bin:$PATH scripts/test-init "$@"
+	FVA=$d/fva FVA_PINS_CHECK=${pins:-true} FVA_KERNEL_PINS_CHECK=${kpins:-true} FVA_INIT_CACHE=$d/c \
+		FVA_FETCH_CANARIES=true PATH=$d/bin:$PATH scripts/test-init "$@"
 }
 calls() { cat "$d/calls" 2>/dev/null | wc -l; }
 key=$(init_run --key)
@@ -276,6 +278,20 @@ init_run >"$d/out" 2>&1
 got+=" $? $(calls) $([[ -e $d/c/key ]] && echo kept || echo dropped) $(pins=false init_run --key | wc -c)"
 if [[ $got != "64 0 0 1 1 1 dropped 0" ]]; then
 	echo "test-checks: test-init reuse → '$got', want '64 0 0 1 1 1 dropped 0'"
+	fail=1
+fi
+# U41.verdict-key-warm-off-pin: a kernel library off its pin (make-kernel-pins' fake toolchain above) +
+# a warm cache → a run, no key; the same table over the pinned files → a key (fva trust's own rc 2 on
+# such a library = acceptance U41.A4-library)
+kp_check="env FVA_KERNEL_PINS=$kp/pins.tsv FVA_KERNEL_PLATFORM=x86_64 FVA_KERNEL_SYSROOT"
+init_run --key >"$d/c/key"
+n=$(calls)
+kpins="$kp_check=$kp/changed scripts/make-kernel-pins --check" init_run >"$d/out" 2>&1
+got="$(($(calls) - n)) $(grep -c '^gate-note: reused$' "$d/out")"
+got+=" $(kpins="$kp_check=$kp/changed scripts/make-kernel-pins --check" init_run --key | wc -c)"
+got+=" $(kpins="$kp_check=$kp/root scripts/make-kernel-pins --check" init_run --key | wc -c)"
+if [[ $got != "1 0 0 65" ]]; then
+	echo "test-checks: U41.verdict-key-warm-off-pin: test-init reuse → '$got', want '1 0 0 65'"
 	fail=1
 fi
 # gate-ledger: one row per step (a red keeps its rc; note = the step's first `gate-note: `, else -),
@@ -341,6 +357,12 @@ cp "$d/gate" "$d/scripts/gate" && gate_copy 's/, subjects-2,/,/'
 rc=$?
 if ((rc != 1)) || ! grep -q "gate.yml's matrix misses group subjects-2" "$d/out"; then
 	echo "test-checks: gate.yml's matrix without the subjects-2 shard → rc $rc, want 1 naming it"
+	fail=1
+fi
+cp "$d/gate" "$d/scripts/gate" && gate_copy 's/, accept-recheck-2,/,/'
+rc=$?
+if ((rc != 1)) || ! grep -q "gate.yml's matrix misses group accept-recheck-2" "$d/out"; then
+	echo "test-checks: gate.yml's matrix without the accept-recheck-2 shard → rc $rc, want 1 naming it"
 	fail=1
 fi
 # subjects CI fan-out: test-subjects' shards (--list) partition its checks, and its shard map fails
@@ -409,6 +431,62 @@ accept_case host-elsewhere 0 1 "A.w not-$h" 'pending A.w: other host'
 accept_case host-here 1 1 "A.w $h" 'pending A.w: this host'
 accept_case host-fail 1 1 "A.w not-$h" 'FAIL A.w: wrong count'
 accept_case suite-setup 2 2 A.x 'ok A.x'
+# the merged IDs reach the suite (FVA_ACCEPT_ONLY): a stub printing `ok ID` for each ID it is handed
+# shellcheck disable=SC2016 # the stub expands its own variable
+printf '#!/bin/sh\nfor i in $FVA_ACCEPT_ONLY; do echo "ok $i"; done\n' >"$d/only" && chmod +x "$d/only" &&
+	printf 'A.x\nA.y\n' >"$d/merged" || exit 2
+env FVA_ACCEPT_SUITE="$d/only" FVA_ACCEPT_MERGED="$d/merged" scripts/test-accept >/dev/null 2>&1 || {
+	echo "test-checks: test-accept does not hand its suite the merged IDs"
+	fail=1
+}
+# test-accept --shard K/N (CI jobs accept-recheck-1..N): the N shards partition the merged checks (each
+# run exactly once, a mapped one in its shard alone), and the shard map fails closed (rc 2) before any
+# check runs: a malformed row, a row past N or naming no merged check, a shard holding no check, K
+# outside 1..N or malformed
+printf 'A.a\nA.b\nA.c\nA.d\n' >"$d/merged" && printf 'A.b 2\nA.c 3\n' >"$d/shards" || exit 2
+accept_shard() { # planted map (empty = $d/shards) + K/N → the IDs the stub ran, sorted; test-accept's rc
+	[[ -z $1 ]] || printf '%s\n' "$1" >"$d/shards.plant" || exit 2
+	env FVA_ACCEPT_SUITE="$d/only" FVA_ACCEPT_MERGED="$d/merged" FVA_ACCEPT_SHARDS="$d/shards${1:+.plant}" \
+		scripts/test-accept --shard "$2" >"$d/shard.out" 2>&1
+	local rc=$?
+	awk '$2 == "ok" {print $3}' "$d/shard.out" | sort
+	return "$rc"
+}
+all=$(accept_shard '' all/3) && parts=$(for k in 1 2 3; do accept_shard '' "$k/3" || echo "rc $?"; done | sort)
+if [[ $all != $'A.a\nA.b\nA.c\nA.d' || $parts != "$all" || $(accept_shard '' 2/3) != A.b ]]; then
+	echo "test-checks: test-accept's 3 shards do not partition its merged checks by the map"
+	fail=1
+fi
+accept_shard_plant() { # label planted-map K/N → rc 2, a shard message, no check run
+	local ran rc
+	ran=$(accept_shard "$2" "$3")
+	rc=$?
+	if ((rc != 2)) || [[ -n $ran ]] || ! grep -q '^test-accept: .*shard' "$d/shard.out"; then
+		echo "test-checks: test-accept --shard with $1 → rc $rc, want 2 + a shard message before any check"
+		fail=1
+	fi
+}
+accept_shard_plant "a malformed row" $'A.b 2\nA.c three' 1/3
+accept_shard_plant "a row past N" $'A.b 2\nA.c 4' 1/3
+accept_shard_plant "a row naming no merged check" $'A.b 2\nA.c 3\nA.z 2' 1/3
+accept_shard_plant "a shard holding no check" 'A.b 2' 1/3
+accept_shard_plant "shard 0" '' 0/3
+accept_shard_plant "shard N + 1" '' 4/3
+accept_shard_plant "a malformed K" '' x/3
+# test-accept-recheck under FVA_ACCEPT_ONLY runs the listed checks alone (a copy over a stub group)
+r=$tmp/accept-recheck && mkdir -p "$r/scripts" "$r/FVATest/Accept/Recheck" &&
+	cp scripts/test-accept-recheck "$r/scripts/" &&
+	printf 'check U41.a 0 true\ncheck U41.b 0 false\n' >"$r/FVATest/Accept/Recheck/U41.sh" || exit 2
+arr=$(FVA_ACCEPT_ONLY='U41.a' "$r/scripts/test-accept-recheck" --group U41 2>&1)
+rc=$?
+if ((rc != 0)) || ! grep -qx 'ok U41.a' <<<"$arr" || ! grep -qx 'skip U41.b: not merged' <<<"$arr"; then
+	echo "test-checks: test-accept-recheck under FVA_ACCEPT_ONLY → rc $rc"
+	fail=1
+fi
+"$r/scripts/test-accept-recheck" --group U41 >/dev/null 2>&1 && {
+	echo "test-checks: test-accept-recheck's stub group passes unfiltered"
+	fail=1
+}
 # bench grading drivers (D53): each battery passes, and fails once a driver it controls is neutered
 export FVA_GRADE_OUT=$tmp/grade
 bench/grade/check-drivers >/dev/null || fail=1
@@ -623,10 +701,12 @@ for planted in \
 		fail=1
 	fi
 done
-# make-base-manifest --check (U28a E8): a stale base-lines table fails, as a stale manifest does;
-# a stub fvatest prints the committed table, a stub lake runs `lake env`'s command
-d=$tmp/base && mkdir -p "$d/scripts" "$d/trust" "$d/.lake/build/bin" "$d/bin"
-cp scripts/make-base-manifest "$d/scripts/" && cp -r FVA FVA.lean "$d/" && cp trust/base-lines.tsv "$d/trust/"
+# make-base-manifest --check (U28a E8): a stale base-lines table fails, as a stale manifest does,
+# an edited base file fails whether FVA's or the fvaRecheck package's (U41: its library joined the
+# manifest); a stub fvatest prints the committed table, a stub lake runs `lake env`'s command
+d=$tmp/base && mkdir -p "$d/scripts" "$d/trust" "$d/.lake/build/bin" "$d/bin" "$d/fvaRecheck"
+cp scripts/make-base-manifest "$d/scripts/" && cp -r FVA FVA.lean "$d/" && cp trust/base-lines.tsv "$d/trust/" &&
+	cp -r fvaRecheck/FvaRecheck fvaRecheck/FvaRecheck.lean "$d/fvaRecheck/" || exit 2
 printf '#!/usr/bin/env bash\ncat %q\n' "$PWD/trust/base-lines.tsv" >"$d/.lake/build/bin/fvatest"
 # shellcheck disable=SC2016 # the stub's own arguments
 printf '#!/usr/bin/env bash\n[[ $1 == env ]] && shift\nexec "$@"\n' >"$d/bin/lake"
@@ -639,6 +719,82 @@ sed -i '1s/\t[0-9]*$/\t9999/' "$d/trust/base-lines.tsv"
 expect_fail "make-base-manifest: a stale base-lines table" "$d" env PATH="$d/bin:$PATH" scripts/make-base-manifest --check
 cp trust/base-lines.tsv "$d/trust/" && echo '-- planted' >>"$d/FVA/Spec/Syntax.lean"
 expect_fail "make-base-manifest: an edited base file" "$d" env PATH="$d/bin:$PATH" scripts/make-base-manifest --check
+cp FVA/Spec/Syntax.lean "$d/FVA/Spec/" && echo '-- planted' >>"$d/fvaRecheck/FvaRecheck/Spec.lean"
+expect_fail "make-base-manifest: an edited fvaRecheck base file" "$d" env PATH="$d/bin:$PATH" \
+	scripts/make-base-manifest --check
+# verdict-key (D74/D78, U41 C12): a private copy's key moves with each fvaRecheck input (library +
+# runtime source, toolchain, lakefile, manifest) and with the kernel pin table (the U41 row names
+# FVA/Trust/KernelPins.lean: the pins live in trust/kernel-pins.tsv), never with the package's build
+# output or a cache file; a stub lean answers --print-prefix (no toolchain binaries enter the key)
+d=$tmp/vkey && mkdir -p "$d/scripts" "$d/trust" "$d/fvaRecheck" "$d/bin" "$d/sys/bin" "$d/.cache/canaries" &&
+	cp scripts/verdict-key "$d/scripts/" && cp lean-toolchain lakefile.toml lake-manifest.json "$d/" &&
+	cp -r trust/oleans.tsv trust/kernel-pins.tsv trust/canaries "$d/trust/" && cp -r FVA "$d/" &&
+	cp -r fvaRecheck/FvaRecheck fvaRecheck/FvaRecheck.lean fvaRecheck/lakefile.toml \
+		fvaRecheck/lake-manifest.json fvaRecheck/lean-toolchain "$d/fvaRecheck/" &&
+	mkdir -p "$d/fvaRecheck/.lake/build/lib/lean/FvaRecheck" "$d/fvaRecheck/.cache" &&
+	echo a >"$d/fvaRecheck/.lake/build/lib/lean/FvaRecheck/Spec.olean" &&
+	printf '#!/bin/sh\necho %q\n' "$d/sys" >"$d/bin/lean" && chmod +x "$d/bin/lean" || exit 2
+vkey() { (cd "$d" && FVA_PINS_CHECK=true FVA_KERNEL_PINS_CHECK=true PATH="$d/bin:$PATH" scripts/verdict-key); }
+key0=$(vkey)
+if [[ ${#key0} != 64 ]]; then
+	echo "test-checks: verdict-key gave no key for the copy ('$key0')"
+	fail=1
+fi
+for c in U41.verdict-key-package-source:fvaRecheck/FvaRecheck/Spec.lean:moves \
+	U41.verdict-key-package-runtime:fvaRecheck/FvaRecheck/Run.lean:moves \
+	U41.verdict-key-package-toolchain:fvaRecheck/lean-toolchain:moves \
+	U41.verdict-key-package-lakefile:fvaRecheck/lakefile.toml:moves \
+	U41.verdict-key-package-manifest:fvaRecheck/lake-manifest.json:moves \
+	U41.verdict-key-kernel-pins:trust/kernel-pins.tsv:moves \
+	U41.verdict-key-nested-build-output:fvaRecheck/.lake/build/lib/lean/FvaRecheck/Spec.olean:stays \
+	U41.verdict-key-cache-status:fvaRecheck/.cache/fixture-status:stays; do
+	IFS=: read -r row f want <<<"$c"
+	if [[ -e $d/$f ]]; then cp -p "$d/$f" "$tmp/vk.orig"; else rm -f "$tmp/vk.orig"; fi
+	echo planted >>"$d/$f"
+	key=$(vkey)
+	if [[ -e $tmp/vk.orig ]]; then mv "$tmp/vk.orig" "$d/$f"; else rm "$d/$f"; fi
+	got=stays
+	[[ $key == "$key0" ]] || got=moves
+	if [[ ${#key} != 64 || $got != "$want" ]]; then
+		echo "test-checks: $row: the key $got after an edit of $f (want: $want)"
+		fail=1
+	fi
+done
+if [[ $(vkey) != "$key0" ]]; then
+	echo "test-checks: verdict-key: the restored copy's key differs"
+	fail=1
+fi
+# U41.ci-cache-roots (C12 CI): gate.yml's per-commit build cache (fva-build-<sha>) saves + restores
+# both build roots (fva trust imports the fvaRecheck package's .oleans from its own .lake), the gate
+# job readies bwrap (Sandbox) before the Gate step that runs the package's live launcher tests
+# (check-recheck), the build job runs no test; planted copies (a root dropped from one step, Sandbox
+# after Gate, a test in the build job) → rc 1 each
+ci_roots() { # workflow → rc 0 | 1
+	local wf=$1 keys both sandbox gate
+	keys=$(grep -c 'key: fva-build-' "$wf")
+	both=$(grep -B 3 'key: fva-build-' "$wf" | grep -cE '^ +(\.lake/build|fvaRecheck/\.lake/build)$')
+	sandbox=$(grep -n 'name: Sandbox$' "$wf" | cut -d: -f1)
+	gate=$(grep -n 'name: Gate$' "$wf" | cut -d: -f1)
+	((keys >= 2 && both == 2 * keys)) && [[ -n $sandbox && -n $gate ]] && ((sandbox < gate)) &&
+		! awk '/^  build:/ {b = 1; next} /^  [a-z]/ {b = 0} b && /lake test|check-recheck|scripts\/gate/' \
+			"$wf" | grep -q .
+}
+if ! ci_roots .github/workflows/gate.yml; then
+	echo "test-checks: U41.ci-cache-roots: gate.yml's build cache, Sandbox step or build job"
+	fail=1
+fi
+d=$tmp/ciroots && mkdir -p "$d" || exit 2
+awk '/^ +fvaRecheck\/\.lake\/build$/ && !n++ {next} 1' .github/workflows/gate.yml >"$d/root.yml"
+sed 's/name: Sandbox$/name: X/; s/name: Gate$/name: Sandbox/; s/name: X$/name: Gate/' \
+	.github/workflows/gate.yml >"$d/order.yml"
+sed '0,/^      - name: Build$/s//      - name: Test\n        run: lake test\n&/' \
+	.github/workflows/gate.yml >"$d/test.yml"
+for p in root order test; do
+	if ci_roots "$d/$p.yml"; then
+		echo "test-checks: U41.ci-cache-roots: the planted $p.yml passed"
+		fail=1
+	fi
+done
 # fuzz-replay (D70): a reader that aborts on one input fails the step and names that input; a
 # clean corpus passes; an empty corpus root is setup (rc 2)
 d=$tmp/fuzz && mkdir -p "$d/corpus/lift" "$d/crashes/lift" "$d/empty"

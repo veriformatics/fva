@@ -535,6 +535,7 @@ def collect (input : Input) :
             vocabulary := vocabulary.toList,
             prelude := prelude.toList, tampered := tampered.toList,
             needsLink := input.subjects.isEmpty, links := links.toList, exportOk := false,
-            replay := [], canaries := [], canarySet := [], budget := none }, rebuild)
+            selected := [], replay := [], canaries := [], canarySet := [], known := [],
+            kernelMode := "full", budget := none }, rebuild)
 
 end FVA.Trust

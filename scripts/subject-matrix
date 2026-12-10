@@ -4,7 +4,9 @@
 # a certificate; mem = the row's memory weights in GiB, default / paranoid, U35; limit = its
 # replay limit per kernel in seconds, `fva trust --kernel-limit`, U29d I9);
 # one result per (root, mode), checked fail-closed. rc 0 = all 2N runs PASS with the pinned surface,
-# 1 = a FAIL (a missing result included), 2 = setup error, 3 = an fva run died by a signal.
+# 1 = a FAIL (a missing result included), 2 = setup error or a run without a verdict (fva trust rc 2:
+# its usage, setup or the kernel re-check's infrastructure), 3 = an fva run died by a signal;
+# 3 outranks 2, 2 outranks 1.
 # FVA = the fva binary; FVA_SUBJECT_JOBS caps concurrency; FVA_SUBJECT_MEM + FVA_SUBJECT_CPUS = the
 # memory (GiB) + CPU budgets (default: MemAvailable capped by a cgroup v2 limit, nproc);
 # FVA_SUBJECT_MODES = the modes run (default `default paranoid`: a scheduled job runs one mode per
@@ -87,7 +89,10 @@ used_cpu=0 used_mem=0
 
 cache=${FVA_SUBJECT_CACHE:-} src=${FVA_SUBJECT_SRC:-.}
 # what every run reads beside its subject; empty = no reuse this run (a pin mismatch included)
-shared_key() { FVA_PINS_CHECK=${FVA_SUBJECT_PINS:-} scripts/verdict-key "$fva" "$0"; }
+shared_key() {
+	FVA_PINS_CHECK=${FVA_SUBJECT_PINS:-} FVA_KERNEL_PINS_CHECK=${FVA_SUBJECT_PINS:-} \
+		scripts/verdict-key "$fva" "$0"
+}
 # the files a subject's modules reach: each imported module of the source root (its subject
 # directory whole under FVATest/Subjects/, else its file), transitively
 closure() { # module...
@@ -169,7 +174,7 @@ for s in "${subjects[@]}"; do
 done
 while ((${#jcpu[@]})); do reap; done
 
-fail=0 crash=0 results=0
+fail=0 crash=0 infra=0 results=0
 for s in "${subjects[@]}"; do
 	read -r root _ _ surface _ <<<"$s"
 	for mode in "${modes[@]}"; do
@@ -190,6 +195,10 @@ for s in "${subjects[@]}"; do
 		if ((rc >= 128)); then
 			echo "subject-matrix: $root $mode crashed, rc $rc"
 			crash=1
+		elif ((rc == 2)); then
+			echo "subject-matrix: $root $mode no verdict, trust rc 2"
+			grep -E '^fva trust' "$r.log" | head -4
+			infra=1
 		elif ((rc != 0)); then
 			echo "subject-matrix: $root $mode trust rc $rc"
 			grep -E '^fva trust|^  \[' "$r.log" | head -8
@@ -214,5 +223,6 @@ if ((results != ${#modes[@]} * ${#subjects[@]})); then
 	fail=1
 fi
 ((crash)) && exit 3
+((infra)) && exit 2
 ((fail)) && exit 1
 exit 0

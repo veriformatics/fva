@@ -34,6 +34,29 @@ def cases (n : Nat) : List (String × Option Status × Option Status) :=
      some (.decline ("con-leche: not implemented yet: " ++ String.ofList (List.replicate 989 'x') ++
        "...")))]
 
+/-- fva's out-of-memory rule (a regex over the merged capture, exit 1) before its exit-1 reject. -/
+def oomRules : List Rule :=
+  [{ exits := [1], tests := [.regex .out "INTERNAL PANIC: "], yields := .crash },
+   { exits := [1], tests := [], yields := .reject }]
+
+/-- (name, status, expected) for one line of `7n` bytes under `oomRules`: the literal absent, then
+after the line's bytes (mid-line, as buffered output leaves it). -/
+def regexCases (n : Nat) : List (String × Option Status × Option Status) :=
+  let line := List.replicate (7 * n) (97 : UInt8)
+  [("regex literal absent from a 2 MB line",
+     classify Regex.searchBytes oomRules (obsOut 1 (line ++ [10])), some .reject),
+   ("regex literal at the end of a 2 MB line",
+     classify Regex.searchBytes oomRules
+       (obsOut 1 (line ++ Tables.u "INTERNAL PANIC: out of memory\n")), some .crash)]
+
+/-- Starts `Regex.matchLineRuns` runs its cursor from on that 2 MB line under `oomRules`' pattern:
+its two ends alone, since no character of the line opens `INTERNAL PANIC: ` (the start skip; one
+start per byte without it). -/
+def regexRuns (n : Nat) : Nat :=
+  match Regex.compile "INTERNAL PANIC: " with
+  | .ok p => (Regex.matchLineRuns p (String.ofList (List.replicate (7 * n) 'a'))).2
+  | .error _ => 0
+
 /-- Runs the cases under a wall bound far above linear time (a quadratic scan never ends); the
 size is read at run time (`FVARECHECK_SCALE_LINES`, default 300,000) so the cases are computed
 inside the bound, never hoisted into initialization. -/
@@ -49,7 +72,22 @@ def run : IO Nat := do
   if ms > 60000 then
     IO.eprintln s!"FAIL scale: {ms} ms"
     bad := bad + 1
-  IO.println s!"Scale cases: {(cases n).length} at {n} lines, {bad} failed, {ms} ms"
+  let t1 ← IO.monoMsNow
+  let rcs := regexCases n
+  for (name, got, want) in rcs do
+    if got != want then
+      IO.eprintln s!"FAIL scale {name}: got {(repr got).pretty.take 120}"
+      bad := bad + 1
+  let runs := regexRuns n
+  if runs != 2 then
+    IO.eprintln s!"FAIL scale: the regex ran its cursor from {runs} starts of the 2 MB line, want 2"
+    bad := bad + 1
+  let msRegex := (← IO.monoMsNow) - t1
+  if msRegex > 60000 then
+    IO.eprintln s!"FAIL scale: regex cases {msRegex} ms"
+    bad := bad + 1
+  IO.println
+    s!"Scale cases: {(cases n).length + rcs.length} at {n} lines, {bad} failed, {ms} + {msRegex} ms"
   return bad
 
 end FvaRecheckTest.Scale

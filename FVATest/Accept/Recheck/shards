@@ -1,0 +1,12 @@
+# scripts/test-accept --suite recheck --shard K/N (CI jobs accept-recheck-1..N; N = accept_shards in
+# scripts/gate): `ID K` = the shard of a merged check; a merged check without a row runs in shard 1.
+# Balanced by U41's P5 walls on the proof host (s): shard 1 = U39 + U40 (U39.A1-standalone =
+# scripts/check-recheck, 76 s on a hosted runner) + the A5 pair 151 + the light U41 checks (< 3 each);
+# shard 2 = 309; shard 3 = 330 + one sysroot copy (the A4 + exporter checks share it).
+U41.C11-off-mode 2
+U41.C11-paranoid-selection 2
+U41.C12-bench-prep 2
+U41.A4-executable 3
+U41.A4-library 3
+U41.C12-explain-infra 3
+U41.C11-exporter-failure 3

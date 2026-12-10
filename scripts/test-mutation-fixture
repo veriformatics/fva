@@ -11,9 +11,10 @@ bin=$PWD/scripts/mutation-bin
 	exit 1
 }
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+# the busy case's helpers end with the script on every path (their command lines name $tmp)
+trap 'pkill -f -- "fixtest [0-9]+ $tmp/"; rm -rf "$tmp"' EXIT
 base=$tmp/base
-cp -a FVATest/Mutate/fixture "$base" && rm -rf "$base/.lake" "$base/.cache" || exit 1
+cp -a FVATest/Mutate/fixture "$base" && rm -rf "$base/.lake" "$base/sub/.lake" "$base/.cache" || exit 1
 (cd "$base" && lake build >/dev/null 2>&1 && git init -q && git add -A &&
 	git -c user.email=fixture@fvamut -c user.name=fixture commit -qm base) || {
 	echo "test-mutation-fixture: the fixture does not build"
@@ -229,6 +230,30 @@ clean_case() { # name dir
 	esac
 }
 
+# D122 C12 (U41.mutation-map-two-roots): a local path package (sub/): its mutants rebuild their
+# module + its dependents in both packages, each kill names the repo file of the failing module (Lake
+# prints a path relative to the owning package), and the restore brings both build roots back exactly
+# (paths, types, sizes, link targets + bytes) without a full copy
+sub_cases() {
+	local d r
+	d=$(variant sub sub)
+	rc_is 0 "path package update" "$d" "$d/u.log" update --workers 1
+	row_is "$d" sub/Sub/Core.lean:Sub.triple:AOR:0 killed "proofs sub/Sub/Proof.lean:7"
+	row_is "$d" sub/Sub/Core.lean:Sub.triple:LIT:0 killed "proofs sub/Sub/Proof.lean:7"
+	row_is "$d" sub/Sub/Core.lean:Sub.half:AOR:0 killed "proofs Fix/SubUse.lean:7"
+	row_is "$d" sub/Sub/Core.lean:Sub.half:LIT:0 killed "proofs Fix/SubUse.lean:7"
+	[[ $(grep -vc '^#' "$d/results.tsv") == 4 ]] || bad "sub: want 4 rows"
+	! grep -q 'full copy' "$d/u.log" || bad "sub: a restore fell back to a full copy"
+	for r in .lake/build sub/.lake/build; do
+		diff <(cd "$d/.cache/mutate/run/w0" && find "$r" \( -type f -o -type l \) -printf '%y %p %s %l\n' | sort) \
+			<(cd "$d/.cache/mutate/run/snap" && find "$r" \( -type f -o -type l \) -printf '%y %p %s %l\n' | sort) \
+			>/dev/null || bad "sub: the worker's $r differs from the snapshot's"
+		diff <(cd "$d/.cache/mutate/run/w0" && find "$r" -type f -exec sha256sum {} + | sort) \
+			<(cd "$d/.cache/mutate/run/snap" && find "$r" -type f -exec sha256sum {} + | sort) \
+			>/dev/null || bad "sub: a file of the worker's $r holds other bytes than the snapshot's"
+	done
+}
+
 open_cases() {
 	local d
 	d=$(variant open open)
@@ -282,7 +307,7 @@ guard_cases() {
 [[ $dbl == 9 ]] && printf 'no\n' >tool.ok
 EOT
 	sed -i "/^read -r/r $d/ins" "$d/test.sh" && rm "$d/ins"
-	git -C "$d" commit -qam stray
+	git -C "$d" -c user.email=f@f -c user.name=f commit -qam stray
 	rc_is 1 "stray write into the worker tree" "$d" "$d/s.log" update
 	has "$d/s.log" "changed outside its build directory" "stray write"
 	# verdicts must fit the row they rule; outcomes must come from the vocabulary
@@ -302,23 +327,51 @@ EOT
 	head -1 "$d/rulings.tsv" >"$d/dup" && cat "$d/dup" >>"$d/rulings.tsv"
 	rc_is 1 "duplicate ruling id" "$d" "$d/dr.log" check --spot 0
 	has "$d/dr.log" "duplicate ruling id" "duplicate ruling id"
-	# a build-directory write with a preserved mtime (cp -p) must not reach the next mutant
+	# a build-directory write with a preserved mtime (cp -p), a retargeted link, a replaced dangling
+	# link and a deleted link (D117: restored by lstat + the listing's link targets) must not reach
+	# the next mutant, nor (U41.mutation-restore-nested) an overwritten, a created or a removed file in
+	# the path package's build root; leakB's test names each leak it sees
 	d=$(variant leak open)
 	printf 'namespace Fix\ndef leakA : Nat := 0\ndef leakB : Nat := 0\nend Fix\n' >"$d/Fix/Leak.lean"
 	sed -i 's/^import Fix.Odd$/import Fix.Odd\nimport Fix.Leak/' "$d/FixTest.lean"
 	sed -i 's/{Fix.infra}"/{Fix.infra} {Fix.leakA} {Fix.leakB}"/' "$d/FixTest.lean"
-	cat >"$d/ins" <<'EOT'
-[[ $leakA == 1 ]] && cp -p one.txt .lake/build/state
-[[ $leakB == 1 && $(cat .lake/build/state) == 1 ]] && exit 1
+	cat >"$d/ins" <<EOT
+if [[ \$leakA == 1 ]]; then
+	cp -p one.txt .lake/build/state
+	ln -sfn bin .lake/build/link-ok && ln -sfn elsewhere .lake/build/link-dangling &&
+		rm .lake/build/link-del
+	cp -p one.txt sub/.lake/build/state && echo 1 >sub/.lake/build/new && rm sub/.lake/build/del
+fi
+if [[ \$leakB == 1 ]]; then
+	[[ \$(cat .lake/build/state) == 1 ]] && echo state >>$tmp/leak-why
+	[[ \$(readlink .lake/build/link-ok) == lib ]] || echo link-ok >>$tmp/leak-why
+	[[ \$(readlink .lake/build/link-dangling) == nowhere ]] || echo link-dangling >>$tmp/leak-why
+	[[ \$(readlink .lake/build/link-del) == lib ]] || echo link-del >>$tmp/leak-why
+	[[ \$(cat sub/.lake/build/state) == 1 ]] && echo sub-state >>$tmp/leak-why
+	[[ -e sub/.lake/build/new ]] && echo sub-new >>$tmp/leak-why
+	[[ \$(cat sub/.lake/build/del) == 0 ]] || echo sub-del >>$tmp/leak-why
+	[[ -s $tmp/leak-why ]] && exit 1
+fi
 EOT
 	sed -i 's/^read -r dbl slow crashy hungry infra <<</read -r dbl slow crashy hungry infra leakA leakB <<</' "$d/test.sh"
 	sed -i "/^read -r/r $d/ins" "$d/test.sh" && rm "$d/ins"
 	echo 1 >"$d/one.txt" && touch -d '2000-01-01' "$d/one.txt"
 	jq '.groups[0].dirs = ["Fix/Leak.lean"]' "$d/v.json" >"$d/v2" && mv "$d/v2" "$d/v.json"
-	(cd "$d" && lake build >/dev/null 2>&1 && echo 0 >.lake/build/state)
+	(cd "$d" && lake build >/dev/null 2>&1 && echo 0 >.lake/build/state &&
+		ln -s lib .lake/build/link-ok && ln -s nowhere .lake/build/link-dangling &&
+		ln -s lib .lake/build/link-del && echo 0 >sub/.lake/build/state && echo 0 >sub/.lake/build/del)
 	git -C "$d" add -A && git -C "$d" -c user.email=f@f -c user.name=f commit -qm leak
 	run "$d" "$d/l.log" update --workers 1
-	grep -q 'leakB:LIT:0 → survived' "$d/l.log" || bad "build-directory leak: $(grep 'leakB:LIT:0' "$d/l.log")"
+	grep -q 'leakB:LIT:0 → survived' "$d/l.log" || bad "build-directory leak: $(grep 'leakB:LIT:0' \
+		"$d/l.log") ($(tr '\n' ' ' <"$tmp/leak-why" 2>/dev/null)) (U41.mutation-restore-nested)"
+	# D117: a traversal error inside the restore (a find failing on -cnewer) aborts the run, rc 2
+	d=$(variant finderr clean)
+	mkdir -p "$tmp/findshim"
+	# shellcheck disable=SC2016 # the shim's own variables expand when it runs
+	printf '#!/usr/bin/env bash\nfor a; do [[ $a == -cnewer ]] && { echo "find: planted traversal error" >&2; exit 1; }; done\nexec %q "$@"\n' \
+		"$(type -P find)" >"$tmp/findshim/find" && chmod +x "$tmp/findshim/find"
+	PATH="$tmp/findshim:$PATH" rc_is 2 "a traversal error in the restore" "$d" "$d/f.log" update --workers 1
+	has "$d/f.log" "planted traversal error" "traversal error in the restore"
 	# shared inputs: a configured shared path that a test rewrites fails the run
 	d=$(variant shared clean)
 	mkdir "$d/shared" && echo data >"$d/shared/data.txt" && echo 'shared/' >>"$d/.gitignore"
@@ -336,15 +389,17 @@ EOT
 	# creates busy-late 3 s on: the case's red on the pre-D77 fvamut) and one in a session of its
 	# own (beyond any group kill: the restore must still replace the busy binary, where an in-place
 	# copy fails `Text file busy`). Fix.dbl's two mutants alone on one worker: dbl:LIT:0 runs last,
-	# so the worker's final fixtest = what the last restore left; the cmp pins that outcome alone (a
-	# failed in-place copy keeps the mutant's relinked binary, whose size differs, and the listing
-	# check's full copy then hides it: an independent restore red = D117)
+	# so the worker's final fixtest = what the last restore left. Both helpers mark their start
+	# before the stage ends (positive control); the restore must succeed without the listing check's
+	# full copy (D117: that fallback hid a failed in-place copy, whose relinked binary differs in size)
 	d=$(variant busy clean)
 	sed -i '/^\/-- Prints/,$d' "$d/FixTest.lean"
 	cat >>"$d/FixTest.lean" <<'EOT'
-/-- Prints the values `test.sh` checks; `fixtest S FILE` sleeps S seconds, then creates FILE. -/
+/-- Prints the values `test.sh` checks; `fixtest S FILE` creates FILE.started, sleeps S seconds,
+then creates FILE. -/
 def main (args : List String) : IO Unit := do
   if let [s, f] := args then
+    IO.FS.writeFile (f ++ ".started") ""
     IO.sleep (1000 * s.toNat!).toUInt32
     IO.FS.writeFile f ""
     return
@@ -354,6 +409,10 @@ EOT
 if [[ \$dbl == 9 ]]; then
 	.lake/build/bin/fixtest 3 $tmp/busy-late &
 	setsid -f .lake/build/bin/fixtest 60 $tmp/busy-session >/dev/null 2>&1
+	for _ in {1..100}; do
+		[[ -e $tmp/busy-late.started && -e $tmp/busy-session.started ]] && break
+		sleep 0.1
+	done
 fi
 EOT
 	sed -i "/^read -r/r $d/ins" "$d/test.sh" && rm "$d/ins"
@@ -365,6 +424,9 @@ EOT
 	cmp -s "$d/.cache/mutate/run/w0/.lake/build/bin/fixtest" \
 		"$d/.cache/mutate/run/snap/.lake/build/bin/fixtest" ||
 		bad "busy: the worker kept the mutant's busy fixtest past its restore"
+	[[ -e $tmp/busy-late.started && -e $tmp/busy-session.started ]] ||
+		bad "busy: a helper never started (positive control)"
+	! grep -q 'full copy' "$d/b.log" || bad "busy: the restore fell back to a full copy"
 	sleep 4
 	[[ ! -e $tmp/busy-late ]] || bad "busy: a stage process outlived its stage"
 	pkill -f -- "fixtest 60 $tmp/busy-session"
@@ -372,6 +434,15 @@ EOT
 
 setup_cases() {
 	local d
+	# U41.mutation-map-duplicate-module: one module name under two source roots (Fix.Clean = the root
+	# package's Fix/Clean.lean + the path package's sub/Fix/Clean.lean) → rc 2, no mutant runs
+	d=$(variant dupmod clean)
+	mkdir -p "$d/sub/Fix" && cp "$d/Fix/Clean.lean" "$d/sub/Fix/Clean.lean"
+	jq '.srcRoots += ["sub/Fix"]' "$d/v.json" >"$d/v2" && mv "$d/v2" "$d/v.json"
+	git -C "$d" add -A && git -C "$d" -c user.email=f@f -c user.name=f commit -qm dupmod
+	rc_is 2 "U41.mutation-map-duplicate-module" "$d" "$d/dm.log" update
+	has "$d/dm.log" "module Fix.Clean is both" "U41.mutation-map-duplicate-module"
+	! grep -q '^fvamut: \[' "$d/dm.log" || bad "U41.mutation-map-duplicate-module: a mutant ran"
 	d=$(variant broken clean)
 	sed -i 's/inc 2 = 3/inc 2 = 4/' "$d/Fix/Proof.lean"
 	rc_is 2 "broken baseline" "$d" "$d/b.log" update
@@ -389,33 +460,30 @@ setup_cases() {
 }
 
 # Case groups run in parallel, each in its own copies; a group's rc = its own `fail`.
+# FVAMUT_FIXTURE_GROUPS = a subset (plant batteries); test-checks runs every group.
+read -ra groups <<<"${FVAMUT_FIXTURE_GROUPS:-clean open sub odd setup guard}"
+for g in "${groups[@]}"; do
+	[[ $g =~ ^(clean|open|sub|odd|setup|guard)$ ]] || {
+		echo "test-mutation-fixture: no case group $g"
+		exit 2
+	}
+done
 pids=()
-(
-	clean_cases
-	exit "$fail"
-) >"$tmp/clean.out" 2>&1 &
-pids+=($!)
-(
-	open_cases
-	exit "$fail"
-) >"$tmp/open.out" 2>&1 &
-pids+=($!)
-(
-	odd_cases
-	exit "$fail"
-) >"$tmp/odd.out" 2>&1 &
-pids+=($!)
-(
-	setup_cases
-	exit "$fail"
-) >"$tmp/setup.out" 2>&1 &
-pids+=($!)
-(
-	guard_cases
-	exit "$fail"
-) >"$tmp/guard.out" 2>&1 &
-pids+=($!)
+for g in "${groups[@]}"; do
+	(
+		case $g in
+		clean) clean_cases ;;
+		open) open_cases ;;
+		sub) sub_cases ;;
+		odd) odd_cases ;;
+		setup) setup_cases ;;
+		guard) guard_cases ;;
+		esac
+		exit "$fail"
+	) >"$tmp/$g.out" 2>&1 &
+	pids+=($!)
+done
 status=0
 for p in "${pids[@]}"; do wait "$p" || status=1; done
-cat "$tmp"/clean.out "$tmp"/open.out "$tmp"/odd.out "$tmp"/setup.out "$tmp"/guard.out
+for g in "${groups[@]}"; do cat "$tmp/$g.out"; done
 exit "$status"

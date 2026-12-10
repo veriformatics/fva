@@ -16,6 +16,11 @@ name = "mathlib"
 git = "https://github.com/leanprover-community/mathlib4"
 rev = "v4.35.0"
 
+# the shared multi-kernel re-check (D122): fva replays exports + runs canaries through it
+[[require]]
+name = "fvaRecheck"
+path = "fvaRecheck"
+
 [[lean_lib]]
 name = "FVA"
 

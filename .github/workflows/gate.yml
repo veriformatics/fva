@@ -42,9 +42,12 @@ jobs:
           use-github-cache: "false"
       - name: Build
         run: lake --wfail build && lake --wfail build fvatest fvafuzz
+      # both build roots: fva trust imports the fvaRecheck package's .oleans from its own .lake
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .lake/build
+          path: |
+            .lake/build
+            fvaRecheck/.lake/build
           key: fva-build-${{ github.sha }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -59,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [lean, trust, trustchar, accept, init, subjects-1, subjects-2, subjects-3, subjects-4, static]
+        group: [lean, trust, trustchar, accept, accept-recheck-1, accept-recheck-2, accept-recheck-3, init, subjects-1, subjects-2, subjects-3, subjects-4, static]
     steps:
       # The runner image leaves ≈ 2 GB free once the Mathlib cache and the build are restored; the
       # init lane's fva init project (vendored FVA, hard-linked Mathlib, its own build) ran the
@@ -89,7 +92,9 @@ jobs:
         id: build
         if: matrix.group != 'static'
         with:
-          path: .lake/build
+          path: |
+            .lake/build
+            fvaRecheck/.lake/build
           key: fva-build-${{ github.sha }}
       # the build job's cache evicted before this job (concurrent runs share the 10 GB) → rebuild
       - name: Build (cache evicted)
@@ -114,13 +119,41 @@ jobs:
       - name: Gate
         env:
           GROUP: ${{ matrix.group }}
+          GATE_LOGS: ${{ runner.temp }}/gate-logs
         run: df -h / && scripts/gate --group "$GROUP"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: startsWith(matrix.group, 'subjects-') && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           path: .cache/subjects
           key: fva-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # free space after the run (the lean lane's parallel steps write the most)
+      # free space after the run (the lean lane's parallel steps write the most); a job that did not
+      # succeed also prints what a cut left unread (the gate prints its table at its end alone: run
+      # 48567200399's cut accept-recheck job showed nothing of its checks): each unfinished step's log
+      # tail, tester-11's per-check records (walls + the check in flight: its runner keeps them while
+      # it runs) and the process tree the cut left
       - name: Disk
         if: always()
-        run: df -h /
+        env:
+          GATE_LOGS: ${{ runner.temp }}/gate-logs
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          df -h /
+          [[ $JOB_STATUS != success ]] || exit 0
+          for f in "$GATE_LOGS"/*.out; do
+            [[ -e $f && ! -e ${f%.out}.rc ]] || continue
+            echo "unfinished step ${f##*/}:"
+            tail -n 40 "$f"
+          done
+          for d in .scratch/accept-recheck.*/logs; do
+            [[ -d $d ]] || continue
+            for w in "$d"/*.wall-ms; do
+              [[ -e $w ]] || continue
+              echo "$(basename "$w" .wall-ms) $(<"$w") ms"
+            done
+            for c in "$d"/*.command; do
+              [[ -e $c && ! -e ${c%.command}.rc ]] || continue
+              echo "in flight: $(<"$c")"
+              tail -n 20 "${c%.command}.out" "${c%.command}.err"
+            done
+          done
+          ps -eo pid,ppid,etimes,args --forest | cut -c1-200 | tail -n 60

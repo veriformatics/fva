@@ -4,6 +4,6 @@ sources, in every identity — a source change re-keys the canary cache. -/
 namespace FvaRecheck
 
 /-- sha256 over the runtime sources (`scripts/make-recheck-key` lists them). -/
-def sourceKey : String := "e68e4ac92d4db962603f7a6e1f2240f4eab3925cbf9159440bd5c46ea06516f2"
+def sourceKey : String := "00bd0ed6640964901b4404e1c27ff5c9a908d6acb25310b9fa1a6acbb56c7c6f"
 
 end FvaRecheck

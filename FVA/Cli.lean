@@ -66,14 +66,26 @@ def usage : String → Option String
     "  --subject M           Count the Lean module M as a subject. You can give this option\n" ++
     "                        more than once.\n" ++
     "  --paranoid            Replay the proofs with every bundled kernel.\n" ++
-    "  --no-sandbox          Run the project's code without the bwrap sandbox. Use this\n" ++
-    "                        only inside a container that you trust.\n" ++
+    "  --no-sandbox          Run the project's code and the proof kernels without the bwrap\n" ++
+    "                        sandbox. Use this only inside a container that you trust.\n" ++
     "  --surface-budget N    Fail when the review surface has more than N code lines.\n" ++
     "  --json                Write the report as JSON.\n" ++
-    "  --kernel-limit S      Stop a kernel replay after S seconds (default 1200).\n" ++
-    "  --canary-limit S      Stop a canary check after S seconds (default 60).\n\n" ++
+    "  --kernel-limit S      Stop a kernel replay after S seconds (S > 0, default 1200).\n" ++
+    "  --canary-limit S      Stop a canary check after S seconds (S > 0, default 60).\n\n" ++
     "Exit status: 0 when the verdict is PASS, 1 when it is FAIL, 2 for a usage or setup\n" ++
     "error.\n"
+  | "trust-matrix" => some <|
+    "Usage: fva trust-matrix [--canary-limit S]\n\n" ++
+    "Run every bundled proof kernel on every pinned canary: the known-false exports and the\n" ++
+    "positive controls in trust/canaries/set.tsv. Each check runs in the bwrap sandbox. The\n" ++
+    "output has one tab-separated row for each kernel and canary: kernel, canary, kind,\n" ++
+    "status and milliseconds (\"-\" for a status from the cache). Run this command after a\n" ++
+    "change of the toolchain or the canary pins, then compare the rows with\n" ++
+    "trust/canaries/matrix.tsv.\n\n" ++
+    "Options:\n" ++
+    "  --canary-limit S   Stop each check after S seconds (S > 0, default 60).\n\n" ++
+    "Exit status: 0 when every check ran, 1 when a canary file is missing or changed, 2 for a\n" ++
+    "usage error, an empty canary set or a check that could not run.\n"
   | "explain" => some <|
     "Usage: fva explain <project> --spec-module <M> [options]\n\n" ++
     "Explain each claim in plain English, then compare the claims with your requirements.\n" ++

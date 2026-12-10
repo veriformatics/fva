@@ -2,14 +2,20 @@
   "srcRoots": [
     "Fix",
     "Fix.lean",
-    "FixTest.lean"
+    "FixTest.lean",
+    "sub/Sub",
+    "sub/Sub.lean"
   ],
   "exclude": [],
+  "packages": [
+    "sub"
+  ],
   "exeRoots": [
     "FixTest"
   ],
   "proofRoots": [
-    "Fix"
+    "Fix",
+    "Sub"
   ],
   "exes": [
     "fixtest"
@@ -94,6 +100,20 @@
       "within": "",
       "stages": [
         "module"
+      ]
+    },
+    {
+      "name": "sub",
+      "dirs": [
+        "sub/Sub/Core.lean"
+      ],
+      "reachFrom": [],
+      "within": "",
+      "stages": [
+        "module",
+        "proofs",
+        "exes",
+        "test:check"
       ]
     }
   ],

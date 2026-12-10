@@ -93,6 +93,8 @@ import FVA.Proof.Wasi.Exit
 import FVA.Proof.Lib.EHExamples
 import FVA.Proof.Lib.EHMachine
 import FVA.Explain
+import FvaRecheck
+import FvaRecheck.Proof
 import FVA.Spec.Trust
 import FVA.Trust.Verdict
 import FVA.Proof.Trust

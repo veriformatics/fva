@@ -8,6 +8,7 @@ import FVA.Tool.BaseManifest
 import FVA.Tool.Bundle
 import FVA.Tool.Sandbox
 import FVA.Json
+import FvaRecheck.Bundle
 
 /-!
 # `fva trust` (CLI glue)
@@ -16,9 +17,10 @@ import FVA.Json
 [--surface-budget N] [--json]`: builds the project and reads its `lake env` (its search path),
 both in the sandbox (`FVA.Tool.Sandbox`: the project's Lake configuration and modules are its
 code), then reruns itself with that environment as `fva trust-run`, which imports the spec +
-root modules, collects the facts, exports them (sandboxed) and replays them through the kernel
-run set, and prints the verdict of `FVA.Trust.verdict` (proven equal to `FVA.Trust.Pass`).
-rc 0 PASS, 1 FAIL, 2 usage/setup.
+root modules, collects the facts, exports them (sandboxed), re-checks the export + the pinned
+canaries through the shared re-check (`FvaRecheck.recheck`, fva's profile), and prints the
+verdict of `FVA.Trust.verdict` (proven equal to `FVA.Trust.Pass`). rc 0 PASS, 1 FAIL, 2
+usage/setup or a re-check that could not run (infrastructure: no verdict).
 -/
 
 namespace FVA.Tool.Trust
@@ -34,8 +36,27 @@ instance : ToJson Domain where
     | .required s => Json.mkObj [("kind", "required"), ("statement", s)]
     | .unavailable w => Json.mkObj [("kind", "unavailable"), ("why", w)]
 
-deriving instance ToJson for Claim, Flag, ReviewModule, FVA.Trust.Term, LinkKind, Link, Status,
-  KernelRun, CanaryRun, Report, Issue, Verdict
+/-- A status as its word (the pre-U41 JSON) + a decline's reason as `detail`. -/
+def statusFields (s : Status) : List (String × Json) :=
+  ("status", toJson (statusWord s)) :: match s with
+    | .decline d => [("detail", toJson d)]
+    | _ => []
+
+instance : ToJson KernelRun where
+  toJson k := Json.mkObj ([("kernel", toJson k.kernel), ("lineage", toJson k.lineage)] ++
+    statusFields k.status)
+
+instance : ToJson CanaryRun where
+  toJson c := Json.mkObj ([("kernel", toJson c.kernel), ("canary", toJson c.canary)] ++
+    statusFields c.status)
+
+deriving instance ToJson for Claim, Flag, ReviewModule, FVA.Trust.Term, LinkKind, Link, Report,
+  Issue, Verdict
+
+/-- The report as JSON: each canary run with `knownAccept` (its pair in `known`). -/
+def reportJson (r : Report) : Json :=
+  (toJson r).setObjVal! "canaries" (Json.arr (r.canaries.toArray.map fun c =>
+    (toJson c).setObjVal! "knownAccept" (toJson (r.known.contains (c.kernel, c.canary)))))
 
 /-- Parsed options. -/
 structure Opts where
@@ -69,11 +90,13 @@ partial def parse (o : Opts) : List String → Except String Opts
     | some k => parse { o with budget := some k } r
     | none => .error s!"--surface-budget needs a number, got {n}"
   | "--kernel-limit" :: n :: r => match n.toNat? with
+    | some 0 => .error "--kernel-limit needs a number above 0, got 0"
     | some k => parse { o with limit := k } r
     | none => .error s!"--kernel-limit needs a number, got {n}"
   | "--canary-set" :: f :: r => parse { o with canarySet := some f } r
   | "--known" :: f :: r => parse { o with known := some f } r
   | "--canary-limit" :: n :: r => match n.toNat? with
+    | some 0 => .error "--canary-limit needs a number above 0, got 0"
     | some k => parse { o with canaryLimit := k } r
     | none => .error s!"--canary-limit needs a number, got {n}"
   | a :: r =>
@@ -112,14 +135,16 @@ def baseModules (env : Environment) (judged : Name) : IO NameSet := do
     if shas.get? f.toString == pinned.get? rel then out := out.insert m
   return out
 
-/-- FVA's reviewed-once specs (`FVA.Spec.*` base modules) in the spec module's import closure,
+/-- FVA's reviewed-once specs (`FVA.Spec.*` + the shared re-check's `FvaRecheck.Spec*` base
+modules) in the spec module's import closure,
 with their code lines: read once for every project, so the report counts them apart from the
 surface (Decisions: Phase close). -/
 def reviewedOnce (env : Environment) (spec : Name) (base : NameSet) :
     IO (List (String × Nat)) := do
   let mut out := #[]
   for m in closure #[spec] fun n => some (moduleImports env n) do
-    unless base.contains m && (`FVA.Spec).isPrefixOf m do continue
+    unless base.contains m && ((`FVA.Spec).isPrefixOf m || (`FvaRecheck.Spec).isPrefixOf m) do
+      continue
     let some f ← sourceOf m | continue
     out := out.push (m.toString, codeLines env (← IO.FS.readFile f))
   return (out.qsort (·.1 < ·.1)).toList
@@ -183,6 +208,13 @@ def attachments (env : Environment) (r : Report) : List (String × String) :=
     let parts := kinds.map (attachLabel · rel)
     (c.name, ", ".intercalate parts)
 
+/-- The report's line for a kernel mode other than `full` (contract U38 C11). -/
+def kernelModeLine : String → String
+  | "nested" => "kernel sandbox: bwrap that cannot stop user namespaces (no --disable-userns)"
+  | "noNet" => "kernel sandbox: bwrap without its own network namespace"
+  | "off" => "kernel sandbox: off (--no-sandbox: the kernels run unsandboxed too)"
+  | m => s!"kernel sandbox: {m}"
+
 /-- Plain report (`setFile` = the canary set used, `subjects` = the declared ones, `once` =
 `reviewedOnce`). -/
 def render (r : Report) (v : Verdict) (is : List Issue) (times : List (String × Nat))
@@ -211,15 +243,23 @@ def render (r : Report) (v : Verdict) (is : List Issue) (times : List (String ×
       out := out ++ "\nDeclared subjects (Lean-native implementations: judged, never reviewed)\n"
       for m in subjects do out := out ++ s!"  {clean m.toString}\n"
     out := out ++ "\nKernel replay\n"
+    unless r.kernelMode == "full" do out := out ++ s!"  {kernelModeLine r.kernelMode}\n"
     for k in r.replay do
       let ms := ((times.find? (·.1 == k.kernel)).map (·.2)).getD 0
-      out := out ++ s!"  {k.kernel} ({k.lineage}): {k.status.name} ({ms / 1000} s)\n"
+      let why := match k.status with
+        | .decline d => if d.isEmpty then "" else s!": {clean d}"
+        | _ => ""
+      out := out ++ s!"  {k.kernel} ({k.lineage}): {statusName k.status} ({ms / 1000} s){why}\n"
     out := out ++ s!"\nCanaries ({r.canarySet.length} known-false exports, {clean setFile})\n"
-    for k in r.replay do
-      let cs := r.canaries.filter (·.kernel == k.kernel)
-      let n (s : Status) := (cs.filter (·.status == s)).length
-      out := out ++ s!"  {k.kernel}: {n .reject} rejected, {n .decline} declined, " ++
-        s!"{n .crash + n .timeout} crashed or timed out, {n .accept} accepted\n"
+    for k in r.selected do
+      let cs := r.canaries.filter (·.kernel == k)
+      let n (p : Status → Bool) := (cs.filter fun c => p c.status).length
+      let rej := n fun | .reject => true | _ => false
+      let dec := n fun | .decline _ => true | _ => false
+      let bad := n fun | .crash | .timeout => true | _ => false
+      let acc := n fun | .accept => true | _ => false
+      out := out ++ s!"  {k}: {rej} rejected, {dec} declined, {bad} crashed or timed out, " ++
+        s!"{acc} accepted\n"
     unless r.links.isEmpty do
       out := out ++ "\nLinks\n"
       for l in r.links do
@@ -242,12 +282,44 @@ def render (r : Report) (v : Verdict) (is : List Issue) (times : List (String ×
 /-- The `--json` document (`fva explain` reads it), the same for every verdict. -/
 def json (r : Report) (v : Verdict) (is : List Issue) (attach : List (String × String))
     (setFile knownFile : String) (once : List (String × Nat) := []) : Json :=
-  Json.mkObj [("verdict", toJson v), ("issues", toJson is), ("report", toJson r),
+  Json.mkObj [("verdict", toJson v), ("issues", toJson is), ("report", reportJson r),
     ("attachments", Json.mkObj (attach.map fun (c, k) => (c, toJson k))),
     ("canarySet", toJson setFile), ("known", toJson knownFile), ("boundary", toJson boundary),
     ("reviewedOnce", Json.mkObj [("codeLines", toJson (once.map (·.2)).sum),
       ("modules", Json.arr (once.toArray.map fun (m, n) =>
         Json.mkObj [("module", toJson m), ("codeLines", toJson n)]))])]
+
+/-- U29d I9: the failure bundle in `dir` (`FVA_TRUST_BUNDLE`, none = nothing written): the attempts,
+the causes, the selected kernels' canaries without an attempt, the exporter's stderr + the export's
+digest from `tmp`, the report; `tmp` + the project `root` scrubbed. -/
+def writeBundle (dir : Option String) (tmp root : System.FilePath) (selected : List String)
+    (digest : Option String) (attempts : List FvaRecheck.Attempt)
+    (causes : List FvaRecheck.Cause) (missing : List String) (report : String) : IO Unit := do
+  let some dir := dir | return
+  let exportPath := tmp / "export.ndjson"
+  let size ← if ← exportPath.pathExists then pure (← exportPath.metadata).byteSize else pure 0
+  Bundle.write dir tmp.toString root.toString attempts causes
+    (missing.flatMap fun n => selected.map (·, n))
+    (← Bundle.readText (tmp / "export.ndjson.err"))
+    report s!"{digest.getD "-"}  export.ndjson ({size} bytes)\n"
+
+/-- An outcome without a verdict (contract U38 C11): an invalid profile or infrastructure → the
+reason on stderr, infrastructure's attempts + causes in the bundle, rc 2 (never a report); `none`
+= checked: the caller gives the verdict. -/
+def refusal (o : FvaRecheck.Outcome) (mode : FvaRecheck.Mode)
+    (bundle : List FvaRecheck.Attempt → List FvaRecheck.Cause → List String → String → IO Unit) :
+    IO (Option UInt32) := do
+  match o with
+  | .invalid ps =>
+    IO.eprintln (s!"fva trust: cannot re-check: fva's kernel profile is invalid: " ++
+      ", ".intercalate (ps.map fun p => s!"{p.scope} {p.code} {p.subject}"))
+    return some 2
+  | .infra causes attempts missing =>
+    census "trust" mode attempts
+    IO.eprintln s!"fva trust: cannot re-check: {"; ".intercalate (causes.map causeText)}"
+    bundle attempts causes missing ""
+    return some 2
+  | .checked .. => return none
 
 /-- `fva trust-run`: everything after the build, inside the project's `lake env`. The imports
 run no initializer of the project (`loadExts := false`); builtin extensions such as
@@ -287,90 +359,136 @@ def run (argv : List String) : IO UInt32 := do
     (c.proofs ++ c.witnesses).map (·.name.toName)).toArray ++
     (liftedModules env).toArray.map (fun (_, ns) => ns ++ `decode_eq) ++
     fixedBundle.filter env.contains
-  let run := kernels.filter fun k => o.paranoid || defaultKernels.contains k.name
+  let selected := selection o.paranoid
   let bundleDir ← IO.getEnv "FVA_TRUST_BUNDLE"
-  let (rebuilt, exportOk, replay, times, bundle) ← IO.FS.withTempDir fun tmp => do
+  -- every selected kernel on every pinned known-false export (statuses cached per invocation +
+  -- canary sha256), and on the export
+  let setFile := (o.canarySet.map System.FilePath.mk).getD (defaultCanarySet fvaRoot)
+  let pinned := ((← readCanaries setFile).filter (·.bad)).toList
+  let knownFile := (o.known.map System.FilePath.mk).getD (defaultKnown fvaRoot)
+  let known := (← readKnown knownFile).toList
+  let pinRows := (← tsvRows (kernelPinsFile fvaRoot)).toList
+  let mode := kernelMode o.sandbox
+  let cache ← canaryCache fvaRoot
+  let sysroot ← findSysroot
+  IO.FS.withTempDir fun tmp => do
     let exportPath := tmp / "export.ndjson"
     -- the rebuild + the exporter read the project's `.olean`s, the rebuild runs its code:
     -- sandboxed, the temp dir alone writable
-    let mode := Sandbox.Mode.ofWord o.sandbox
+    let smode := Sandbox.Mode.ofWord o.sandbox
     let leanPath := (← IO.getEnv "LEAN_PATH").getD ""
-    let sandbox ← if mode == .off then pure #[] else
-      pure ((← Sandbox.bwrapArgs root (← findSysroot) #[tmp] mode) ++
-        #["--setenv", "LEAN_PATH", leanPath])
-    let rebuilt ← rebuildMismatches rebuild (← findSysroot) sandbox tmp o.limit
+    let sandbox ← if smode == .off then pure #[] else
+      pure ((← Sandbox.bwrapArgs root sysroot #[tmp] smode) ++ #["--setenv", "LEAN_PATH", leanPath])
+    let rebuilt ← rebuildMismatches rebuild sysroot sandbox tmp o.limit
     let exportOk ← exportDecls rootMod decls exportPath sandbox
     -- `FVA_TRUST_EXPORT=<file>`: a copy of the replayed export (test-trust reads its names)
     if let some keep := ← IO.getEnv "FVA_TRUST_EXPORT" then
       if exportOk then IO.FS.writeBinFile keep (← IO.FS.readBinFile exportPath)
-    let mut replay := #[]
-    let mut times := #[]
-    if exportOk then
-      -- three kernels at a time check the export side by side (memory: each loads all of it)
-      let ks := run.toArray
-      for b in List.range ((ks.size + 2) / 3) do
-        let tasks ← (ks.extract (3 * b) (3 * b + 3)).mapM fun k => IO.asTask do
-          return (k, ← runKernel k (← k.path) exportPath (tmp / s!"{k.name}.nanoda.json")
-            o.limit)
-        for t in tasks do
-          let (k, st, ms) ← IO.ofExcept (← IO.wait t)
-          replay := replay.push ({ kernel := k.name, lineage := k.lineage, status := st } :
-            KernelRun)
-          times := times.push (k.name, ms)
-    -- U29d I9: what a failure bundle needs, read before the temp dir goes (written past the
-    -- verdict, only on a FAIL)
-    let mut bundle := none
-    if bundleDir.isSome then
-      let mut rows := #[]
-      for x in replay do
-        let some k := run.find? (·.name == x.kernel) | continue
-        let ms := ((times.find? (·.1 == k.name)).map (·.2)).getD 0
-        let out ← Bundle.readText (tmp / s!"{k.name}.nanoda.out")
-        rows := rows.push (⟨k.name, k.configId, o.limit, x.status.word, ms, out⟩ : Bundle.Row)
-      let digest := ((← sha256Of #[exportPath]).get? exportPath.toString).getD "-"
-      let size ← if ← exportPath.pathExists then pure (← exportPath.metadata).byteSize else pure 0
-      bundle := some (tmp.toString, rows, ← Bundle.readText (tmp / "export.ndjson.err"),
-        s!"{digest}  export.ndjson ({size} bytes)\n")
-    return (rebuilt, exportOk, replay, times, bundle)
-  -- every run-set kernel on every pinned known-false export (cached per sha256 pair)
-  let setFile := (o.canarySet.map System.FilePath.mk).getD (defaultCanarySet fvaRoot)
-  let pinned := (← readCanaries setFile).filter (·.bad)
-  let knownFile := (o.known.map System.FilePath.mk).getD (defaultKnown fvaRoot)
-  let known ← readKnown knownFile
-  let canaryRuns := (← runCanaries fvaRoot run pinned o.canaryLimit 4).toList.map fun x =>
-    ({ kernel := x.kernel, canary := x.canary.name, status := x.status,
-       knownAccept := known.contains (x.kernel, x.canary.name) } : CanaryRun)
-  let r := { r with tampered := r.tampered ++ rebuilt.toList, exportOk, replay := replay.toList,
-                    budget := o.budget,
-                    canaries := canaryRuns, canarySet := pinned.toList.map (·.name) }
-  let is := issues r
-  let v := verdict r
-  let attach := attachments env r
-  let once ← reviewedOnce env spec base
-  let text := render r v is times.toList s!"{setFile}; known acceptances {knownFile}" o.subjects
-    attach once
-  if o.json then IO.println (json r v is attach setFile.toString knownFile.toString once).pretty
-  else IO.print text
-  if let (some dir, some (tmp, rows, err, digest)) := (bundleDir, bundle) then
-    if v != .pass then Bundle.write dir tmp root.toString rows err text digest
-  return if v == .pass then 0 else 1
+    let digest ← if exportOk then do pure ((← sha256Of #[exportPath]).get? exportPath.toString)
+      else pure none
+    let tools ← match ← FvaRecheck.Tools.resolve mode with
+      | .ok t => pure t
+      | .error e => IO.eprintln s!"fva trust: cannot re-check: {e}"; return 2
+    let req : FvaRecheck.Request :=
+      { sysroot := sysroot.toString, selected, policy := .fva, mode, work := tmp.toString,
+        profile := profile (fvaSettings o.limit o.canaryLimit) pinRows,
+        exportFile := digest.map fun h => { path := exportPath.toString, sha256 := h },
+        canaries := some
+          { files := pinned.map fun c =>
+              { name := c.name, sha256 := c.sha256, path := (c.path fvaRoot).toString },
+            known, cache } }
+    let outcome ← FvaRecheck.recheck req tools (FvaRecheck.Effects.real tools)
+    -- the bundle reads the exporter's files before the temp dir goes
+    let bundle := writeBundle bundleDir tmp root selected digest
+    if let some rc ← refusal outcome mode bundle then return rc
+    match outcome with
+    | .invalid _ | .infra .. => return 2
+    | .checked attempts _ _ missing =>
+      census "trust" mode attempts tmp.toString
+      let replay := attempts.filterMap fun a =>
+        if a.phase == .proof then
+          a.status.map fun s =>
+            ({ kernel := a.kernel, lineage := a.lineage, status := s } : KernelRun)
+        else none
+      let canaries := attempts.filterMap fun a => match a.phase, a.status with
+        | .canary n, some s => some ({ kernel := a.kernel, canary := n, status := s } : CanaryRun)
+        | _, _ => none
+      let times := attempts.filterMap fun a => match a.phase, a.origin with
+        | .proof, .run ob => some (a.kernel, ob.wallMs)
+        | _, _ => none
+      let r := { r with tampered := r.tampered ++ rebuilt.toList, exportOk, selected, replay,
+                        canaries, canarySet := pinned.map (·.name), known,
+                        kernelMode := o.sandbox, budget := o.budget }
+      let is := issues r
+      let v := verdict r
+      let attach := attachments env r
+      let once ← reviewedOnce env spec base
+      let text := render r v is times s!"{setFile}; known acceptances {knownFile}" o.subjects
+        attach once
+      if o.json then IO.println (json r v is attach setFile.toString knownFile.toString once).pretty
+      else IO.print text
+      if v != .pass then bundle attempts [] missing text
+      return if v == .pass then 0 else 1
 
 /-- `fva trust-matrix [--canary-limit S]`: every bundled kernel on every pinned canary, known-false
-and positive control (contract E2), as TSV: kernel, canary, kind, status, ms. -/
+and positive control (contract E2), sandboxed, as TSV: kernel, canary, kind, status, ms (`-` = a
+cached status); a specimen whose file is missing or off its sha256 gives `missing` rows (rc 1),
+an attempt that could not run `failed:<cause>` (rc 2). -/
 def matrix (argv : List String) : IO UInt32 := do
-  let limit := match argv with
-    | ["--canary-limit", n] => n.toNat?.getD 60
-    | _ => 60
+  let limit ← match argv with
+    | [] => pure 60
+    | ["--canary-limit", n] => match n.toNat? with
+      | some 0 =>
+        IO.eprintln "fva trust-matrix: --canary-limit needs a number above 0, got 0"; return 2
+      | some k => pure k
+      | none => IO.eprintln s!"fva trust-matrix: --canary-limit needs a number, got {n}"; return 2
+    | _ =>
+      IO.eprintln
+        "fva trust-matrix: unknown arguments. Run \"fva trust-matrix --help\" to see the options."
+      return 2
   let root ← fvaRoot
   let cs ← readCanaries (defaultCanarySet root)
   if cs.isEmpty then
     IO.eprintln "fva trust-matrix: no pinned canaries (trust/canaries/set.tsv)"; return 2
-  let rs ← runCanaries root kernels cs limit 4
-  IO.println "kernel\tcanary\tkind\tstatus\tms"
-  for x in rs do
-    IO.println (s!"{x.kernel}\t{x.canary.name}\t{if x.canary.bad then "bad" else "good"}\t" ++
-      s!"{x.status.word}\t{x.ms}")
-  return if rs.size == kernels.length * cs.size then 0 else 1
+  let tools ← match ← FvaRecheck.Tools.resolve .full with
+    | .ok t => pure t
+    | .error e => IO.eprintln s!"fva trust-matrix: cannot re-check: {e}"; return 2
+  let pinRows := (← tsvRows (kernelPinsFile root)).toList
+  let ids := kernelDefs.map (·.id)
+  IO.FS.withTempDir fun tmp => do
+    let req : FvaRecheck.Request :=
+      { sysroot := (← findSysroot).toString, selected := ids, exportFile := none, policy := .fva,
+        mode := .full, work := tmp.toString,
+        profile := profile (fvaSettings limit limit) pinRows,
+        canaries := some { files := [], known := [], cache := ← canaryCache root } }
+    let specimens := cs.toList.map fun c =>
+      ({ name := c.name, kind := if c.bad then .bad else .good, sha256 := c.sha256,
+         path := (c.path root).toString } : FvaRecheck.Specimen)
+    match ← FvaRecheck.matrix req specimens tools (FvaRecheck.Effects.real tools) with
+    | .invalid ps =>
+      IO.eprintln (s!"fva trust-matrix: fva's kernel profile is invalid: " ++
+        ", ".intercalate (ps.map fun p => s!"{p.scope} {p.code} {p.subject}"))
+      return 2
+    | .infra causes =>
+      IO.eprintln s!"fva trust-matrix: cannot re-check: {"; ".intercalate (causes.map causeText)}"
+      return 2
+    | .rows rows =>
+      census "matrix" .full (rows.filterMap (·.attempt)) tmp.toString
+      IO.println "kernel\tcanary\tkind\tstatus\tms"
+      let mut rc : UInt32 := 0
+      for x in rows do
+        let (st, ms) := match x.cell, x.attempt.map (·.origin) with
+          | .status s, some (.run o) => (statusWord s, toString o.wallMs)
+          | .status s, _ => (statusWord s, "-")
+          | .missing, _ => ("missing", "-")
+          | .failed c, _ => (s!"failed:{c.kind.name}", "-")
+        match x.cell with
+        | .missing => rc := max rc 1
+        | .failed _ => rc := 2
+        | .status _ => pure ()
+        let kind := if x.kind == .bad then "bad" else "good"
+        IO.println s!"{x.kernel}\t{x.canary}\t{kind}\t{st}\t{ms}"
+      return rc
 
 /-- `fva trust`: build, then `trust-run` under the project's `lake env`. -/
 def main (argv : List String) : IO UInt32 := do
@@ -415,8 +533,9 @@ def main (argv : List String) : IO UInt32 := do
       { built := false, claims := [], flags := [], reviewModules := [], subjectSyntax := [],
         unmarked := [], subjectMeaning := [],
         vocabulary := [], prelude := [], tampered := [], needsLink := false, links := [],
-        exportOk := false,
-        replay := [], canaries := [], canarySet := [], budget := none }
+        exportOk := false, selected := selection o.paranoid,
+        replay := [], canaries := [], canarySet := [], known := [], kernelMode := mode.word,
+        budget := none }
     -- D63: `--json` keeps its shape on a build failure (`fva explain` reads it)
     if o.json then IO.println (json r .fail (issues r) [] "" "").pretty
     else IO.print (render r .fail (issues r) [] "" o.subjects)

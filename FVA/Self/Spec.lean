@@ -11,12 +11,15 @@ import FVA.Impl.Numerics.Float
 import FVA.Trust.Verdict
 import FVA.Impl.Cert.Sort
 import FVA.Impl.Cert.Compile
+import FvaRecheck.Policy
+import FvaRecheck.Rules
 
 /-!
 # FVA's guarantees about itself (the self package's claims)
 
-Each claim relates a verified implementation (`FVA.Impl.*`, `FVA.Trust.verdict`: the subjects)
-to the reviewed-once spec (`FVA.Spec.*`: the base). `fva trust` on this module is the gate's
+Each claim relates a verified implementation (`FVA.Impl.*`, `FVA.Trust.verdict`, the shared
+re-check's `FvaRecheck.Policy` + `FvaRecheck.Rules`: the subjects) to the reviewed-once spec
+(`FVA.Spec.*`, `FvaRecheck.Spec*`: the base). `fva trust` on this module is the gate's
 self-verification check (contract U7 S1); the proofs live in `FVA.Self.Proof`.
 -/
 
@@ -69,6 +72,24 @@ allows. -/
 /-- The trust verdict passes exactly when the reviewed verdict spec holds. -/
 @[fva_claim] def VerdictCorrect : Prop :=
   ∀ r : FVA.Trust.Report, FVA.Trust.verdict r = .pass ↔ FVA.Trust.Pass r
+
+/-- The shared re-check's policy evaluator passes exactly the run lists its reviewed acceptance
+rule passes, for every policy (fva's, fvdep's and fvapi's included). -/
+@[fva_claim] def RecheckPolicyCorrect : Prop :=
+  ∀ (p : FvaRecheck.Policy) (sel : List String) (runs : List FvaRecheck.Run),
+    FvaRecheck.Policy.eval p sel runs = true ↔ FvaRecheck.Pass p sel runs
+
+/-- The shared re-check's canary evaluator passes exactly what the reviewed coverage rule
+passes. -/
+@[fva_claim] def RecheckCoveredCorrect : Prop :=
+  ∀ (sel bad : List String) (known : List (String × String)) (runs : List FvaRecheck.CanaryRun),
+    FvaRecheck.covered sel bad known runs = true ↔ FvaRecheck.Covered sel bad known runs
+
+/-- The shared re-check's classifier gives every kernel run the status the reviewed status rules
+assign it. -/
+@[fva_claim] def RecheckClassifyCorrect : Prop :=
+  ∀ (re : FvaRecheck.Search) (rules : List FvaRecheck.Rule) (o : FvaRecheck.Obs),
+    FvaRecheck.Classify re rules o (FvaRecheck.classify re rules o)
 
 /-- The sorted-integers certificate checker accepts only outputs in relation `SortedPerm`. -/
 @[fva_claim] def CertSortSound : Prop :=
