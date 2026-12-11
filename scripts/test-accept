@@ -15,6 +15,7 @@
 # merged check not ok / 2 setup.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
+scripts/lean-preflight || exit 2
 only='' shard=all shards=''
 while (($#)); do
 	case $1 in

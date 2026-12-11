@@ -7,6 +7,7 @@
 # Other arguments pass through (`--files`, `--decls`, `--stages`, `--workers`, `--spot`, `fresh`).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
+scripts/lean-preflight || exit 2
 export PATH="$PWD/.tools/bin:$PATH"
 scripts/fetch-tools >/dev/null || exit 2
 scripts/fetch-corpus >/dev/null || exit 2

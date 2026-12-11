@@ -3,6 +3,7 @@
 # rc 0 all pass / 1 assertion or pending / 2 setup / 3 crash.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
+scripts/lean-preflight || exit 2
 root=$PWD
 fixtures=$root/FVATest/Accept/LWR
 export PATH="$root/.tools/bin:$PATH"

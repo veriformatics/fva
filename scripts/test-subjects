@@ -167,6 +167,7 @@ scripts/fetch-canaries || exit 2
 # scripts/fetch-subjects places each binary, `fva lift` writes its Lifted module (rewritten only
 # when its bytes change, so an unchanged module keeps Lake's trace)
 scripts/fetch-subjects || exit 2
+scripts/lean-preflight || exit 2
 if ! lake --wfail build fva >"$tmp/build" 2>&1; then
 	echo "test-subjects: fva build failed"
 	exit 2
