@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# The gate's build step + gate.yml's build job (D112): the default targets, the test + fuzz
+# executables, fvamut's proof roots (FVATest/Mutate/config.json), every root test-trust builds
+# before its checks (worked examples under --wfail, cheats without: they warn by design) and
+# test-subjects' rows whose modules all sit in the tree (a certificate, or a tracked Lifted module;
+# the other rows import a Lifted module test-subjects writes from a fetched binary). An unported
+# module outside the default targets passed the fast gate, then stopped a mutation plan (run
+# 46324083162: FVATest.RuntimeDiag) or the full gate's trust step (CI run 46394521141: 28 stale
+# Lifted modules). rc 0 built / 1 a build failed / 2 setup.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+scripts/lean-preflight || exit 2
+mods() { # tracked root files → module names
+	git ls-files -- "$@" | sed 's|\.lean$||; s|/|.|g'
+}
+proof=$(jq -r '.proofRoots[]' FVATest/Mutate/config.json) || exit 2
+examples=$(mods 'FVATest/Examples/*.lean') || exit 2
+cheats=$(mods 'FVATest/Cheats/*.lean') || exit 2
+subjects=$(sed -n '/^subjects=(/,/^)/p' scripts/test-subjects | grep -o '"[^"]*"' | tr -d '"' |
+	while read -r root _ lifted _; do
+		[[ $lifted == - ]] || git ls-files --error-unmatch "${lifted//.//}.lean" >/dev/null 2>&1 ||
+			continue
+		echo "$root"
+	done) || exit 2
+[[ -n $proof && -n $examples && -n $cheats && -n $subjects ]] || {
+	echo 'build: no proof, example, cheat or subject roots' >&2
+	exit 2
+}
+# shellcheck disable=SC2086 # one module name per word
+lake --wfail build && lake --wfail build fvatest fvafuzz $proof FVATest.Certs.Custom.Rev $examples \
+	$subjects && lake build $cheats || exit 1

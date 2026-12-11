@@ -37,7 +37,7 @@ jobs:
           restore-keys: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
       - uses: ./.github/actions/lean # zizmor: ignore[self-repository] (actionlint rejects $/: rhysd/actionlint#711)
       - name: Build
-        run: lake --wfail build && lake --wfail build fvatest fvafuzz
+        run: scripts/build
       # both build roots: fva trust imports the fvaRecheck package's .oleans from its own .lake
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
