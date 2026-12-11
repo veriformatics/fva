@@ -378,4 +378,15 @@ def st (k : String) (code : Nat) (out : String) (complete := true) : Option Stat
     | .decline d => d.utf8ByteSize
     | _ => 0) == some 1024
 
+/-! ## A stopped kernel's final line (D124) -/
+
+-- the last non-empty line, CR + blank lines skipped, the bundle's roots scrubbed
+#guard FVA.Tool.Bundle.finalLine [("/r", "<root>")]
+  "x\n/r/a: internal error: fuel exhausted: f [at theorem T]\r\n\n".toUTF8 ==
+  some "<root>/a: internal error: fuel exhausted: f [at theorem T]"
+#guard FVA.Tool.Bundle.finalLine [] " \n\n".toUTF8 == none
+-- cut at 200 characters + an ellipsis
+#guard (FVA.Tool.Bundle.finalLine [] (String.ofList (List.replicate 300 'a')).toUTF8).map
+  (·.length) == some 201
+
 end FVA.Trust.Check

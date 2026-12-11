@@ -42,6 +42,11 @@ def statusFields (s : Status) : List (String × Json) :=
     | .decline d => [("detail", toJson d)]
     | _ => []
 
+/-- D124: the statuses whose report line + JSON carry the kernel's final output line. -/
+def needsLine : Status → Bool
+  | .crash | .timeout | .decline _ => true
+  | _ => false
+
 instance : ToJson KernelRun where
   toJson k := Json.mkObj ([("kernel", toJson k.kernel), ("lineage", toJson k.lineage)] ++
     statusFields k.status)
@@ -53,10 +58,15 @@ instance : ToJson CanaryRun where
 deriving instance ToJson for Claim, Flag, ReviewModule, FVA.Trust.Term, LinkKind, Link, Report,
   Issue, Verdict
 
-/-- The report as JSON: each canary run with `knownAccept` (its pair in `known`). -/
-def reportJson (r : Report) : Json :=
-  (toJson r).setObjVal! "canaries" (Json.arr (r.canaries.toArray.map fun c =>
-    (toJson c).setObjVal! "knownAccept" (toJson (r.known.contains (c.kernel, c.canary)))))
+/-- The report as JSON: each canary run with `knownAccept` (its pair in `known`), each proof run
+with `lastLine` where `finals` holds its kernel's final output line (D124). -/
+def reportJson (r : Report) (finals : List (String × String) := []) : Json :=
+  let canaries := Json.arr (r.canaries.toArray.map fun c =>
+    (toJson c).setObjVal! "knownAccept" (toJson (r.known.contains (c.kernel, c.canary))))
+  let replay := Json.arr (r.replay.toArray.map fun k => match finals.lookup k.kernel with
+    | some l => (toJson k).setObjVal! "lastLine" (toJson l)
+    | none => toJson k)
+  ((toJson r).setObjVal! "canaries" canaries).setObjVal! "replay" replay
 
 /-- Parsed options. -/
 structure Opts where
@@ -216,10 +226,10 @@ def kernelModeLine : String → String
   | m => s!"kernel sandbox: {m}"
 
 /-- Plain report (`setFile` = the canary set used, `subjects` = the declared ones, `once` =
-`reviewedOnce`). -/
+`reviewedOnce`, `finals` = a crashed, timed-out or declined kernel's final output line). -/
 def render (r : Report) (v : Verdict) (is : List Issue) (times : List (String × Nat))
     (setFile : String) (subjects : Array Name) (attach : List (String × String) := [])
-    (once : List (String × Nat) := []) : String :=
+    (once : List (String × Nat) := []) (finals : List (String × String) := []) : String :=
   Id.run do
     let mut out := s!"fva trust: {if v == .pass then "PASS" else "FAIL"}\n"
     for i in is do out := out ++ s!"  [{i.tag}] {clean i.detail}\n"
@@ -246,8 +256,10 @@ def render (r : Report) (v : Verdict) (is : List Issue) (times : List (String ×
     unless r.kernelMode == "full" do out := out ++ s!"  {kernelModeLine r.kernelMode}\n"
     for k in r.replay do
       let ms := ((times.find? (·.1 == k.kernel)).map (·.2)).getD 0
+      let last := ((finals.lookup k.kernel).map fun l => s!": {clean l}").getD ""
       let why := match k.status with
-        | .decline d => if d.isEmpty then "" else s!": {clean d}"
+        | .decline d => if d.isEmpty then last else s!": {clean d}"
+        | .crash | .timeout => last
         | _ => ""
       out := out ++ s!"  {k.kernel} ({k.lineage}): {statusName k.status} ({ms / 1000} s){why}\n"
     out := out ++ s!"\nCanaries ({r.canarySet.length} known-false exports, {clean setFile})\n"
@@ -281,8 +293,9 @@ def render (r : Report) (v : Verdict) (is : List Issue) (times : List (String ×
 
 /-- The `--json` document (`fva explain` reads it), the same for every verdict. -/
 def json (r : Report) (v : Verdict) (is : List Issue) (attach : List (String × String))
-    (setFile knownFile : String) (once : List (String × Nat) := []) : Json :=
-  Json.mkObj [("verdict", toJson v), ("issues", toJson is), ("report", reportJson r),
+    (setFile knownFile : String) (once : List (String × Nat) := [])
+    (finals : List (String × String) := []) : Json :=
+  Json.mkObj [("verdict", toJson v), ("issues", toJson is), ("report", reportJson r finals),
     ("attachments", Json.mkObj (attach.map fun (c, k) => (c, toJson k))),
     ("canarySet", toJson setFile), ("known", toJson knownFile), ("boundary", toJson boundary),
     ("reviewedOnce", Json.mkObj [("codeLines", toJson (once.map (·.2)).sum),
@@ -416,6 +429,12 @@ def run (argv : List String) : IO UInt32 := do
       let times := attempts.filterMap fun a => match a.phase, a.origin with
         | .proof, .run ob => some (a.kernel, ob.wallMs)
         | _, _ => none
+      -- D124: a crashed, timed-out or declined kernel's final output line, scrubbed as bundles are
+      let roots ← Bundle.scrubRoots tmp.toString root.toString
+      let finals := attempts.filterMap fun a => match a.phase, a.origin, a.status with
+        | .proof, .run ob, some s =>
+          if needsLine s then (Bundle.finalLine roots ob.out.bytes).map (a.kernel, ·) else none
+        | _, _, _ => none
       let r := { r with tampered := r.tampered ++ rebuilt.toList, exportOk, selected, replay,
                         canaries, canarySet := pinned.map (·.name), known,
                         kernelMode := o.sandbox, budget := o.budget }
@@ -424,8 +443,9 @@ def run (argv : List String) : IO UInt32 := do
       let attach := attachments env r
       let once ← reviewedOnce env spec base
       let text := render r v is times s!"{setFile}; known acceptances {knownFile}" o.subjects
-        attach once
-      if o.json then IO.println (json r v is attach setFile.toString knownFile.toString once).pretty
+        attach once finals
+      if o.json then
+        IO.println (json r v is attach setFile.toString knownFile.toString once finals).pretty
       else IO.print text
       if v != .pass then bundle attempts [] missing text
       return if v == .pass then 0 else 1
