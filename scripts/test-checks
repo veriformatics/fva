@@ -993,6 +993,24 @@ for p in root order test; do
 		fail=1
 	fi
 done
+# D111: gate.yml's accept job restores the subjects cache of CppEH's shard (test-subjects' map), whose
+# main runs record the verdicts its D29.cpp-trust checks reuse; a moved shard → red
+accept_cache() { # workflow → rc 0 | 1
+	local shard
+	shard=$(sed -n 's/^[[:space:]]*\[CppEH\]=\([0-9][0-9]*\)$/\1/p' scripts/test-subjects)
+	[[ -n $shard ]] && awk -v want="restore-keys: fva-subjects-$shard-" '
+		/^      - / {acc = 0} /if: matrix.group == .accept.$/ {acc = 1}
+		acc && index($0, want) {n++} END {exit n != 1}' "$1"
+}
+accept_cache .github/workflows/gate.yml || {
+	echo "test-checks: D111: gate.yml's accept job does not restore CppEH's subjects shard cache"
+	fail=1
+}
+sed 's/restore-keys: fva-subjects-[0-9]*-$/restore-keys: fva-subjects-9-/' .github/workflows/gate.yml >"$d/accept.yml"
+if accept_cache "$d/accept.yml"; then
+	echo "test-checks: D111: an accept restore of another shard passed"
+	fail=1
+fi
 # fuzz-replay (D70): a reader that aborts on one input fails the step and names that input; a
 # clean corpus passes; an empty corpus root is setup (rc 2)
 d=$tmp/fuzz && mkdir -p "$d/corpus/lift" "$d/crashes/lift" "$d/empty"

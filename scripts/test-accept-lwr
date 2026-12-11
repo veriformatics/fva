@@ -373,7 +373,13 @@ if selected CppEH || [[ $group == D29 ]]; then
 		(cd "$root" && lake --wfail build FVATest.Subjects.CppEH.Proof) >"$work/cpp-proof-build.log" 2>&1 ||
 			cpp_built=0
 	fi
+	cpp_row=$(sed -n 's/^[[:space:]]*"\(FVATest\.Subjects\.CppEH\.Proof [^"]*\)"$/\1/p' scripts/test-subjects)
 	for mode in default paranoid; do
+		if [[ -z $cpp_row ]]; then
+			fail "D29.cpp-trust-$mode" 'no FVATest.Subjects.CppEH.Proof row in scripts/test-subjects'
+			infra=1
+			continue
+		fi
 		if [[ ! -f $cpp/Proof.lean || ! -f $cpp/Lifted.lean ]]; then
 			need "D29.cpp-trust-$mode" 'U27+U29b: SysMust under the declared WASI environment E; exact vocabulary pending'
 			continue
@@ -382,16 +388,17 @@ if selected CppEH || [[ $group == D29 ]]; then
 			fail "D29.cpp-trust-$mode" "the proof root does not build: $(grep -m1 '^error' "$work/cpp-proof-build.log")"
 			continue
 		fi
-		opts=()
-		[[ $mode != paranoid ]] || opts+=(--paranoid)
-		run "D29.cpp-trust-$mode" "$fva" trust "$root" \
-			--spec-module FVATest.Subjects.CppEH.Spec --root-module FVATest.Subjects.CppEH.Proof \
-			--subject FVATest.Subjects.CppEH.Lifted "${opts[@]}"
-		if execution_error "D29.cpp-trust-$mode"; then
+		# D111: through scripts/subject-matrix with test-subjects' CppEH row = the same fva trust run +
+		# its surface pin, and D74's reuse: a PASS recorded for a byte-identical input closure (fva,
+		# toolchain, kernels, canaries, the subject's files) stands, so the accept job no longer repeats
+		# subjects-4's runs (CI restores that shard's cache)
+		run "D29.cpp-trust-$mode" env FVA="$fva" FVA_SUBJECT_MODES="$mode" \
+			FVA_SUBJECT_CACHE="${FVA_SUBJECT_CACHE-$root/.cache/subjects}" scripts/subject-matrix <<<"$cpp_row"
+		if execution_error "D29.cpp-trust-$mode" script; then
 			:
 		elif ((last_rc == 0)); then
 			pass "D29.cpp-trust-$mode"
-		else fail "D29.cpp-trust-$mode" "trust rc=$last_rc"; fi
+		else fail "D29.cpp-trust-$mode" "subject-matrix rc=$last_rc: $(grep -m1 -v '^subject-matrix: .* s$' "$last_log")"; fi
 	done
 fi
 
