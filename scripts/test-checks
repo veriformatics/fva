@@ -39,6 +39,8 @@ fresh() { # copy the files a check reads into a scratch git repo
 	cp scripts/check-format scripts/check-pins lean-toolchain lakefile.toml lake-manifest.json "$d/" 2>/dev/null
 	cp scripts/check-format scripts/check-pins "$d/scripts/"
 	mkdir -p "$d/fvaRecheck" && cp fvaRecheck/lean-toolchain "$d/fvaRecheck/"
+	mkdir -p "$d/FVA/Tool" "$d/FVATest/Mutate/fixture" && cp FVA/Tool/Init.lean "$d/FVA/Tool/" &&
+		cp FVATest/Mutate/fixture/lean-toolchain "$d/FVATest/Mutate/fixture/"
 	git -C "$d" init -q
 	echo "$d"
 }
@@ -50,6 +52,30 @@ d=$(fresh toolchain) && echo 'leanprover/lean4:v4.0.0' >"$d/lean-toolchain" && e
 d=$(fresh rev) && sed -i 's/^rev = "v/rev = "x/' "$d/lakefile.toml" && expect_fail "mathlib rev drift" "$d" scripts/check-pins
 d=$(fresh manifest) && jq '(.packages[] | select(.name == "mathlib") | .inputRev) = "master"' lake-manifest.json >"$d/lake-manifest.json" && expect_fail "manifest drift" "$d" scripts/check-pins
 d=$(fresh nested) && echo 'leanprover/lean4:v4.0.0' >"$d/fvaRecheck/lean-toolchain" && expect_fail "fvaRecheck toolchain drift" "$d" scripts/check-pins
+# U43 (contract U38 v2.5 C1): the mutation fixture's toolchain + the Mathlib rev fva init renders
+d=$(fresh fixture) && echo 'leanprover/lean4:v4.0.0' >"$d/FVATest/Mutate/fixture/lean-toolchain" &&
+	expect_fail "mutation fixture toolchain drift" "$d" scripts/check-pins
+d=$(fresh init-rev) && sed -i 's/rev = \\"v/rev = \\"v9/' "$d/FVA/Tool/Init.lean" &&
+	expect_fail "fva init's Mathlib rev drift" "$d" scripts/check-pins
+# scripts/bump-toolchain through its driver (stub lean + lake + generators): the script → rc 0;
+# without its preflight (a stale lean reaches lake), without its Init.lean swap (a pin left behind) or
+# with Init.lean's rev read from the lakefile (Renovate's PR has moved the lakefile alone) → rc 1
+if ! scripts/test-bump-toolchain >"$tmp/bump.log" 2>&1; then
+	echo "test-checks: test-bump-toolchain failed the script"
+	tail -5 "$tmp/bump.log"
+	fail=1
+fi
+# shellcheck disable=SC2016 # sed scripts: nothing to expand
+for p in 'preflight:/^have=\$(lean --version/,/^}/d' 'Init.lean swap:/^swap FVA\/Tool\/Init\.lean /d' \
+	'own Init.lean rev:s/^irev=.*$/irev=$mrev/'; do
+	v=$tmp/bump-${p%%:*}
+	sed "${p#*:}" scripts/bump-toolchain >"$v" && chmod +x "$v" || exit 2
+	if cmp -s scripts/bump-toolchain "$v"; then
+		echo "test-checks: bump-toolchain plant '${p%%:*}' matched nothing"
+		fail=1
+	fi
+	expect_fail "bump-toolchain without its ${p%%:*}" . env FVA_BUMP="$v" scripts/test-bump-toolchain
+done
 # check-recheck --static (U39, contract U38 C1) over committed copies of the package in scratch repos,
 # each its own remote: the copy → rc 0; an import outside Init/Std/the package, the library reaching
 # a proof module, a module no target builds, a manifest package, a bad version, a released tag over

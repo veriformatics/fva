@@ -8,6 +8,9 @@
 # U41's P5 + the phase close, never here (.claude/rules/fva-checks.md test-accept; D127). U42: 3
 # checks (red on U41's tree: check-recheck without --released, no A3 receipts); its 74 vectors run in
 # the A3 consumer harness's lake test (scripts/recheck-consumers test: gate step + CI group consumers).
+# U43: U43.A1-released-close (its twin U42.A1-released's command, at the close; red on U41's tree as
+# its twin); U43.A2-bustools-both = the close's scheduled bustools run (bustools.yml, both modes, a
+# fresh runner's empty canary cache), never here; U43.C16-docs = MAIN's doc review (.agent/review.md).
 U39.C1-package-files
 U39.A1-standalone
 U39.C1-toolchain-pins
@@ -34,3 +37,4 @@ U41.C12-bench-prep
 U42.A1-released
 U42.A3-fvdep
 U42.A3-fvapi
+U43.A1-released-close

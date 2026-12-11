@@ -15,7 +15,8 @@ Run `fva help` to see the commands, and `fva <command> --help` to see the argume
 - Lean 4.35.0 and Lake (`elan` installs them from `lean-toolchain`).
 - Mathlib v4.35.0. The command `lake exe cache get` downloads its compiled files once; after that, FVA works offline.
 - To compile examples: `clang` with the `wasm32` target, `rustc` with `wasm32-unknown-unknown`.
-- For `fva trust` and `fva explain`: `bwrap` (bubblewrap) 0.8 or later, with unprivileged user namespaces. An older or setuid `bwrap` still runs the sandbox, but it cannot stop the project's code from creating user namespaces, and `fva trust` tells you so.
+- Linux on x86_64 or aarch64. `fva trust` runs only the kernels of the official Lean 4.35.0 release for these two platforms. Before it starts a kernel, it compares each kernel file with its pinned SHA-256 digest.
+- For `fva trust` and `fva explain`: `bwrap` (bubblewrap) 0.8 or later, with unprivileged user namespaces. `fva trust` runs the project's code and each kernel in this sandbox. An older or setuid `bwrap` still runs the sandbox, but it cannot stop the code inside from creating user namespaces, and `fva trust` tells you so.
 - For `fva explain`: a signed-in `codex` CLI.
 
 ## Start a project
@@ -115,10 +116,12 @@ An agent can draft this file from the README, the issues or the source code. Rea
 
 | layer | what it is | why you can rely on it |
 |---|---|---|
-| reviewed once | FVA's specifications: WebAssembly syntax, binary format, validation, execution, integer and IEEE-754 arithmetic, the WASI preview1 model, claim forms, certificate relations, the verdict rules | short Lean definitions, audited against the WebAssembly 3.0 specification (the parts that FVA supports) and the WASI preview1 interface, and tested against the official test suites and against wasmtime |
-| verified implementation | the decoder, the reference interpreter, the optimized machine, the floating-point operations, instantiation, the validator (a validated module never gets stuck), the WASI host, the verdict function, the certificate checkers | proved correct against the specifications, and checked by a mutation test |
-| trusted glue | reading facts from Lean, the file checks, process control, the external kernels | small and tested; each kernel must reject the known false proofs |
-| residual trust | the Lean kernel (checked again by an independent kernel), the Lean compiler, Mathlib at its pinned revision | standard for Lean proofs |
+| reviewed once | FVA's specifications: WebAssembly syntax, binary format, validation, execution, integer and IEEE-754 arithmetic, the WASI preview1 model, claim forms, certificate relations, the verdict rules, the re-check rules (which kernel results a PASS accepts, the test of each kernel on known false proofs, how the output of a kernel becomes its result) | short Lean definitions, audited against the WebAssembly 3.0 specification (the parts that FVA supports) and the WASI preview1 interface, and tested against the official test suites and against wasmtime |
+| verified implementation | the decoder, the reference interpreter, the optimized machine, the floating-point operations, instantiation, the validator (a validated module never gets stuck), the WASI host, the verdict function, the evaluation of the re-check rules, the certificate checkers | proved correct against the specifications, and checked by a mutation test |
+| trusted glue | reading facts from Lean, the file checks, process control, the kernel sandbox and digest checks, the external kernels | small and tested; each kernel must match its pinned digest and reject the known false proofs |
+| residual trust | the Lean kernel (checked again by five more bundled kernels: six kernels from three independent implementations; a default check runs two of them, `--paranoid` runs all six), the Lean compiler, Mathlib at its pinned revision | standard for Lean proofs |
+
+The re-check rules, their proofs and the kernel runner are a separate Lean package in this repository, `fvaRecheck`. It needs Lean core only, so other tools can use it at a released version.
 
 Your review covers the claims in your specification files only. `fva trust` fails when one of these files runs code or changes how Lean reads the rest of it (for example `#eval`, `run_cmd`, `#exit` or `set_option`), because the text that you read would then not be the statement that the kernel checks. FVA's own files count as reviewed only when they are byte-identical to the pinned versions.
 
@@ -166,7 +169,7 @@ The third-party binaries that these results are about are not in this repository
 - FVA verifies WebAssembly 2.0 together with exception handling, tail calls, typed function references and garbage-collected structs and arrays (the WebAssembly 3.0 rules for these parts). It does not support SIMD, threads, 64-bit memories or more than one memory.
 - FVA models 20 WASI preview1 calls (see Run a WASI program). For programs that use other WASI calls or the network, certify their outputs instead.
 - A proof shows that the binary meets the claims. It is your task to check that the claims say what you want.
-- `fva trust` and `fva explain` run the project's own code (its Lake configuration, its build, its Lean definitions) in a `bwrap` sandbox: no network, no new user namespaces, the system read-only, your home directory hidden, and writes allowed only in the project's `.lake` directories. The project needs a `lake-manifest.json`. Inside an agent's sandbox that denies network sockets, `fva trust` keeps its sandbox without its own network namespace and says so; where bwrap cannot run at all, `--no-sandbox` runs without it (use it only inside a container you trust). FVA itself still reads the project's compiled `.olean` files. FVA builds the spec module and the project modules that it imports again, in the same sandbox, and the check fails if the project's compiled files are different. If you do not trust a project, run FVA inside a container or a virtual machine as well.
+- `fva trust` and `fva explain` run the project's own code (its Lake configuration, its build, its Lean definitions) in a `bwrap` sandbox: no network, no new user namespaces, the system read-only, your home directory hidden, and writes allowed only in the project's `.lake` directories. The project needs a `lake-manifest.json`. Inside an agent's sandbox that denies network sockets, `fva trust` keeps its sandbox without its own network namespace and says so; where bwrap cannot run at all, `--no-sandbox` runs without it, and the kernels then also run without a sandbox (use it only inside a container you trust). The kernel digests and the time, memory and output limits still apply. FVA itself still reads the project's compiled `.olean` files. FVA builds the spec module and the project modules that it imports again, in the same sandbox, and the check fails if the project's compiled files are different. If you do not trust a project, run FVA inside a container or a virtual machine as well.
 
 ## License
 

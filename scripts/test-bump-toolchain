@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# scripts/bump-toolchain's driver (contract U38 v2.5 C1; law .claude/rules/fva-package.md): scratch
+# repos holding copies of the pin files, stub lean + lake + generators that log their calls, the real
+# check-pins. FVA_BUMP = the script under test (scripts/test-checks plants variants).
+# rc 0 every case passed, 1 a case failed, 2 setup.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+bump=${FVA_BUMP:-$PWD/scripts/bump-toolchain}
+T=$(mktemp -d) || exit 2
+trap 'rm -rf "$T"' EXIT
+fail=0
+pins=(lean-toolchain fvaRecheck/lean-toolchain FVATest/Mutate/fixture/lean-toolchain lakefile.toml
+	lake-manifest.json FVA/Tool/Init.lean)
+moved=(lean-toolchain fvaRecheck/lean-toolchain FVATest/Mutate/fixture/lean-toolchain lakefile.toml
+	FVA/Tool/Init.lean scripts/make-kernel-pins)
+# shellcheck disable=SC2016 # the stubs' text: it expands when a stub runs
+mk() { # name lean-version → a scratch repo
+	local d=$T/$1 f s
+	mkdir -p "$d/scripts" "$d/bin" || exit 2
+	for f in "${pins[@]}"; do
+		mkdir -p "$d/$(dirname "$f")" && cp "$f" "$d/$f" || exit 2
+	done
+	cp "$bump" "$d/scripts/bump-toolchain" && cp scripts/check-pins "$d/scripts/check-pins.real" || exit 2
+	# make-kernel-pins = its pin lines (the swaps' targets) + a call log
+	{
+		echo '#!/usr/bin/env bash'
+		sed -n '/^pinned=/p;/^declare -A tarsha=(/,/^)/p' scripts/make-kernel-pins
+		echo 'echo make-kernel-pins >>"$(dirname "$0")/../calls"'
+	} >"$d/scripts/make-kernel-pins"
+	for s in make-recheck-key make-base-manifest make-olean-pins; do
+		printf '#!/usr/bin/env bash\necho %s >>"$(dirname "$0")/../calls"\n' "$s" >"$d/scripts/$s"
+	done
+	printf '#!/usr/bin/env bash\necho check-pins >>"$(dirname "$0")/../calls"\nexec "$(dirname "$0")/check-pins.real"\n' \
+		>"$d/scripts/check-pins"
+	printf '#!/bin/sh\necho "Lean (version %s, x86_64-unknown-linux-gnu, commit 0, Release)"\n' "$2" >"$d/bin/lean"
+	# lake: logs; "update mathlib" sets the manifest's inputRev to the lakefile's rev, as Lake resolves it
+	cat >"$d/bin/lake" <<'EOF'
+#!/usr/bin/env bash
+d=$(dirname "$0")/..
+echo "lake $*" >>"$d/calls"
+if [[ "$1 $2" == 'update mathlib' ]]; then
+	rev=$(sed -n '/^name = "mathlib"/,/^\[/s/^rev = "\(.*\)"/\1/p' "$d/lakefile.toml")
+	cur=$(jq -r '.packages[] | select(.name == "mathlib") | .inputRev' "$d/lake-manifest.json")
+	[[ $cur == "$rev" ]] || {
+		jq --arg r "$rev" '(.packages[] | select(.name == "mathlib") | .inputRev) = $r' \
+			"$d/lake-manifest.json" >"$d/m.json" && cat "$d/m.json" >"$d/lake-manifest.json" && rm "$d/m.json"
+	}
+fi
+EOF
+	chmod +x "$d"/scripts/* "$d"/bin/*
+	git -C "$d" init -q && git -C "$d" add -A &&
+		git -C "$d" -c user.name=t -c user.email=t@t commit -qm base || exit 2
+	echo "$d"
+}
+run() { # dir args... → rc (stub lean + lake first on PATH)
+	local d=$1
+	shift
+	(cd "$d" && PATH=$d/bin:$PATH scripts/bump-toolchain "$@") >"$d.out" 2>&1
+}
+bad() { # label message
+	echo "test-bump-toolchain: $1: $2"
+	tail -3 "$T/$1.out" 2>/dev/null
+	fail=1
+}
+old=$(sed -n 's/^leanprover\/lean4:v//p' lean-toolchain)
+x86=$(sed -n 's/^\t\[x86_64\]=//p' scripts/make-kernel-pins)
+arm=$(sed -n 's/^\t\[aarch64\]=//p' scripts/make-kernel-pins)
+[[ -n $old && $x86 =~ ^[0-9a-f]{64}$ && $arm =~ ^[0-9a-f]{64}$ ]] || exit 2
+new=4.99.0 n1=$(printf 'a%.0s' {1..64}) n2=$(printf 'b%.0s' {1..64})
+order='lake update mathlib,lake exe cache get,make-kernel-pins,make-recheck-key,make-base-manifest,lake build,make-olean-pins,check-pins,'
+# the same version: every step, in order; no tracked change
+d=$(mk same "$old")
+run "$d" "$old" "$x86" "$arm"
+rc=$?
+calls=$(tr '\n' ',' 2>/dev/null <"$d/calls")
+((rc == 0)) || bad same "rc $rc, want 0"
+[[ -z $(git -C "$d" status --porcelain --untracked-files=no) ]] || bad same "tracked files changed"
+[[ $calls == "$order" ]] || bad same "calls [$calls]"
+# a new version with lean at it: every pin moved, the digests written, the real check-pins green
+d=$(mk new "$new")
+run "$d" "$new" "$n1" "$n2"
+rc=$?
+((rc == 0)) || bad new "rc $rc, want 0"
+[[ $(tr '\n' ',' 2>/dev/null <"$d/calls") == "$order" ]] || bad new "calls out of order"
+for f in "${moved[@]}"; do
+	! command grep -qF "$old" "$d/$f" || bad new "$f still names $old"
+done
+for f in lean-toolchain fvaRecheck/lean-toolchain FVATest/Mutate/fixture/lean-toolchain; do
+	[[ $(<"$d/$f") == "leanprover/lean4:v$new" ]] || bad new "$f = $(<"$d/$f")"
+done
+command grep -qF "rev = \\\"v$new\\\"" "$d/FVA/Tool/Init.lean" || bad new "Init.lean renders no v$new"
+k1=$(sed -n 's/^\t\[x86_64\]=//p' "$d/scripts/make-kernel-pins")
+k2=$(sed -n 's/^\t\[aarch64\]=//p' "$d/scripts/make-kernel-pins")
+kv=$(sed -n 's/^pinned=//p' "$d/scripts/make-kernel-pins")
+[[ $k1 == "$n1" && $k2 == "$n2" && $kv == "$new" ]] || bad new "make-kernel-pins' pins: $kv $k1 $k2"
+# Renovate's PR (its toolchain patterns + the Mathlib manager: lean-toolchain, fvaRecheck/lean-toolchain
+# + the lakefile's rev already at the new version, committed): every other pin follows
+d=$(mk renovate "$new")
+printf 'leanprover/lean4:v%s\n' "$new" | tee "$d/lean-toolchain" >"$d/fvaRecheck/lean-toolchain"
+sed -i "/^name = \"mathlib\"/,/^\[/s/^rev = \".*\"/rev = \"v$new\"/" "$d/lakefile.toml"
+git -C "$d" -c user.name=t -c user.email=t@t commit -qam renovate || exit 2
+run "$d" "$new" "$n1" "$n2"
+rc=$?
+((rc == 0)) || bad renovate "rc $rc, want 0"
+[[ $(tr '\n' ',' 2>/dev/null <"$d/calls") == "$order" ]] || bad renovate "calls out of order"
+for f in "${moved[@]}"; do
+	! command grep -qF "$old" "$d/$f" || bad renovate "$f still names $old"
+done
+command grep -qF "rev = \\\"v$new\\\"" "$d/FVA/Tool/Init.lean" || bad renovate "Init.lean renders no v$new"
+# a stale lean: stopped before any lake call (or generator)
+d=$(mk stale "$old")
+run "$d" "$new" "$n1" "$n2"
+rc=$?
+((rc == 2)) || bad stale "rc $rc, want 2"
+[[ ! -e $d/calls ]] || bad stale "called: $(tr '\n' ',' <"$d/calls")"
+# a pin file with an edit: nothing changed
+d=$(mk dirty "$new")
+echo '# edit' >>"$d/lakefile.toml"
+run "$d" "$new" "$n1" "$n2"
+rc=$?
+((rc == 2)) || bad dirty "rc $rc, want 2"
+[[ ! -e $d/calls && $(git -C "$d" status --porcelain --untracked-files=no) == ' M lakefile.toml' ]] ||
+	bad dirty "the tree changed"
+# usage
+d=$(mk usage "$new")
+for a in "4.99 $n1 $n2" "$new xyz $n2" "$new $n1"; do
+	# shellcheck disable=SC2086 # one case = several words
+	run "$d" $a
+	rc=$?
+	((rc == 2)) || bad usage "[$a] rc $rc, want 2"
+done
+((fail)) || echo 'test-bump-toolchain: 6 cases passed'
+exit "$fail"

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Toolchain + Mathlib pins agree: lean-toolchain, the installed lean, lakefile rev, lake-manifest rev,
-# and the fvaRecheck package's lean-toolchain (contract U38 C1).
+# the fvaRecheck package's lean-toolchain (contract U38 C1), the mutation fixture's lean-toolchain and
+# the Mathlib rev fva init renders (FVA/Tool/Init.lean; contract U38 v2.5). scripts/bump-toolchain
+# moves them together.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 toolchain=$(<lean-toolchain)
@@ -23,6 +25,16 @@ bad=0
 }
 [[ -f fvaRecheck/lean-toolchain && $(<fvaRecheck/lean-toolchain) == "$toolchain" ]] || {
 	echo "check-pins: fvaRecheck/lean-toolchain != lean-toolchain ($toolchain)"
+	bad=1
+}
+[[ -f FVATest/Mutate/fixture/lean-toolchain && $(<FVATest/Mutate/fixture/lean-toolchain) == "$toolchain" ]] || {
+	echo "check-pins: FVATest/Mutate/fixture/lean-toolchain != lean-toolchain ($toolchain)"
+	bad=1
+}
+# the rendered lakefile line: …mathlib4\"\nrev = \"vX\"… (Lean string escapes)
+init_rev=$(sed -n 's/.*mathlib4\\"\\nrev = \\"\(v[^\\]*\)\\".*/\1/p' FVA/Tool/Init.lean 2>/dev/null) || init_rev=
+[[ $init_rev == "$rev" ]] || {
+	echo "check-pins: FVA/Tool/Init.lean renders mathlib rev '$init_rev' != $rev"
 	bad=1
 }
 exit "$bad"

@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Lean toolchain bump (law: .claude/rules/fva-package.md): moves every pin that follows Lean's
+# version, then regenerates what derives from it, in order; from a clean tree, on the proof host.
+#   VERSION                 the Lean release (Mathlib's tag vVERSION must exist)
+#   X86_SHA AARCH64_SHA     sha256 of lean-VERSION-linux.tar.zst + lean-VERSION-linux_aarch64.tar.zst
+#                           as the release lists them (its asset digests), never hashed from a download
+# Pins: lean-toolchain, fvaRecheck/lean-toolchain, FVATest/Mutate/fixture/lean-toolchain, lakefile.toml's
+# Mathlib rev, the Mathlib rev that fva init renders (FVA/Tool/Init.lean), make-kernel-pins' version +
+# tarball digests. Then: lean
+# --version = VERSION before any lake call (D114: a stray Lean rebuilds shared packages in place) →
+# lake update mathlib + cache get → make-kernel-pins → make-recheck-key → make-base-manifest → lake
+# build → make-olean-pins → check-pins. The A3 consumer harness keeps the producers' toolchain
+# (fva-release.md). What stays (release, canary matrix, caps, mutation) is printed at the end.
+# rc 0 done, 1 a step failed, 2 usage or preflight (nothing run past the pins).
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+usage() {
+	echo 'usage: scripts/bump-toolchain VERSION X86_SHA AARCH64_SHA'
+	exit 2
+}
+(($# == 3)) || usage
+v=$1 x86=$2 arm=$3
+[[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ && $x86 =~ ^[0-9a-f]{64}$ && $arm =~ ^[0-9a-f]{64}$ ]] || usage
+pins=(lean-toolchain fvaRecheck/lean-toolchain FVATest/Mutate/fixture/lean-toolchain lakefile.toml
+	lake-manifest.json FVA/Tool/Init.lean scripts/make-kernel-pins)
+[[ -z $(git status --porcelain -- "${pins[@]}") ]] || {
+	echo "bump-toolchain: the pin files carry uncommitted edits: commit or stash them first"
+	exit 2
+}
+old=$(sed -n 's/^leanprover\/lean4:v//p' lean-toolchain)
+# literal replacement, exactly one occurrence (OLD/NEW from the environment: no escape processing)
+swap() { # file old new
+	if ! OLD=$2 NEW=$3 awk 'BEGIN { o = ENVIRON["OLD"]; r = ENVIRON["NEW"] }
+		{ s = $0; t = ""; while ((i = index(s, o)) > 0) { t = t substr(s, 1, i - 1) r; s = substr(s, i + length(o)); c++ } print t s }
+		END { exit c != 1 }' "$1" >"$1.bump" || ! cat "$1.bump" >"$1"; then
+		rm -f "$1.bump"
+		echo "bump-toolchain: $1: '$2' not found exactly once"
+		exit 2
+	fi
+	rm -f "$1.bump" # rewritten in place: the file keeps its mode (make-kernel-pins stays executable)
+}
+printf 'leanprover/lean4:v%s\n' "$v" >lean-toolchain
+cp lean-toolchain fvaRecheck/lean-toolchain
+cp lean-toolchain FVATest/Mutate/fixture/lean-toolchain
+mrev=$(sed -n '/^name = "mathlib"/,/^\[/s/^rev = "\(.*\)"/\1/p' lakefile.toml)
+swap lakefile.toml "rev = \"$mrev\"" "rev = \"v$v\""
+# each pin from its own value: Renovate's PR has already moved the lakefile (never Init.lean)
+irev=$(sed -n 's/.*mathlib4\\"\\nrev = \\"\(v[^\\]*\)\\".*/\1/p' FVA/Tool/Init.lean)
+swap FVA/Tool/Init.lean "rev = \\\"$irev\\\"" "rev = \\\"v$v\\\""
+pinned=$(sed -n 's/^pinned=//p' scripts/make-kernel-pins)
+swap scripts/make-kernel-pins "pinned=$pinned" "pinned=$v"
+for p in x86_64 aarch64; do
+	cur=$(sed -n "s/^\t\[$p\]=\([0-9a-f]*\)$/\1/p" scripts/make-kernel-pins)
+	new=$x86
+	[[ $p == aarch64 ]] && new=$arm
+	swap scripts/make-kernel-pins "[$p]=$cur" "[$p]=$new"
+done
+have=$(lean --version 2>/dev/null | sed -n 's/^Lean (version \([^,]*\),.*/\1/p')
+[[ $have == "$v" ]] || {
+	echo "bump-toolchain: lean is '$have', not $v: stopped before any lake call (the pin edits stay; elan resolves lean-toolchain)"
+	exit 2
+}
+step() { # label cmd...
+	local l=$1
+	shift
+	echo "bump-toolchain: $l"
+	"$@" || {
+		echo "bump-toolchain: $l failed"
+		exit 1
+	}
+}
+step 'Mathlib + its dependencies' lake update mathlib
+step 'Mathlib cache' lake exe cache get
+step 'kernel pins' scripts/make-kernel-pins
+step 'source key' scripts/make-recheck-key
+step 'base manifest' scripts/make-base-manifest
+step 'build' lake build
+step 'olean pins' scripts/make-olean-pins
+step 'pins agree' scripts/check-pins
+cat <<EOF
+bump-toolchain: $old → $v: pins + generated files done. Next (.claude/rules/fva-package.md):
+- fvaRecheck: version + the release flow (.claude/rules/fva-release.md: commit A, tag, A3 under the
+  consumers' toolchain, commit B)
+- canary matrix cold (fva trust-matrix --canary-limit 120 → trust/canaries/matrix.tsv): each changed
+  status ruled with independent evidence, the default run set re-justified; old fixtures kept
+- caps: U41's P0–P5 under the new kernels (contract v2.3 C11)
+- mutation: --update once every input is fixed (every row re-keys: shards first)
+- [syntax] lists: the R2 enumeration (fva-trust.md); D123's trigger (.agent/deferred.md)
+- version lines by hand: README.md (Requirements), AGENT.md (its opening line)
+- bench v2 keeps 4.35.0 (its graded runs): a new batch re-pins bench/tasks/project, make-packages +
+  the arm prompts
+EOF

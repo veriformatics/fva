@@ -1,3 +1,12 @@
+---
+paths:
+  - "fvaRecheck/**"
+  - "scripts/check-recheck"
+  - "scripts/make-recheck-key"
+  - "scripts/make-kernel-pins"
+  - "trust/kernel-pins.tsv"
+---
+
 # fvaRecheck package law
 
 - `fvaRecheck/` = Lake package `fvaRecheck` (contract `docs/contracts/U38-recheck.md`, Decisions "Shared multi-kernel re-check"): imports Init, Std + its own modules alone; library `FvaRecheck` + test driver `FvaRecheckTest.Main` never reach `FvaRecheck.Proof*`; proofs = library `FvaRecheckProof` (root `FvaRecheck.Proof`, a default target): a new proof module joins `FvaRecheck/Proof.lean`'s imports, else `scripts/check-recheck` fails it as unbuilt.
