@@ -1,0 +1,31 @@
+# The Lean setup lean-action gave these workflows (elan, the lean-toolchain release, Mathlib's cache),
+# with elan from a pinned, sha256-checked release (D113): lean-action runs elan's master
+# elan-init.sh, which downloads releases/latest, so an elan release whose assets were still
+# uploading 404'd every job that started in that window (CI run 46394521141).
+name: Lean setup
+description: Pinned elan, the lean-toolchain release and Mathlib's cache
+runs:
+  using: composite
+  steps:
+    # the one GITHUB_PATH write appends a constant path (no event data reaches it)
+    - name: Install elan
+      shell: bash
+      env:
+        # Renovate (renovate.json, github-release-attachments): the release tag + its asset's sha256
+        ELAN_VERSION: v4.5.0
+        ELAN_SHA256: 797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4
+      run: | # zizmor: ignore[github-env]
+        set -euo pipefail
+        d=$(mktemp -d)
+        curl -fsSL -o "$d/elan.tar.gz" \
+          "https://github.com/leanprover/elan/releases/download/$ELAN_VERSION/elan-x86_64-unknown-linux-gnu.tar.gz"
+        echo "$ELAN_SHA256  $d/elan.tar.gz" | sha256sum -c --quiet -
+        tar -xzf "$d/elan.tar.gz" -C "$d"
+        "$d/elan-init" -y --no-modify-path --default-toolchain none
+        rm -rf "$d"
+        echo "$HOME/.elan/bin" >>"$GITHUB_PATH"
+        "$HOME/.elan/bin/lean" --version
+        "$HOME/.elan/bin/lake" --version
+    - name: Mathlib cache
+      shell: bash
+      run: lake exe cache get

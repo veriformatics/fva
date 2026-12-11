@@ -35,11 +35,7 @@ jobs:
           path: ./.lake
           key: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
-      - uses: leanprover/lean-action@24581d74d674803a25a81b10b059c5c0cdd344c6 # v1.6.2
-        with:
-          auto-config: "false"
-          use-mathlib-cache: "true"
-          use-github-cache: "false"
+      - uses: ./.github/actions/lean # zizmor: ignore[self-repository] (actionlint rejects $/: rhysd/actionlint#711)
       - name: Build
         run: lake --wfail build && lake --wfail build fvatest fvafuzz
       # both build roots: fva trust imports the fvaRecheck package's .oleans from its own .lake
@@ -82,12 +78,8 @@ jobs:
           path: ./.lake
           key: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
-      - uses: leanprover/lean-action@24581d74d674803a25a81b10b059c5c0cdd344c6 # v1.6.2
+      - uses: ./.github/actions/lean # zizmor: ignore[self-repository] (actionlint rejects $/: rhysd/actionlint#711)
         if: matrix.group != 'static'
-        with:
-          auto-config: "false"
-          use-mathlib-cache: "true"
-          use-github-cache: "false"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: build
         if: matrix.group != 'static'

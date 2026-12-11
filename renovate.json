@@ -27,6 +27,14 @@
       "matchStrings": ["\"(?<depName>[a-z-]+) (?<currentValue>\\d+\\.\\d+\\.\\d+) (?<packageName>[\\w.-]+/[\\w.-]+) "],
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "elan for CI (D113): the release tag + its asset's sha256, updated together",
+      "managerFilePatterns": ["/^\\.github/actions/lean/action\\.yml$/"],
+      "matchStrings": ["ELAN_VERSION: (?<currentValue>v\\d+\\.\\d+\\.\\d+)\\n\\s+ELAN_SHA256: (?<currentDigest>[0-9a-f]{64})"],
+      "depNameTemplate": "leanprover/elan",
+      "datasourceTemplate": "github-release-attachments"
     }
   ],
   "packageRules": [
