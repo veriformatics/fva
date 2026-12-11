@@ -389,4 +389,14 @@ def st (k : String) (code : Nat) (out : String) (complete := true) : Option Stat
 #guard (FVA.Tool.Bundle.finalLine [] (String.ofList (List.replicate 300 'a')).toUTF8).map
   (·.length) == some 201
 
+/-! ## The matrix's canary attempts at a time (D127): one per 8 GiB free, 1 to 4 -/
+
+#guard FVA.Tool.Trust.matrixJobs (16 * 10 ^ 9) == 1
+#guard FVA.Tool.Trust.matrixJobs (13 * 2 ^ 30) == 1
+#guard FVA.Tool.Trust.matrixJobs (16 * 2 ^ 30) == 2
+#guard FVA.Tool.Trust.matrixJobs (55 * 2 ^ 30) == 4
+#guard FVA.Tool.Trust.matrixJobs (4 * 2 ^ 30) == 1
+#guard FVA.Tool.Trust.numAfter "MemAvailable:" "MemAvailable:   15995392 kB" == some 15995392
+#guard FVA.Tool.Trust.numAfter "MemAvailable:" "MemFree: 1 kB" == none
+
 end FVA.Trust.Check

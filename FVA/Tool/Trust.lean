@@ -450,6 +450,38 @@ def run (argv : List String) : IO UInt32 := do
       if v != .pass then bundle attempts [] missing text
       return if v == .pass then 0 else 1
 
+/-- D127: the canary attempts a matrix runs side by side = one per 8 GiB of `budget` bytes, 1 to 4:
+under a 13 GiB cap, 4 at once OOM-killed 3 attempts (CI run 48768263894) and 2 at once still 1
+(run 48786989722: leanchecker at 6.5 GB beside leanchecker-paranoid, both on
+`arena/good/perf/magma-list-deep-n36`; 10-s samples peak at 6.7 GB per kernel) ⇒ a 16 GB runner
+runs one at a time (≈ 460 s of summed cell walls). `fva trust` keeps 4: its canaries are the
+known-false set, the perf exports are positive controls the matrix alone runs. -/
+def matrixJobs (budget : Nat) : Nat := max 1 (min 4 (budget / (8 * 2 ^ 30)))
+
+/-- The number after `pre` on line `l` (spaces skipped), if `l` starts with `pre`. -/
+def numAfter (pre l : String) : Option Nat :=
+  if l.startsWith pre then
+    let rest := (l.toList.drop pre.length).dropWhile (· == ' ')
+    (String.ofList (rest.takeWhile Char.isDigit)).toNat?
+  else none
+
+/-- Free memory in bytes: `MemAvailable`, capped by this process's cgroup v2 headroom
+(`memory.max` − `memory.current`), as `scripts/subject-matrix` budgets. -/
+def memBudget : IO Nat := do
+  let lines (f : System.FilePath) : IO (List String) := do
+    if ← f.pathExists then return (← IO.FS.readFile f).splitOn "\n" else return []
+  let avail := ((← lines "/proc/meminfo").findSome? (numAfter "MemAvailable:")).getD 0 * 1024
+  let cg := ((← lines "/proc/self/cgroup").findSome? fun l =>
+    if l.startsWith "0::" then some (String.ofList (l.toList.drop 3)) else none).getD ""
+  let num (f : String) : IO (Option Nat) := do
+    let p : System.FilePath := ⟨"/sys/fs/cgroup" ++ cg⟩ / f
+    if ← p.pathExists then
+      return (String.ofList ((← IO.FS.readFile p).toList.takeWhile Char.isDigit)).toNat?
+    else return none
+  match ← num "memory.max", ← num "memory.current" with
+  | some m, some c => return min avail (m - c)
+  | _, _ => return avail
+
 /-- `fva trust-matrix [--canary-limit S]`: every bundled kernel on every pinned canary, known-false
 and positive control (contract E2), sandboxed, as TSV: kernel, canary, kind, status, ms (`-` = a
 cached status); a specimen whose file is missing or off its sha256 gives `missing` rows (rc 1),
@@ -475,11 +507,12 @@ def matrix (argv : List String) : IO UInt32 := do
     | .error e => IO.eprintln s!"fva trust-matrix: cannot re-check: {e}"; return 2
   let pinRows := (← tsvRows (kernelPinsFile root)).toList
   let ids := kernelDefs.map (·.id)
+  let jobs := matrixJobs (← memBudget)
   IO.FS.withTempDir fun tmp => do
     let req : FvaRecheck.Request :=
       { sysroot := (← findSysroot).toString, selected := ids, exportFile := none, policy := .fva,
         mode := .full, work := tmp.toString,
-        profile := profile (fvaSettings limit limit) pinRows,
+        profile := profile { fvaSettings limit limit with canaryJobs := jobs } pinRows,
         canaries := some { files := [], known := [], cache := ← canaryCache root } }
     let specimens := cs.toList.map fun c =>
       ({ name := c.name, kind := if c.bad then .bad else .good, sha256 := c.sha256,
