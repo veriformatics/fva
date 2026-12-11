@@ -133,12 +133,14 @@ present() {
 		if [[ -f $f ]]; then printf '%s\0' "$f"; fi
 	done
 }
-# bash scripts by shebang (scripts/ also holds data such as Batteries' nolints.json); one awk pass:
-# a fork per file costs ≈ 5 s over FVATest's ≈ 1,600 files
+# bash files by first line — the shebang, or a sourced fragment's `# shellcheck shell=bash` (the
+# acceptance groups FVATest/Accept/Recheck/U*.sh: no shebang, D135) — (scripts/ also holds data
+# such as Batteries' nolints.json); one awk pass: a fork per file costs ≈ 5 s over FVATest's
+# ≈ 1,600 files
 # shellcheck disable=SC2016 # awk's own $0
 mapfile -t shells < <(
 	git ls-files -co --exclude-standard -z -- 'scripts/*' 'bench/*' 'FVATest/*' | present |
-		xargs -0 -r awk 'FNR == 1 { if ($0 == "#!/usr/bin/env bash") print FILENAME; nextfile }'
+		xargs -0 -r awk 'FNR == 1 { if ($0 == "#!/usr/bin/env bash" || $0 == "# shellcheck shell=bash") print FILENAME; nextfile }'
 )
 mapfile -t -d '' workflows < <(git ls-files -co --exclude-standard -z -- '.github/workflows/*.yml' | present)
 # local composite actions (D113: .github/actions/lean): zizmor audits them, actionlint reads workflows

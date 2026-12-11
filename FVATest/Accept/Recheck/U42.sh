@@ -15,7 +15,8 @@ check U42.A1-released 0 released_check
 a3_header() {
 	local dir=$1 tree version tag commit toolchain
 	[[ -s $root/fvaRecheck/lakefile.toml && -s $dir/release.json && -s $dir/consumer/lake-manifest.json ]] || {
-		echo 'A3 package, release record or consumer lock absent'; return 2;
+		echo 'A3 package, release record or consumer lock absent'
+		return 2
 	}
 	command -v jq >/dev/null || return 2
 	version=$(jq -er '.version | strings' "$dir/release.json") || return 2
@@ -35,16 +36,28 @@ a3_header() {
 }
 a3_tool() {
 	local tool=$1 dir=${FVA_ACCEPT_A3_DIR:-} digest producer name fixture
-	[[ -n $dir && -d $dir ]] || { echo 'FVA_ACCEPT_A3_DIR (independent A3 receipts) absent'; return 2; }
+	[[ -n $dir && -d $dir ]] || {
+		echo 'FVA_ACCEPT_A3_DIR (independent A3 receipts) absent'
+		return 2
+	}
 	dir=$(cd "$dir" && pwd -P) || return 2
 	a3_header "$dir" || return $?
 	case $tool in
-	fvdep) producer=a69c26c77fd7; name='semver.compare@1.0.0 e2' ;;
-	fvapi) producer=2b5a9525a8c6; name='policy-exact solution export' ;;
+	fvdep)
+		producer=a69c26c77fd7
+		name='semver.compare@1.0.0 e2'
+		;;
+	fvapi)
+		producer=2b5a9525a8c6
+		name='policy-exact solution export'
+		;;
 	*) return 2 ;;
 	esac
 	for fixture in "$dir/$tool.export" "$dir/$tool.oracle.json" "$dir/$tool.actual.json"; do
-		[[ -s $fixture ]] || { echo "A3 missing $(basename "$fixture")"; return 2; }
+		[[ -s $fixture ]] || {
+			echo "A3 missing $(basename "$fixture")"
+			return 2
+		}
 	done
 	digest=$(sha256sum "$dir/$tool.export") || return 2
 	digest=${digest%% *}

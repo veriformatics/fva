@@ -3,11 +3,17 @@
 # U41: real CLI + existing A2 suites, on the pinned proof host only. No production pin override.
 fva=${FVA_ACCEPT_FVA:-$root/.lake/build/bin/fva}
 package_ready() {
-	[[ -s $root/fvaRecheck/lakefile.toml ]] || { echo 'missing fvaRecheck package'; return 2; }
+	[[ -s $root/fvaRecheck/lakefile.toml ]] || {
+		echo 'missing fvaRecheck package'
+		return 2
+	}
 }
 binary_ready() {
 	package_ready || return $?
-	[[ -x $fva ]] || { echo "missing built fva ($fva)"; return 2; }
+	[[ -x $fva ]] || {
+		echo "missing built fva ($fva)"
+		return 2
+	}
 	command -v jq >/dev/null || return 2
 }
 private_cache() {
@@ -51,7 +57,10 @@ a2_matrix() {
 	setting=$(private_cache "$work/cache-matrix") || return $?
 	env "$setting" "$fva" trust-matrix --canary-limit 120 >"$record/U41.matrix.raw" 2>"$record/U41.matrix.stderr"
 	rc=$?
-	((rc == 0)) || { cat "$record/U41.matrix.stderr"; return "$rc"; }
+	((rc == 0)) || {
+		cat "$record/U41.matrix.stderr"
+		return "$rc"
+	}
 	matrix_rows "$root/trust/canaries/matrix.tsv" >"$record/U41.matrix.want" || return 2
 	matrix_rows "$record/U41.matrix.raw" >"$record/U41.matrix.got" || return 1
 	cmp -s "$record/U41.matrix.want" "$record/U41.matrix.got" || {
@@ -109,7 +118,13 @@ cli_json() {
 }
 false_canary_cli() {
 	local known=$1 stem=U41.false-$1 arg expected
-	if [[ $known == yes ]]; then arg=$work/false-known.tsv; expected=0; else arg=$work/no-known.tsv; expected=1; fi
+	if [[ $known == yes ]]; then
+		arg=$work/false-known.tsv
+		expected=0
+	else
+		arg=$work/no-known.tsv
+		expected=1
+	fi
 	cli_json "$stem" "$expected" default --known "$arg" || return $?
 	jq -e --arg known "$known" "$json_report"' (.verdict == (if $known=="yes" then "pass" else "fail" end)) and
 		(if $known=="yes" then .issues==[] else ([.issues[].tag]|unique)==["checker"] end) and
@@ -171,7 +186,8 @@ copy_sysroot() {
 	fi
 	actual=$(PATH="$work/sysroot/bin:$PATH" lean --print-prefix) || return 2
 	[[ $(readlink -f "$actual") == "$(readlink -f "$work/sysroot")" ]] || {
-		echo 'copied toolchain does not resolve as the caller sysroot'; return 2;
+		echo 'copied toolchain does not resolve as the caller sysroot'
+		return 2
 	}
 	original_sysroot=$source
 }
@@ -188,7 +204,8 @@ pin_cli() (
 	target=$(readlink -f "$work/sysroot/$rel") || return 2
 	orig=$(readlink -f "$original_sysroot/$rel") || return 2
 	[[ -f $target && -f $orig && $target == "$copied_root/"* && $target != "$orig" ]] || {
-		echo "fixture pin target $rel absent or outside private sysroot"; return 2;
+		echo "fixture pin target $rel absent or outside private sysroot"
+		return 2
 	}
 	cmp -s "$target" "$orig" || return 2
 	before=$(stat -c %s "$target") || return 2
@@ -245,7 +262,10 @@ exporter_failure() (
 	PATH="$work/sysroot/bin:$PATH" clean_trust "$setting" --json --canary-set "$work/false.tsv" \
 		--known "$work/false-known.tsv" >"$stem.json" 2>"$stem.err"
 	rc=$?
-	((rc == 1)) || { cat "$stem.err"; return 1; }
+	((rc == 1)) || {
+		cat "$stem.err"
+		return 1
+	}
 	jq -e "$json_report"' .verdict=="fail" and ([.issues[].tag]|unique)==["replay"] and
 		(r | .selected==["leanchecker","con-leche"] and .replay==[] and
 		(.canaries|length==2 and all(.[]; .status|status)))' "$stem.json"
@@ -270,7 +290,10 @@ init_vendor() {
 	binary_ready || return $?
 	"$fva" init "$p" --lib Demo --wasm "$root/FVATest/Examples/Toy/toy.wasm" || return $?
 	for f in lakefile.toml lake-manifest.json lean-toolchain LICENSE FvaRecheck/Spec.lean FvaRecheck/Spec/Rules.lean; do
-		[[ -s $p/fva/fvaRecheck/$f ]] || { echo "vendored $f absent"; return 1; }
+		[[ -s $p/fva/fvaRecheck/$f ]] || {
+			echo "vendored $f absent"
+			return 1
+		}
 	done
 	for f in lean-toolchain LICENSE FvaRecheck/Spec.lean FvaRecheck/Spec/Rules.lean; do
 		cmp -s "$root/fvaRecheck/$f" "$p/fva/fvaRecheck/$f" || return 1
@@ -304,9 +327,12 @@ STUB
 	chmod +x "$stub" || return 2
 	printf '%s\n' 'Fixture.Root Fixture.Spec - 5' |
 		TMPDIR="$work" FVA="$stub" FIXTURE_SUBJECT_RESULT="$kind" FVA_SUBJECT_CACHE='' FVA_SUBJECT_BUNDLES='' FVA_SUBJECT_REPORTS='' FVA_SUBJECT_MODES='default paranoid' \
-		FVA_SUBJECT_JOBS=1 FVA_SUBJECT_MEM=16 FVA_SUBJECT_CPUS=8 "$root/scripts/subject-matrix"
+			FVA_SUBJECT_JOBS=1 FVA_SUBJECT_MEM=16 FVA_SUBJECT_CPUS=8 "$root/scripts/subject-matrix"
 	rc=$?
-	((rc == want)) || { echo "subject-matrix rc=$rc expected $want"; return 1; }
+	((rc == want)) || {
+		echo "subject-matrix rc=$rc expected $want"
+		return 1
+	}
 }
 check U41.C12-subject-infra 0 subject_rc infra 2
 check U41.C12-subject-infra-mixed 0 subject_rc mixed 2

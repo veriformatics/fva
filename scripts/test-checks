@@ -514,10 +514,12 @@ if ((rc != 1)) || ! grep -q "gate.yml's matrix misses group accept-recheck-2" "$
 	fail=1
 fi
 # D85: shell discovery skips paths absent from the tree — a tracked file deleted (unstaged) ahead of
-# a bash script in one awk batch left that script + the rest of the batch out of shellcheck + shfmt
+# a bash script in one awk batch left that script + the rest of the batch out of shellcheck + shfmt;
+# D135: a sourced fragment (first line `# shellcheck shell=bash`, no shebang) is a bash file too
 d2=$tmp/shell-discovery && cp -a "$d" "$d2" && cp "$d/gate" "$d2/scripts/gate" &&
 	mkdir -p "$d2/FVATest" && echo data >"$d2/FVATest/a" &&
-	printf '#!/usr/bin/env bash\ntrue\n' >"$d2/FVATest/b" && git -C "$d2" add FVATest &&
+	printf '#!/usr/bin/env bash\ntrue\n' >"$d2/FVATest/b" &&
+	printf '# shellcheck shell=bash\ntrue\n' >"$d2/FVATest/c" && git -C "$d2" add FVATest &&
 	git -C "$d2" -c user.name=t -c user.email=t@t commit -qm base && rm "$d2/FVATest/a" || exit 2
 cat >"$d2/.tools/bin/shellcheck" <<EOF
 #!/bin/sh
@@ -526,6 +528,10 @@ EOF
 (cd "$d2" && scripts/gate --group static) >"$d2/out" 2>&1
 if ! grep -qx FVATest/b "$d2/shellcheck.args" 2>/dev/null; then
 	echo "test-checks: a tracked file deleted ahead of the bash script FVATest/b → b not shellchecked"
+	fail=1
+fi
+if ! grep -qx FVATest/c "$d2/shellcheck.args" 2>/dev/null; then
+	echo "test-checks: the fragment FVATest/c (# shellcheck shell=bash, no shebang) → not shellchecked"
 	fail=1
 fi
 # D100: mutation-ci collect downloads each shard artifact alone, retrying a failed attempt; a stub gh
