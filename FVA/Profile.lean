@@ -1,7 +1,7 @@
 /-!
 # FVA's Wasm profile P″ (support manifest, contracts U28a E7 + U31 I1)
 
-One source for what FVA decodes: the normative pins, the constructs inside P′, the classes of
+One source for what FVA decodes: the normative pins, the constructs inside P″, the classes of
 constructs outside it (the decoder's `unsupported` verdicts and the test classifier name the
 same classes), and the oracle flags that select in-profile official test modules. Test scripts
 read it through `fvatest profile`; the README's profile table is generated from it.
