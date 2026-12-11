@@ -46,8 +46,9 @@ rc 1, except `u25-malformed-invalid.wast` (rc 0; oracle limitation below). This 
 the planted assertions must be rejected, not made valid.
 
 Official scripts are unmodified Apache-2.0 source at
-`WebAssembly/testsuite@44f1503f98409fa3737437bf9449a37a5def4210`, with source paths in `official/NOTICE`
-and byte hashes in `official/SHA256SUMS`. Their oracle adds `--ignore-error-messages`; all 12
+`WebAssembly/testsuite@44f1503f98409fa3737437bf9449a37a5def4210` (`<name>.wast` at the repository
+root). `scripts/fetch-corpus` places them in `.cache/corpus/testsuite/`; the suite never vendors them,
+and `official/SHA256SUMS` pins their bytes. Their oracle adds `--ignore-error-messages`; all 12
 then return rc 0. This relaxes diagnostic substring matching only. The assertions, modules,
 expected values and FVA counts stay unchanged. Without that option, `throw.wast:52` returns
 rc 1 because it expects `instruction requires [i32] but stack has []` while Wasmtime prints
