@@ -1,0 +1,77 @@
+# D127 probe (branch probe/d127 alone, never on main): a cold fva trust-matrix --canary-limit 120 on a
+# hosted runner (4 vCPU, 16 GB) under a 13 GiB cgroup cap (the OOM killer meets a kernel, not the
+# runner, the kill ends that kernel alone), memory streamed to the job log every 10 s (run 48426491895 lost its runner twice and
+# kept no evidence), statuses vs trust/canaries/matrix.tsv
+name: probe-d127
+on:
+  push:
+    branches: ["probe/d127"]
+permissions:
+  contents: read
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ./.lake
+          key: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      - uses: ./.github/actions/lean # zizmor: ignore[self-repository]
+      - name: Sandbox
+        run: |
+          sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build
+        run: lake --wfail build fva && scripts/fetch-canaries
+      - name: Matrix
+        timeout-minutes: 75
+        run: |
+          set +e
+          mkdir -p probe-out
+          cache=$(mktemp -d) && chmod 700 "$cache"
+          echo "PROBE git $(git rev-parse HEAD) fva $(sha256sum .lake/build/bin/fva | cut -c1-16) nproc $(nproc)"
+          free -m
+          # the step's own shell moves into a capped cgroup (sudo for the cgroup alone: a sudo-run fva
+          # lost nanoda to setup on every cell, run 48767135220 — sudo resets the limits it raises)
+          cg=/sys/fs/cgroup/fva-matrix
+          sudo mkdir -p "$cg"
+          echo 13G | sudo tee "$cg/memory.max" >/dev/null
+          echo 0 | sudo tee "$cg/memory.swap.max" >/dev/null
+          echo "PROBE limits stack $(ulimit -Hs)/$(ulimit -s) as $(ulimit -v)"
+          (while sleep 10; do
+            m=$(free -m | awk 'NR == 2 {printf "used %s avail %s", $3, $7}')
+            c=$(cat "$cg/memory.current" 2>/dev/null || echo -)
+            o=$(awk '$1 == "oom_kill" {print $2}' "$cg/memory.events" 2>/dev/null)
+            top=$(ps -eo rss=,comm= --sort=-rss | head -3 | awk '{printf "%s:%dM ", $2, $1 / 1024}')
+            echo "MEM $(date -u +%T) $m cg $c oom ${o:--} top $top"
+          done) &
+          mon=$!
+          t0=$(date +%s)
+          bash -c 'echo $$ | sudo tee "$1/cgroup.procs" >/dev/null && exec env FVA_CANARY_CACHE="$2" "$3" trust-matrix --canary-limit 120' \
+            _ "$cg" "$cache" "$PWD/.lake/build/bin/fva" >probe-out/matrix.raw 2>probe-out/matrix.err
+          rc=$?
+          kill "$mon"
+          echo "PROBE matrix rc=$rc wall=$(($(date +%s) - t0)) s"
+          echo "PROBE oom $(sudo dmesg | grep -ciE 'out of memory|killed process')"
+          rows() { awk -F '\t' 'NF >= 4 && $3 ~ /^(bad|good)$/ && $4 ~ /^(accept|reject|decline|crash|timeout)$/ {print $1 "\t" $2 "\t" $3 "\t" $4}' "$1" | LC_ALL=C sort; }
+          rows trust/canaries/matrix.tsv >probe-out/want
+          rows probe-out/matrix.raw >probe-out/got
+          diff probe-out/want probe-out/got >probe-out/status.diff
+          d=$?
+          echo "PROBE status diff rc=$d rows got $(wc -l <probe-out/got) want $(wc -l <probe-out/want)"
+          head -n 40 probe-out/status.diff
+          tail -n 20 probe-out/matrix.err
+          echo "PROBE cache files $(find "$cache" -type f | wc -l)"
+          [[ $rc == 0 && $d == 0 ]]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: probe-d127
+          path: probe-out
