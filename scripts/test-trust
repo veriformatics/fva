@@ -111,6 +111,32 @@ relative() {
 	cd "$tmp" && PATH=$tmp/bin:$PATH "$rel/$fva" trust "$rel" \
 		--spec-module FVATest.Cheats.Clean.Spec --root-module FVATest.Cheats.Clean
 }
+# D124: a crashed kernel's final output line reaches its Kernel replay line + the --json report
+# (lastLine), scrubbed as bundles are. A private toolchain copy whose con-leche prints a fuel-out stop
+# line + exits 3 (con-leche's code for it) + a private fva root whose kernel pins name that stub (fva
+# reads its pins per run from the root 4 levels above its binary); unsandboxed kernels (--no-sandbox:
+# the stub needs the host's /bin/sh)
+crash=$tmp/crash
+mkdir -p "$crash/sysroot" "$crash/root/.lake/build/bin" "$crash/root/trust" \
+	"$crash/root/.cache/canaries/arena/bad/bugs" || exit 2
+cp -a --reflink=auto "$(readlink -f "$(lean --print-prefix)")/." "$crash/sysroot/" || exit 2
+stub=$crash/sysroot/bin/con-leche
+stop="internal error: fuel exhausted: whnfCore [at theorem FVATest.Cheats.Clean.t] ($PWD/x.lean)"
+rm -f "$stub" && printf '#!/bin/sh\necho checking\necho "%s"\necho\nexit 3\n' "$stop" >"$stub" &&
+	chmod +x "$stub" || exit 2
+sum=$(sha256sum "$stub") || exit 2
+awk -F '\t' -v OFS='\t' -v s="${sum%% *}" '$2 == "con-leche" && $3 == "bin/con-leche" {$4 = s; n++}
+	{print} END {exit !n}' trust/kernel-pins.tsv >"$crash/root/trust/kernel-pins.tsv" || exit 2
+cp lean-toolchain lakefile.toml lake-manifest.json "$crash/root/" &&
+	cp trust/oleans.tsv "$crash/root/trust/" && cp "$fva" "$crash/root/.lake/build/bin/fva" &&
+	cp .cache/canaries/arena/bad/bugs/k-rec-conv.ndjson "$crash/root/.cache/canaries/arena/bad/bugs/" ||
+	exit 2
+grep -P '^arena/bad/bugs/k-rec-conv\t' "$set" >"$tmp/crash.tsv" || exit 2
+crashrun=(env PATH="$crash/sysroot/bin:$PATH" FVA_CANARY_CACHE= "$crash/root/.lake/build/bin/fva"
+	trust . --spec-module FVATest.Cheats.Clean.Spec --root-module FVATest.Cheats.Clean --no-sandbox
+	--canary-set "$tmp/crash.tsv" --known "$tmp/empty.tsv")
+# shellcheck disable=SC2329 # run through job
+crash_json() { "${crashrun[@]}" --json 2>/dev/null; }
 # D38: every run is a background job, FVA_TRUST_JOBS at a time (default nproc / 2, at least 1;
 # each a few GB at most), the longest first; every pinned outcome is checked after
 jobs=${FVA_TRUST_JOBS:-$(($(nproc) / 2))}
@@ -184,6 +210,8 @@ job bundle.Clean env FVA_TRUST_BUNDLE="$tmp/bundle.Clean" "$fva" trust . \
 c=$PWD/.cache/canaries/arena
 job live.kernels fvaRecheck/.lake/build/bin/fvaRecheckTest live-kernels "$(lean --print-prefix)" \
 	"$c/good/other/nat-lit-add.ndjson" "$c/bad/bugs/k-rec-conv.ndjson"
+job crash.text "${crashrun[@]}"
+job crash.json crash_json
 wait
 runs=$(find "$tmp" -maxdepth 1 -name '*.sec' | wc -l)
 slowest=$(for f in "$tmp"/*.sec; do printf '%s %s\n' "$(<"$f")" "$(basename "$f" .sec)"; done |
@@ -234,6 +262,19 @@ if [[ ! -f $b/manifest.tsv || ! -f $b/report.txt || ! -f $b/export.sha256 ]] ||
 fi
 if [[ -e $tmp/bundle.Clean ]] || (($(rc bundle.Clean) != 0)); then
 	echo "test-trust: FVA_TRUST_BUNDLE on the passing Clean project → a bundle or rc $(rc bundle.Clean)"
+	fail=1
+fi
+# D124: con-leche's stop line, the project root scrubbed, on its replay line + as its lastLine alone
+scrubbed=${stop/"$PWD"/<root>}
+if (($(rc crash.text) != 1)) || ! grep -qxF "  con-leche (con): crashed (0 s): $scrubbed" "$tmp/crash.text.log"; then
+	echo "test-trust: D124: a crashed con-leche → rc $(rc crash.text) + '$(grep -F '  con-leche (' \
+		"$tmp/crash.text.log")', want rc 1 + its stop line '$scrubbed'"
+	fail=1
+fi
+if (($(rc crash.json) != 1)) || ! jq -e --arg l "$scrubbed" '[.report.replay[] | select(has("lastLine"))] |
+	length == 1 and .[0].kernel == "con-leche" and .[0].lastLine == $l' "$tmp/crash.json.log" >/dev/null; then
+	echo "test-trust: D124: --json → rc $(rc crash.json), replay $(jq -c '.report.replay' \
+		"$tmp/crash.json.log" 2>&1 | head -c 400), want con-leche's lastLine alone"
 	fail=1
 fi
 n=0
