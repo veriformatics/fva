@@ -465,6 +465,29 @@ if ((rc != 0)) || ! grep -qE '^ci-groups +[0-9]+\.[0-9]  ok$' "$d/out"; then
 	echo "test-checks: the stubbed gate copy → rc $rc, want 0 + an ok ci-groups row"
 	fail=1
 fi
+# D129: the gate's watcher — a normal end leaves no process record; a step that removes the gate's
+# logs dir mid-run (its stub sleeps past the watcher's 1-s poll) → rc 2 + the message naming the
+# record, which lists that step
+if compgen -G "$d/.cache/gate-ledger/lost-logs-*" >/dev/null; then
+	echo "test-checks: the stubbed gate copy left a lost-logs record"
+	fail=1
+fi
+cp "$d/scripts/check-json" "$d/json.stub" || exit 2
+cat >"$d/scripts/check-json" <<'EOF'
+#!/bin/sh
+l=$(dirname "$(readlink "/proc/$$/fd/1")")
+while [ -d "$l" ]; do rm -rf "$l"; done
+sleep 3
+EOF
+gate_copy ''
+rc=$?
+rec=$(sed -n 's/^gate: its logs dir .* went missing mid-run .*; processes then: //p' "$d/out")
+[[ -z $rec || $rec == /* ]] || rec=$d/$rec
+if ((rc != 2)) || [[ -z $rec ]] || ! grep -q 'scripts/check-json' "$rec" 2>/dev/null; then
+	echo "test-checks: a step removing the gate's logs dir → rc $rc, want 2 + a process record naming it"
+	fail=1
+fi
+cp "$d/json.stub" "$d/scripts/check-json" || exit 2
 sed '/^run notices /a run extra-a true &\nrun extra-b true &' "$d/gate" >"$d/scripts/gate" && gate_copy ''
 rc=$?
 if ((rc != 1)) || ! grep -q 'step extra-a belongs to no CI group' "$d/out" ||

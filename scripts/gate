@@ -85,13 +85,35 @@ scripts/fetch-corpus >/dev/null || {
 # limit prints its unfinished steps' logs, since this table prints at the end alone); else a temporary
 # one. Unset for the steps: test-checks runs gate copies of its own.
 if [[ -n ${GATE_LOGS:-} ]]; then
-	logs=$GATE_LOGS
+	logs=$GATE_LOGS keep=1
 	mkdir "$logs" || exit 1
 else
-	logs=$(mktemp -d)
-	trap 'rm -rf "$logs"' EXIT
+	logs=$(mktemp -d) keep=0
 fi
 unset GATE_LOGS
+# D129: a fast gate once lost its logs dir mid-run to a process not yet found. A watcher outside this
+# shell's jobs (the bare `wait` below ignores it) records the processes the second the dir goes
+# missing, beside the step ledger; the run then ends rc 2 naming that record.
+lost=${FVA_GATE_LEDGER:-.cache/gate-ledger}/lost-logs-${started//:/}-$$.txt
+mkdir -p "${lost%/*}" || exit 1
+watch=$(
+	(
+		while [[ -d $logs ]]; do sleep 1; done
+		ps -eo pid,ppid,pgid,etimes,args --sort=etimes >"$lost"
+	) >/dev/null 2>&1 &
+	echo $!
+)
+# shellcheck disable=SC2329 # the EXIT trap's handler
+ending() { # the watcher gone before the logs dir goes, so a normal end records nothing
+	local i
+	kill -KILL "$watch" 2>/dev/null
+	for ((i = 0; i < 100; i++)); do
+		kill -0 "$watch" 2>/dev/null || break
+		sleep 0.05
+	done
+	((keep)) || rm -rf "$logs"
+}
+trap ending EXIT
 
 run() { # name cmd... -> logs/name.{out,rc,sec}, when the selected group has the step
 	local name=$1 t0
@@ -209,6 +231,14 @@ if ((! fast)); then
 	run osv-scanner osv-scanner scan source "${lockargs[@]}" &
 fi
 wait
+if [[ ! -d $logs ]]; then
+	for ((i = 0; i < 50; i++)); do
+		[[ -s $lost ]] && break
+		sleep 0.1
+	done
+	echo "gate: its logs dir $logs went missing mid-run (.agent/deferred.md D129); processes then: $lost"
+	exit 2
+fi
 # CI coverage: every step that ran belongs to a group, and gate.yml's matrix lists every group
 if [[ -z $group ]] && ((! fast)); then
 	for rc in "$logs"/*.rc; do
