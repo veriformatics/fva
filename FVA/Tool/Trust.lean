@@ -160,10 +160,10 @@ def boundary : List (String × String) :=
       "semantics, integer + IEEE-754 numerics, the WASI preview1 model, claim forms, " ++
       "certificate relations, the verdict rules (FVA/Spec/**)"),
    ("verified implementation", "the decoder (sound + complete for the profile), the reference " ++
-      "stepper, the optimized machine (each step = reference-stepper steps), the float " ++
-      "operators, instantiation, the validator (validated modules never get stuck), the WASI " ++
-      "host, the verdict function, the certificate checkers (FVA.Self: fva trust on FVA " ++
-      "itself)"),
+      "stepper, the optimized machine (core steps = reference-stepper steps; host calls = " ++
+      "system-relation steps), the float operators, instantiation, the validator (validated " ++
+      "modules never get stuck), the WASI host, the verdict function, the certificate checkers " ++
+      "(FVA.Self: fva trust on FVA itself)"),
    ("trusted glue", "fact collection from the environment, the link and surface checks (a " ++
       "certificate's files included), process orchestration, the external kernels (each " ++
       "canaried)"),
