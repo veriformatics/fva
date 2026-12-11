@@ -124,8 +124,8 @@ mapfile -t -d '' actions < <(git ls-files -co --exclude-standard -z -- '.github/
 
 lean_lane() {
 	# the executables the parallel steps below run (fvatest: test-checks + test-char beside
-	# `lake test`), as gate.yml's build job builds them
-	run build bash -c 'lake --wfail build && lake --wfail build fvatest fvafuzz'
+	# `lake test`) + every root a later step or fvamut builds first (D112), as gate.yml's build job
+	run build scripts/build
 	# the .olean pins (D48): the package files the Mathlib cache delivered
 	run olean-pins scripts/make-olean-pins --check &
 	# the base manifest + line counts: `fvatest base-lines` imports built FVA modules, so after the
