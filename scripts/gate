@@ -194,7 +194,14 @@ fi
 run gitleaks-tree gitleaks dir --no-banner --redact --config .gitleaks.toml . &
 if ((! fast)); then
 	run gitleaks-history gitleaks git --no-banner --redact --config .gitleaks.toml . &
-	run osv-scanner osv-scanner scan source -r --x-exclude .lake --x-exclude .tools --x-exclude .scratch --x-exclude .cache . &
+	# the tree's lockfiles (git's tracked + unignored files, by osv-scanner's lockfile names) named
+	# one by one: its own walk honors the enclosing checkout's .gitignore + `--x-exclude` by path
+	# component, so a worktree under .scratch/ scanned nothing (D99: rc 128, no package sources)
+	mapfile -t -d '' locks < <(git ls-files -co --exclude-standard -z | present |
+		grep -zE '(^|/)(Cargo\.lock|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock|deno\.lock|composer\.lock|Gemfile\.lock|gems\.locked|go\.mod|gradle\.lockfile|buildscript-gradle\.lockfile|verification-metadata\.xml|pom\.xml|mix\.lock|pubspec\.lock|requirements[^/]*\.txt|Pipfile\.lock|poetry\.lock|pdm\.lock|uv\.lock|pylock[^/]*\.toml|renv\.lock|packages\.lock\.json|[^/]*\.deps\.json|packages\.config|conan\.lock|cabal\.project\.freeze|stack\.yaml\.lock|Package\.resolved|Podfile\.lock|rebar\.lock)$')
+	lockargs=()
+	for f in "${locks[@]}"; do lockargs+=(-L "$f"); done
+	run osv-scanner osv-scanner scan source "${lockargs[@]}" &
 fi
 wait
 # CI coverage: every step that ran belongs to a group, and gate.yml's matrix lists every group
