@@ -117,6 +117,8 @@ mapfile -t shells < <(
 		xargs -0 -r awk 'FNR == 1 { if ($0 == "#!/usr/bin/env bash") print FILENAME; nextfile }'
 )
 mapfile -t -d '' workflows < <(git ls-files -co --exclude-standard -z -- '.github/workflows/*.yml' | present)
+# local composite actions (D113: .github/actions/lean): zizmor audits them, actionlint reads workflows
+mapfile -t -d '' actions < <(git ls-files -co --exclude-standard -z -- '.github/actions/*/action.yml' | present)
 
 lean_lane() {
 	# the executables the parallel steps below run (fvatest: test-checks + test-char beside
@@ -190,7 +192,7 @@ run notices scripts/check-notices &
 run closure scripts/check-closure &
 if ((${#workflows[@]})); then
 	run actionlint actionlint "${workflows[@]}" &
-	run zizmor zizmor --offline "${workflows[@]}" &
+	run zizmor zizmor --offline "${workflows[@]}" "${actions[@]}" &
 fi
 run gitleaks-tree gitleaks dir --no-banner --redact --config .gitleaks.toml . &
 if ((! fast)); then
