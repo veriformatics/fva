@@ -2,7 +2,7 @@ import FVATest.Subjects.CppEH.Twin
 import FVA.Proof.Valid.Validator
 import FVA.Proof.Exec.Imports
 import FVA.Proof.Lib.Witness
-import FVA.Proof.Wasi.WfRun
+import FVA.Proof.Wasi.Init
 
 /-! Proof of `r1` (contract U28g F3): the odd chain (`oddCore` over the odd twin, input 1) and the
 even chain (twin 0) carry `SysMust` from each input's final state back to the launch state;
@@ -177,8 +177,9 @@ theorem launches (x : BitVec 32) : ∃ c mem, Launch md "eh" [.i32 x] c mem := b
     have : ∀ id < md.imports.length, (bind md id).isSome = true := by decide +kernel
     exact this id (List.getElem?_eq_some_iff.mp h).1
 
-/-- The fixed process start is a well-formed WASI state (contract U28g Claim, U29a T7). -/
-theorem start_wf : start.Wf := by decide
+/-- The fixed process start is a well-formed WASI state (contract U28g Claim; D89: its inputs pass
+`InitOK`). -/
+theorem start_wf : start.Wf := init_wf (by decide) (by decide) (by decide)
 
 /-- The claim. -/
 theorem r1_proof : r1 := by

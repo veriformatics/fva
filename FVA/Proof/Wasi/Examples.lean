@@ -1,4 +1,4 @@
-import FVA.Proof.Wasi.WfRun
+import FVA.Proof.Wasi.Init
 
 /-!
 # WASI model examples (U29a T5)
@@ -66,8 +66,8 @@ def openAt (σ : State) (path : String) (of : Nat := 0) (rb : Nat := 2 ^ 30 - 1 
 /-- The descriptor number an open stored. -/
 def newFd (r : State × Option Nat × MemInst) : Nat := r.2.2.read 0 4
 
--- the example world is well formed (T7's start: `State.Wf` is decidable)
-example : σ₀.Wf := by decide
+-- the example world is well formed (D89: its inputs pass `InitOK`)
+example : σ₀.Wf := init_wf (by decide) (by decide) (by decide)
 
 -- args/environ: count + Σ(len + 1), NUL-terminated entries (Wf args_sizes_get/args_get;
 -- p1:1190–1233)

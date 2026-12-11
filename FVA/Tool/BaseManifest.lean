@@ -6,7 +6,7 @@ namespace FVA.Tool
 the shared re-check package's library (`fvaRecheck/`). -/
 def baseManifest : List (String × String) := [
   ("FVA.lean",
-    "180ac7256a4c9ac00ec07a999f35fb5403d8299d46e6a2993da37cb55fa5435e"),
+    "81520854e3f7d9c51a31334fde8d437fb8e9e1c5dce792ef60b80ab29a52179f"),
   ("FVA/Cli.lean",
     "e69739e6b08fcfad1b96a1f2ce1d4785d3ba48c43ed9f327de06440c1dced8fd"),
   ("FVA/Explain.lean",
@@ -290,11 +290,13 @@ def baseManifest : List (String × String) := [
   ("FVA/Proof/Wasi/Canonical.lean",
     "af315a15cb2fa940122b430b7437a23388d2e66c01fd543d753975677a1888d3"),
   ("FVA/Proof/Wasi/Examples.lean",
-    "ecba906fe600f8ab18d36c25bb4982de3de08495b329823638939170fe367590"),
+    "d053e83e98d7ebac27177331289200b9ed68e39913d1bca1fb22e4366dd40d93"),
   ("FVA/Proof/Wasi/Exit.lean",
     "16f0621a45704666b7fb928af81c72ad0b70818fc487c5869771e04db461948f"),
   ("FVA/Proof/Wasi/Host.lean",
     "c924dd75dd0946f1eea79c91d0f6c55750da563ab4796b388502ac196d18809c"),
+  ("FVA/Proof/Wasi/Init.lean",
+    "8992831ddb3faa42c8f3770df3a58c786f764b8f267e78be28ccb1d26461a0f1"),
   ("FVA/Proof/Wasi/Launch.lean",
     "3f9746a386f4a39b58b9cd1659baf6c5e6e3d10b68ef198bb7dabcb19a0bba72"),
   ("FVA/Proof/Wasi/Policy.lean",
