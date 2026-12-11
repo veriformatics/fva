@@ -31,7 +31,8 @@ unset RUSTFLAGS RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER
 (cd "$stage" && cargo build --release --locked --target wasm32-unknown-unknown)
 w=$stage/target/wasm32-unknown-unknown/release/fva_runorm.wasm
 wasm-tools validate --features=wasm2,-simd "$w"
-if wasm-tools print "$w" | grep -q '(import '; then
+printed=$(wasm-tools print "$w")
+if grep -q '(import ' <<<"$printed"; then
 	echo 'build-runorm: unexpected imports' >&2
 	exit 1
 fi

@@ -137,7 +137,8 @@ mode_off() {
 		>"$record/U41.off.plain" 2>"$record/U41.off.stderr"
 	rc=$?
 	((rc == 0)) || return 1
-	grep -A 10 '^Kernel replay' "$record/U41.off.plain" | grep -Eq '(^|[^[:alnum:]])off([^[:alnum:]]|$)|unsandboxed|no.sandbox'
+	grep -Eq '(^|[^[:alnum:]])off([^[:alnum:]]|$)|unsandboxed|no.sandbox' \
+		<<<"$(grep -A 10 '^Kernel replay' "$record/U41.off.plain")"
 }
 check U41.C11-off-mode 0 mode_off
 no_json_verdict() {

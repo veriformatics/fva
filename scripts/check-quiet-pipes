@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# D134: a pipe into a reader that stops at its first match (grep -q/--quiet/--silent; egrep, fgrep,
+# rg alike) fails or hides a match at random under pipefail: the reader's early exit ends the
+# writer with EPIPE or SIGPIPE, and pipefail reports the writer's status. Every bash file counts:
+# a sourced group file inherits its runner's pipefail. FILE… = the bash files (scripts/gate passes
+# its shell list); rc 1 names each site, rc 2 = no file or one it cannot read. The fix: the reader
+# reads a variable, file or here-string (grep -q P <<<"$text").
+set -uo pipefail
+(($#)) || {
+	echo "check-quiet-pipes: no files"
+	exit 2
+}
+for f in "$@"; do
+	[[ -r $f ]] || {
+		echo "check-quiet-pipes: cannot read $f"
+		exit 2
+	}
+done
+# shellcheck disable=SC2016 # awk's own fields
+hits=$(awk '
+	function flush() {
+		if (buf ~ /(^|[^|])\|&?[ \t]*(grep|egrep|fgrep|rg)([ \t]+[^|;&)]*)?[ \t](-[A-Za-z]*q[A-Za-z]*|--quiet|--silent)([ \t;)]|$)/)
+			printf "%s:%d: %s\n", FILENAME, start, buf
+		buf = ""
+	}
+	FNR == 1 { buf = "" }
+	buf == "" && /^[ \t]*#/ { next }
+	{
+		if (buf == "") start = FNR
+		line = $0
+		sub(/^[ \t]+/, "", line)
+		buf = buf (buf == "" ? "" : " ") line
+		if (line !~ /(\||\\|&&)[ \t]*$/) flush()
+	}
+' "$@") || exit 2
+[[ -z $hits ]] && exit 0
+echo "check-quiet-pipes: a pipe into an early-exiting reader (read a variable, file or here-string):"
+echo "$hits"
+exit 1

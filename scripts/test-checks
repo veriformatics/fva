@@ -709,6 +709,33 @@ if ! (cd "$d" && scripts/check-json) >/dev/null; then
 fi
 printf 'def x := Json.parse "1"\n' >"$d/FVA/Tool/X.lean"
 expect_fail "Json.parse outside FVA/Json.lean" "$d" scripts/check-json
+# check-quiet-pipes (D134): a pipe into grep -q/--quiet/--silent (one line, |&, continued) fails,
+# naming each site; a here-string, an || chain, a comment and grep -c pass; no file → rc 2 (the
+# planted lines print their pipe through %s: this file is a gate input of the check too)
+d=$tmp/quiet-pipes && mkdir -p "$d" || exit 2
+printf 'x %s grep -q y\nx %s& grep -Eq y\nx %s rg --quiet y\nx %s\n\tgrep -qxF y\n' '|' '|' '|' '|' >"$d/bad" || exit 2
+cat >"$d/good" <<'EOF' || exit 2
+grep -q y <<<"$v"
+a || grep -q y f
+# x | grep -q y
+x | grep -c y
+EOF
+out=$(scripts/check-quiet-pipes "$d/bad" "$d/good")
+rc=$?
+if ((rc != 1)) || [[ $(grep -c "^$d/bad:[1-4]: " <<<"$out") != 4 ]] || grep -q "^$d/good:" <<<"$out"; then
+	echo "test-checks: check-quiet-pipes over 4 planted pipes + 4 clean lines → rc $rc: $out"
+	fail=1
+fi
+if ! scripts/check-quiet-pipes "$d/good" >/dev/null; then
+	echo "test-checks: check-quiet-pipes failed the clean lines"
+	fail=1
+fi
+scripts/check-quiet-pipes "$d/absent" >/dev/null
+rc=$?
+if ((rc != 2)); then
+	echo "test-checks: check-quiet-pipes over a missing file → rc $rc, want 2"
+	fail=1
+fi
 # check-closure (D110): an FVA/** module outside the import closure of fvamut's build roots fails,
 # naming it (rc 1); the closed tree passes (header imports after a block comment + `public`)
 d=$tmp/closure && mkdir -p "$d/scripts" "$d/FVA" "$d/FVATest/Mutate" && cp scripts/check-closure "$d/scripts/" &&
@@ -997,8 +1024,7 @@ ci_roots() { # workflow → rc 0 | 1
 	sandbox=$(grep -n 'name: Sandbox$' "$wf" | cut -d: -f1)
 	gate=$(grep -n 'name: Gate$' "$wf" | cut -d: -f1)
 	((keys >= 2 && both == 2 * keys)) && [[ -n $sandbox && -n $gate ]] && ((sandbox < gate)) &&
-		! awk '/^  build:/ {b = 1; next} /^  [a-z]/ {b = 0} b && /lake test|check-recheck|scripts\/gate/' \
-			"$wf" | grep -q .
+		[[ -z $(awk '/^  build:/ {b = 1; next} /^  [a-z]/ {b = 0} b && /lake test|check-recheck|scripts\/gate/' "$wf") ]]
 }
 if ! ci_roots .github/workflows/gate.yml; then
 	echo "test-checks: U41.ci-cache-roots: gate.yml's build cache, Sandbox step or build job"

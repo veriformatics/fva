@@ -101,10 +101,12 @@ suite_check() {
 	fi
 	((${#rows[@]})) || return 0
 	total=$((total + ${#rows[@]}))
+	# the IDs as one text: a pipe into grep -q under pipefail can end printf with EPIPE (D134)
+	printf -v listed '%s\n' "${rows[@]}"
 	# the D28 group builds its fixtures with the pinned wasi-sdk (FVATest/Accept/LWR/wasi/build):
 	# fetched here when absent, as CppEH's build fetches its own (a CI lean job has none)
 	if [[ -z ${WASI_SDK_PATH:-} && ! -e .tools/wasi-sdk/.pin-34.0 ]] &&
-		printf '%s\n' "${rows[@]}" | grep -q '^D28\.'; then
+		grep -q '^D28\.' <<<"$listed"; then
 		scripts/fetch-bench-tools wasi-sdk >&2 || {
 			echo "test-accept: fetching wasi-sdk 34.0 failed"
 			return 2
@@ -114,7 +116,7 @@ suite_check() {
 	# merged; tester-11's U41 checks: fva trust on the Clean cheat with the lean4#15704 canary) read
 	# the pinned canary files (FVA/Trust/Canary.lean: a missing file = undecided ⇒ FAIL), and a CI
 	# accept job starts without them (test-trust + test-subjects fetch their own)
-	if printf '%s\n' "${rows[@]}" | grep -Eq '^(D29\.cpp-trust-|D28\.bustools|D51\.java-all-input|U41\.)'; then
+	if grep -Eq '^(D29\.cpp-trust-|D28\.bustools|D51\.java-all-input|U41\.)' <<<"$listed"; then
 		scripts/fetch-canaries >&2 || {
 			echo "test-accept: scripts/fetch-canaries failed"
 			return 2
@@ -123,7 +125,7 @@ suite_check() {
 	# tester-11's U41 checks run fva trust + explain on FVATest.Cheats.Clean + FVATest.Examples.Toy: fva
 	# never builds an in-package root, and no accept-recheck job has them (test-trust builds them in
 	# its own job; run 48587848059: 9 checks "cannot import … (built?)", rc 2)
-	if printf '%s\n' "${rows[@]}" | grep -q '^U41\.'; then
+	if grep -q '^U41\.' <<<"$listed"; then
 		lake build FVATest.Cheats.Clean FVATest.Examples.Toy >"$out" 2>&1 || {
 			tail -20 "$out"
 			echo "test-accept: building tester-11's U41 fixture roots failed"

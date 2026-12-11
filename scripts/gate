@@ -18,7 +18,7 @@ declare -A groups=(
 	[consumers]="consumers"
 	[init]="build init"
 	[subjects]="build subjects"
-	[static]="format-lean shellcheck shfmt spec-lint scope json notices closure actionlint zizmor gitleaks-tree gitleaks-history osv-scanner"
+	[static]="format-lean shellcheck shfmt quiet-pipes spec-lint scope json notices closure actionlint zizmor gitleaks-tree gitleaks-history osv-scanner"
 )
 # the subjects step = CI jobs subjects-1..N, each one shard of scripts/test-subjects (its map assigns
 # each subject directory); the accept-recheck step = CI jobs accept-recheck-1..M, each one shard of
@@ -208,6 +208,7 @@ lean_lane &
 run format-lean scripts/check-format &
 run shellcheck shellcheck -x "${shells[@]}" &
 run shfmt shfmt -d "${shells[@]}" &
+run quiet-pipes scripts/check-quiet-pipes "${shells[@]}" &
 run spec-lint .agent/spec-lint &
 run pins scripts/check-pins &
 run scope scripts/check-scope &

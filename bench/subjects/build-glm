@@ -26,7 +26,8 @@ tar -xzf "$root/.cache/bench/downloads/glm/glm-1.0.3.tar.gz" -C "$stage"
 	-Wl,--no-entry -Wl,--strip-all -Wl,--export=iround \
 	"$root/bench/subjects/glm-shim/iround.cpp" -o "$stage/glm-iround.wasm"
 wasm-tools validate --features=wasm2,-simd "$stage/glm-iround.wasm"
-if wasm-tools print "$stage/glm-iround.wasm" | grep -q '(import '; then
+printed=$(wasm-tools print "$stage/glm-iround.wasm")
+if grep -q '(import ' <<<"$printed"; then
 	echo 'build-glm: unexpected imports' >&2
 	exit 1
 fi
