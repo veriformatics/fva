@@ -160,7 +160,7 @@ record() {
 		"$(sha256sum "$b/stdout" | cut -d' ' -f1)" \
 		"$(sha256sum "$b/stderr" | cut -d' ' -f1)" \
 		"$(sha256sum "$b/actual.layout" | cut -d' ' -f1)" \
-		"$(sha256sum "$b/actual.files" | cut -d' ' -f1)" >>"$run/captures.tsv"
+		"$(sha256sum "$b/actual.files" | cut -d' ' -f1)" >"$b/capture"
 }
 identity() {
 	local item=$1 work=$2 target=$3 path inode
@@ -327,19 +327,48 @@ run_one() {
 	fi
 	printf 'PASS %s (%s; rc=%s)\n' "$id" "$basis" "$rc"
 }
-passed=0 failed=0 excluded=0 setup=0
-: >"$run/captures.tsv"
+# Cases run side by side (FVA_RUN_JOBS, default nproc): each on its own fixture + bundle dir
+# under $run/<id>, its lines + rc + capture kept apart and reported in case order (D90: one at a
+# time the harness, not fva, cost ≈ 215 s)
+jobs=${FVA_RUN_JOBS:-$(nproc)}
+[[ $jobs =~ ^[1-9][0-9]*$ ]] || fail_setup "FVA_RUN_JOBS must be a positive integer: $jobs"
+res=$run/.results
+mkdir -p "$res" || fail_setup 'cannot create results directory'
+order=() running=0
 while IFS= read -r item; do
 	id=$(jq -r '.id' <<<"$item")
 	basis=$(jq -r '.basis' <<<"$item")
 	if [[ -n $selected && $id != "$selected" ]]; then continue; fi
 	if [[ $engine == wasmtime && $basis == departure:* ]]; then
+		order+=("-$id $basis")
+		continue
+	fi
+	order+=("+$id")
+	if ((running >= jobs)); then
+		wait -n
+		((running -= 1))
+	fi
+	{
+		run_one "$item" >"$res/$id.out" 2>"$res/$id.err"
+		echo $? >"$res/$id.rc"
+	} &
+	((running += 1))
+done < <(jq -c '.cases[]' "$cases")
+wait
+passed=0 failed=0 excluded=0 setup=0
+: >"$run/captures.tsv"
+for entry in "${order[@]}"; do
+	if [[ $entry == -* ]]; then
+		read -r id basis <<<"${entry#-}"
 		printf 'DEPARTURE %s (%s; fva-only)\n' "$id" "$basis"
 		((excluded += 1))
 		continue
 	fi
-	run_one "$item"
-	rc=$?
+	id=${entry#+}
+	cat "$res/$id.out"
+	cat "$res/$id.err" >&2
+	[[ -f $run/$id/capture ]] && cat "$run/$id/capture" >>"$run/captures.tsv"
+	rc=$(cat "$res/$id.rc" 2>/dev/null) || rc=2
 	case $rc in
 	0) ((passed += 1)) ;;
 	1) ((failed += 1)) ;;
@@ -348,7 +377,7 @@ while IFS= read -r item; do
 		((setup += 1))
 		;;
 	esac
-done < <(jq -c '.cases[]' "$cases")
+done
 printf 'wasi-run %s: %s pass / %s fail / %s setup / %s declared departures\n' "$engine" "$passed" "$failed" "$setup" "$excluded"
 printf 'captures: %s\n' "$run/captures.tsv"
 if ((setup)); then exit 2; fi
