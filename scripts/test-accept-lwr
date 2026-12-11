@@ -314,16 +314,20 @@ if selected D29; then
 	for stem in return trap; do
 		runner_case "D29.assert-exception-$stem" "$fixtures/planted/d29-exception-$stem.wast" reject
 	done
-	# The child shell expands $1.
+	# the official scripts = scripts/fetch-corpus's pinned copies (D93: never vendored), each byte
+	# hash = its official/SHA256SUMS row
+	official=$root/.cache/corpus/testsuite
+	# The child shell expands $1 + $2.
 	# shellcheck disable=SC2016
-	run D29.official-source-pins bash -c 'cd "$1" && sha256sum --quiet -c SHA256SUMS' _ "$fixtures/official"
+	run D29.official-source-pins bash -c 'scripts/fetch-corpus >/dev/null && cd "$1" && sha256sum --quiet -c "$2"' \
+		_ "$official" "$fixtures/official/SHA256SUMS"
 	if ((last_rc)); then
 		fail D29.official-source-pins 'official source bytes differ from the pinned revision'
 		infra=1
 	else pass D29.official-source-pins; fi
 	for name in tag throw throw_ref try_table return_call return_call_indirect return_call_ref \
 		call_ref br_on_null br_on_non_null ref_as_non_null local_init; do
-		runner_case "D29.official-$name" "$fixtures/official/$name.wast" pass official
+		runner_case "D29.official-$name" "$official/$name.wast" pass official
 	done
 fi
 
