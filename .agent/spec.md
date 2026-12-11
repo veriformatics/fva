@@ -106,6 +106,7 @@ FVA also uses fvapi, our formal verification API, when the private fvapi library
 
 ## Tasks
 
+- [ ] Queue (MAINTAIN Queue body): every `.agent/deferred.md` row closed by its acceptance in its own commit | owed by the user | waiting on its trigger | routed, full gate (CI) green on a clean tree at the closing commit. Order: unkeyed rows first in rank order (one CI-gated commit each), then the FVA-source rows (D124, D125, D126, D89) stacked with their mutation updates in one reserved proof-host window beside D132, then one batched `AskUserQuestion` (routes D81 + D108, explain host, D130 + D131 owners), then the route. MAIN checklist = `.scratch/queue/plan.md`.
 - See `.agent/deferred.md` for the deferral queue.
 
 ## Phase
