@@ -315,6 +315,51 @@ theorem must_of_walk_final {H : HostSem} {Q : Outcome → Prop} {k : Nat} {c c' 
       seqThrow (.i64 (BitVec.ofNat 64 n) :: vs) rest := by
   have : n < 18446744073709551616 := h
   rw [seqThrow]; simp [toVal, Nat.blt_eq, this]
+-- float constants (D125: a wasi-sdk -O2 float function's blocks start `f32.const`/`f64.const`)
+@[wasm_step] theorem seq_cons_f32 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
+    (rest : List AInstr) (h : n < 2 ^ 32) :
+    seq s f vs (.plain (.fconst .w32 n) :: rest) =
+      seq s f (.f32 (BitVec.ofNat 32 n) :: vs) rest := by
+  have : n < 4294967296 := h
+  rw [seq]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seq_cons_f64 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
+    (rest : List AInstr) (h : n < 2 ^ 64) :
+    seq s f vs (.plain (.fconst .w64 n) :: rest) =
+      seq s f (.f64 (BitVec.ofNat 64 n) :: vs) rest := by
+  have : n < 18446744073709551616 := h
+  rw [seq]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqUnique_cons_f32 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
+    (rest : List AInstr) (h : n < 2 ^ 32) :
+    seqUnique false s f vs (.plain (.fconst .w32 n) :: rest) =
+      seqUnique false s f (.f32 (BitVec.ofNat 32 n) :: vs) rest := by
+  have : n < 4294967296 := h
+  rw [seqUnique]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqUnique_cons_f64 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
+    (rest : List AInstr) (h : n < 2 ^ 64) :
+    seqUnique false s f vs (.plain (.fconst .w64 n) :: rest) =
+      seqUnique false s f (.f64 (BitVec.ofNat 64 n) :: vs) rest := by
+  have : n < 18446744073709551616 := h
+  rw [seqUnique]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqTraps_cons_f32 (n : Nat) (rest : List AInstr) (h : n < 2 ^ 32) :
+    seqTraps (.plain (.fconst .w32 n) :: rest) = seqTraps rest := by
+  have : n < 4294967296 := h
+  rw [seqTraps]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqTraps_cons_f64 (n : Nat) (rest : List AInstr) (h : n < 2 ^ 64) :
+    seqTraps (.plain (.fconst .w64 n) :: rest) = seqTraps rest := by
+  have : n < 18446744073709551616 := h
+  rw [seqTraps]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqThrow_cons_f32 (vs : List Val) (n : Nat) (rest : List AInstr)
+    (h : n < 2 ^ 32) :
+    seqThrow vs (.plain (.fconst .w32 n) :: rest) =
+      seqThrow (.f32 (BitVec.ofNat 32 n) :: vs) rest := by
+  have : n < 4294967296 := h
+  rw [seqThrow]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqThrow_cons_f64 (vs : List Val) (n : Nat) (rest : List AInstr)
+    (h : n < 2 ^ 64) :
+    seqThrow vs (.plain (.fconst .w64 n) :: rest) =
+      seqThrow (.f64 (BitVec.ofNat 64 n) :: vs) rest := by
+  have : n < 18446744073709551616 := h
+  rw [seqThrow]; simp [toVal, Nat.blt_eq, this]
 
 -- the non-value cases of the mutual walkers, likewise propositional
 @[wasm_step] theorem atUnique_label (s : Store) (f : Frame) (vs : List Val) (n : Nat)
