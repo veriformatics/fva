@@ -57,6 +57,26 @@ d=$(fresh fixture) && echo 'leanprover/lean4:v4.0.0' >"$d/FVATest/Mutate/fixture
 	expect_fail "mutation fixture toolchain drift" "$d" scripts/check-pins
 d=$(fresh init-rev) && sed -i 's/rev = \\"v/rev = \\"v9/' "$d/FVA/Tool/Init.lean" &&
 	expect_fail "fva init's Mathlib rev drift" "$d" scripts/check-pins
+# D91: spec-lint (gate step spec-lint) over throwaway copies of .agent/spec.md — a malformed Tasks
+# row, alone and between two indented lines that open with inline code (not fences) → rc 1, the copy
+# unchanged → rc 0, a missing file → rc 2
+spec_lint() { # label want-rc file
+	.agent/spec-lint "$3" >/dev/null 2>&1
+	local rc=$?
+	if ((rc != $2)); then
+		echo "test-checks: spec-lint over $1 → rc $rc, want $2"
+		fail=1
+	fi
+}
+d=$tmp/spec-lint && mkdir -p "$d" && cp .agent/spec.md "$d/clean.md" || exit 2
+spec_lint 'an unchanged copy' 0 "$d/clean.md"
+awk '{ print } /^## Tasks$/ { print "- a malformed Tasks row" }' .agent/spec.md >"$d/row.md"
+spec_lint 'a malformed Tasks row' 1 "$d/row.md"
+# shellcheck disable=SC2016 # the backticks are the planted Markdown
+awk '{ print } /^## Tasks$/ { print "  ```x``` a"; print "- a malformed Tasks row"; print "  ```y``` b" }' \
+	.agent/spec.md >"$d/inline.md"
+spec_lint 'a malformed Tasks row between inline-code lines' 1 "$d/inline.md"
+spec_lint 'a missing file' 2 "$d/absent.md"
 # scripts/bump-toolchain through its driver (stub lean + lake + generators): the script → rc 0;
 # without its preflight (a stale lean reaches lake), without its Init.lean swap (a pin left behind) or
 # with Init.lean's rev read from the lakefile (Renovate's PR has moved the lakefile alone) → rc 1
