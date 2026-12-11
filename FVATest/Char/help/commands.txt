@@ -10,3 +10,4 @@ blob
 certify
 call
 run
+checkpoint

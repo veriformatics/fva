@@ -11,7 +11,7 @@ Implementation bodies stay unread.
 | Surface | Pinned items | Verification |
 | --- | --- | --- |
 | Official scripts | 121 scripts; 28,969 command rows | PASS, rc 0; all command tallies agree with runner summaries |
-| CLI help | 12 invocations; stdout + stderr + exit status | Byte-exact; `help --help` returns 2, the other 11 return 0 |
+| CLI help | 14 invocations (`fva help` + each listed command's `--help`); stdout + stderr + exit status | Byte-exact; `help --help` returns 2, the other 13 return 0 |
 | Wasm lifts | 27 files (tracked + placed by `scripts/fetch-subjects`); namespace `CharLift` | Each returns 0 with a SHA-256-pinned module |
 | Comparator + trace-join controls | 16 cases, including skip reason classes and a direct same-line runner fixture | PASS |
 | Wall time | Full comparison 53 s on the proof host (D83) | Every script, help call and lift executes afresh |
