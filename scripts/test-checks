@@ -123,6 +123,24 @@ rk_case "no remote" 2 "$(rk remote true)" "$tmp/no-such-remote"
 rk_case "stale source key" 1 "$(rk key 'echo "-- x" >>FvaRecheck/Run.lean')"
 rk_case "runtime module off the key list" 1 "$(rk unlisted 'printf "def x : Nat := 0\n" >FvaRecheck/Extra.lean &&
 	echo "import FvaRecheck.Extra" >>FvaRecheck.lean && { ../scripts/make-recheck-key || true; }')"
+# D129: make-recheck-key looks each module up in its list; its old `printf … | grep -qxF` under
+# pipefail failed a listed module whenever grep exited before printf finished writing (EPIPE: CI's
+# rk flakes, "FvaRecheck/Policy.lean is a library module outside the key's list"). A list far past
+# grep's buffer + the pipe's (≈ 290 KB of listed names) makes that early exit certain; the listed
+# copy must pass
+d=$tmp/rk-pipe && mkdir -p "$d/scripts" && cp scripts/make-recheck-key "$d/scripts/" &&
+	cp -r fvaRecheck/FvaRecheck fvaRecheck/FvaRecheck.lean "$d/" || exit 2
+mkdir "$d/fvaRecheck" && mv "$d/FvaRecheck" "$d/FvaRecheck.lean" "$d/fvaRecheck/" || exit 2
+pad=$(printf 'p%.0s' {1..230})
+for i in {1..1200}; do
+	: >"$d/fvaRecheck/FvaRecheck/Pad$i$pad.lean"
+	printf 'sources+=(FvaRecheck/Pad%s%s.lean)\n' "$i" "$pad"
+done >"$d/pad.sh"
+sed -i "/^excluded=/e cat $d/pad.sh" "$d/scripts/make-recheck-key" || exit 2
+if ! (cd "$d" && scripts/make-recheck-key && scripts/make-recheck-key --check) >"$d/out" 2>&1; then
+	echo "test-checks: make-recheck-key over a long listed copy: $(head -2 "$d/out" | tr '\n' ' ')"
+	fail=1
+fi
 rkr() { # name record-jq-filter lock-jq-filter [shell edit in the copy, before the record commit]
 	local d c tree tc gitc=(git -c user.name=t -c user.email=t@t)
 	d=$(rk "r-$1" true annotated) || exit 2

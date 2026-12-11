@@ -24,10 +24,14 @@ for f in "${sources[@]}"; do
 		exit 2
 	}
 done
+# a lookup, never `printf … | grep -q`: under pipefail grep's early exit can end printf with EPIPE
+# and fail a listed module (D129: CI's test-checks rk cases, "Policy.lean … outside the key's list")
+declare -A listed
+for f in "${sources[@]}"; do listed[$f]=1; done
 bad=0
 while IFS= read -r f; do
 	[[ $f =~ $excluded ]] && continue
-	printf '%s\n' "${sources[@]}" | grep -qxF "$f" || {
+	[[ -n ${listed[$f]:-} ]] || {
 		echo "make-recheck-key: $f is a library module outside the key's list"
 		bad=1
 	}
