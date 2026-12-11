@@ -1,0 +1,41 @@
+Usage: fva checkpoint <file.wasm> <dir> --ns <Name> --lifted <Module> [options]
+       [-- <arguments>...]
+
+Run a WASI command as fva run does, and write Lean modules that prove what this run
+does. A claim about the command uses them in its proof. The modules go in <dir>, and
+the path of <dir> from the project root gives their module names. The file
+checkpoints.tsv in <dir> records the run and the sha256 of each module. The kernel
+checks every equation in the modules, so lake build fails when a module is wrong. The
+program gets the arguments after --, with the file name of the module as argument 0.
+The clocks read 0. Standard input is empty unless you give --stdin.
+
+Options:
+  --ns NAME             Put the generated declarations in namespace NAME.
+  --lifted MODULE       The module that fva lift wrote for this .wasm file.
+  --lifted-ns NAME      The namespace of that module (default: MODULE).
+  --dir HOST[::GUEST]   Give the program a directory, as for fva run.
+  --env NAME=VALUE      Add an environment variable, as for fva run.
+  --stdin FILE          Give the program the bytes of FILE as standard input.
+  --leaf N              Cut the run every N machine steps (default 1000), and before
+                        and after each WASI call.
+  --batch N             Put N segments in each module (default 10).
+  --fuel N              Stop with an error after N machine steps (default
+                        1000000000).
+  --check               Write nothing: run again and compare with <dir>/checkpoints.tsv.
+  --window K N          Write only segments K to K+N-1 as one self-contained module
+                        (Window.lean, its first state printed in full), with a digest
+                        of the state at each cut.
+  --census FILE         Also write each segment's run features to FILE (memory size,
+                        call depth, highest address, bulk bytes, WASI calls).
+  --random HEX          Give these bytes to every random_get call. For measurement runs:
+                        a claim must cover every random value, which FVA does not prove
+                        yet.
+
+The modules prove NAME.inst_eq (the module instantiates), NAME.launches (the command
+launches at _start), NAME.run_eq (the run from the world NAME.start stops in the state
+NAME.final) and NAME.valid (the module is valid). Prove a claim with launch_sysMust and
+these theorems; facts about NAME.final follow by decide +kernel.
+
+Exit status: 0 when the modules are written (with --check: when they match), 1 when
+--check finds a difference, 2 for a usage error or a run that FVA cannot finish (the
+message names the cause).

@@ -206,7 +206,7 @@ capture_help() {
 capture_help help help
 rc=$?
 ((rc == 0)) || exit "$rc"
-awk '/^Commands:/ {active=1; next} active && /^  [a-z][a-z-]* +/ {print $1}' \
+awk '/^Commands:/ {active=1; next} active && /^  [a-z][a-z-]*( |$)/ {print $1}' \
 	"$work/actual/help/help.stdout" >"$work/actual/help/commands.txt"
 [[ -s $work/actual/help/commands.txt ]] || {
 	echo 'test-char: no advertised commands' >&2
