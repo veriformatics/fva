@@ -12,7 +12,7 @@ Purpose: D29's C++ example (Decisions: C++ example, user ruling: all inputs): fo
 - Kernel limits met before: a symbolic `i32` stalls kernel evaluation of the reference stepper at `Ref.toVal`'s `n < 2^32` test (U28d `caughtParam`); a symbolic byte in a 64-byte machine leaf stalls the next read or write of that leaf's other bytes (U27 T6) ⇒ no all-input run by evaluation alone. Feasibility (not a bound): `okFor Lifted.module 1 = true` — instantiation + the whole odd `sysRun` with a stub host, no decode — 34 s, 4.3 GB (U28f E7).
 
 ## Claim (`FVATest/Subjects/CppEH/Spec.lean`; tester-1's non-binding `Returns` draft replaced)
-- `start : State := State.init [ascii "eh.wasm"] [] [] [] [0, 0, 0, 0]` — argument `eh.wasm`, empty environment, no stdin, no preopens, clocks 0; `start_wf : start.Wf` by `decide` (U29a T7).
+- `start : State := State.init [ascii "eh.wasm"] [] [] [] [0, 0, 0, 0]` — argument `eh.wasm`, empty environment, no stdin, no preopens, clocks 0; `start_wf : start.Wf` by `init_wf` (U29a T7, D89).
 - `@[fva_claim] def r1 : Prop := ∀ x : BitVec 32, (∃ c mem, Launch Lifted.module "eh" [.i32 x] c mem) ∧ ∀ c mem, Launch Lifted.module "eh" [.i32 x] c mem → SysMust ((world Lifted.module mem).restrict (E Lifted.module mem)) true (fun o => ∃ τ s, o = .returned τ s [.i32 (if x.toNat % 2 = 0 then x + 1 else x ^^^ 0xa5a5a5a5)]) (start, c)`.
 - Docstring scope: one start world (empty environment, fresh instance), every modeled execution under `E`, fitting growth, every `x`; the stock runtime unchanged; not wasmtime. The throw → catch = path evidence (E1's path lemma), not part of `r1`'s statement.
 - Existence by `launch_of_instantiateU` (independent of the run); every launch by `launch_canonical` inside `launch_sysMust`'s route.

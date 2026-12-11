@@ -3,7 +3,7 @@ import FVA.Proof.Lib.Witness
 import FVA.Proof.Wasi.Canonical
 import FVA.Proof.Valid.Validator
 import FVA.Proof.Exec.Imports
-import FVA.Proof.Wasi.WfRun
+import FVA.Proof.Wasi.Init
 
 /-! Proof of `countsGC`: the module instantiates on the machine (`instantiateU`), the whole process
 run from `start` — 1,655 steps, five of them host calls (`path_open`, two `fd_read`, `fd_write`,
@@ -14,8 +14,8 @@ namespace Subjects.WasiGc
 
 open FVA.Wasm FVA.Wasm.Exec FVA.Wasm.Exec.Machine FVA.Wasi
 
-/-- The start world is well formed (U29a T7: every initial world a claim starts from is checked). -/
-theorem start_wf : start.Wf := by decide
+/-- The start world is well formed (D89: its inputs pass `InitOK`). -/
+theorem start_wf : start.Wf := init_wf (by decide) (by decide) (by decide)
 
 theorem instU :
     (instantiateU 100 (hostMStore Lifted.module) Lifted.module (hostImports Lifted.module)).isSome =
