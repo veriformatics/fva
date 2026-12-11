@@ -315,6 +315,51 @@ theorem must_of_walk_final {H : HostSem} {Q : Outcome → Prop} {k : Nat} {c c' 
       seqThrow (.i64 (BitVec.ofNat 64 n) :: vs) rest := by
   have : n < 18446744073709551616 := h
   rw [seqThrow]; simp [toVal, Nat.blt_eq, this]
+-- float constants (D125: a wasi-sdk -O2 float function's blocks start `f32.const`/`f64.const`)
+@[wasm_step] theorem seq_cons_f32 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
+    (rest : List AInstr) (h : n < 2 ^ 32) :
+    seq s f vs (.plain (.fconst .w32 n) :: rest) =
+      seq s f (.f32 (BitVec.ofNat 32 n) :: vs) rest := by
+  have : n < 4294967296 := h
+  rw [seq]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seq_cons_f64 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
+    (rest : List AInstr) (h : n < 2 ^ 64) :
+    seq s f vs (.plain (.fconst .w64 n) :: rest) =
+      seq s f (.f64 (BitVec.ofNat 64 n) :: vs) rest := by
+  have : n < 18446744073709551616 := h
+  rw [seq]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqUnique_cons_f32 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
+    (rest : List AInstr) (h : n < 2 ^ 32) :
+    seqUnique false s f vs (.plain (.fconst .w32 n) :: rest) =
+      seqUnique false s f (.f32 (BitVec.ofNat 32 n) :: vs) rest := by
+  have : n < 4294967296 := h
+  rw [seqUnique]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqUnique_cons_f64 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
+    (rest : List AInstr) (h : n < 2 ^ 64) :
+    seqUnique false s f vs (.plain (.fconst .w64 n) :: rest) =
+      seqUnique false s f (.f64 (BitVec.ofNat 64 n) :: vs) rest := by
+  have : n < 18446744073709551616 := h
+  rw [seqUnique]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqTraps_cons_f32 (n : Nat) (rest : List AInstr) (h : n < 2 ^ 32) :
+    seqTraps (.plain (.fconst .w32 n) :: rest) = seqTraps rest := by
+  have : n < 4294967296 := h
+  rw [seqTraps]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqTraps_cons_f64 (n : Nat) (rest : List AInstr) (h : n < 2 ^ 64) :
+    seqTraps (.plain (.fconst .w64 n) :: rest) = seqTraps rest := by
+  have : n < 18446744073709551616 := h
+  rw [seqTraps]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqThrow_cons_f32 (vs : List Val) (n : Nat) (rest : List AInstr)
+    (h : n < 2 ^ 32) :
+    seqThrow vs (.plain (.fconst .w32 n) :: rest) =
+      seqThrow (.f32 (BitVec.ofNat 32 n) :: vs) rest := by
+  have : n < 4294967296 := h
+  rw [seqThrow]; simp [toVal, Nat.blt_eq, this]
+@[wasm_step] theorem seqThrow_cons_f64 (vs : List Val) (n : Nat) (rest : List AInstr)
+    (h : n < 2 ^ 64) :
+    seqThrow vs (.plain (.fconst .w64 n) :: rest) =
+      seqThrow (.f64 (BitVec.ofNat 64 n) :: vs) rest := by
+  have : n < 18446744073709551616 := h
+  rw [seqThrow]; simp [toVal, Nat.blt_eq, this]
 
 -- the non-value cases of the mutual walkers, likewise propositional
 @[wasm_step] theorem atUnique_label (s : Store) (f : Frame) (vs : List Val) (n : Nat)
@@ -636,7 +681,8 @@ open Lean Meta Elab Tactic in
 /-- One unique reference step on a goal `Must H Q ⟨s, f, l⟩`: simp (`only [wasm_step, lemmas]`)
 computes `seq s f [] l` to `.step s' f' l'` and shows uniqueness; the goal moves to
 `Must H Q ⟨s', f', l'⟩` through `must_of_seq`. A configuration without free variables (a call on
-concrete inputs) that simp leaves uncomputed (float arithmetic, conversions) is stepped by
+concrete inputs) that simp leaves uncomputed (conversions) or steps without showing uniqueness
+(a float result's NaN check: D125's constant lemmas let simp reach `f64.add`) is stepped by
 evaluation instead, the kernel checking both equations by reduction; with free variables that
 would unfold `Nat` arithmetic next to large literals digit by digit, so the error names the
 instruction instead. -/
@@ -653,17 +699,23 @@ elab "wasm_step1" " [" xs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => withMai
   let e ← mkAppM ``seq #[s, f, nil, l]
   let u ← mkAppM ``seqUnique #[mkConst ``Bool.false, s, f, nil, l]
   let tt := mkConst ``Bool.true
+  let e' ← instantiateMVars e
+  let closed := !e'.hasFVar && !e'.hasMVar
   let (r, _) ← simp e ctx simprocs
   let out ← instantiateMVars r.expr
-  let (s', f', l', hs, hu) ← match (← whnfR out).consumeMData.app3? ``Out.step with
+  let bySimp ← match (← whnfR out).consumeMData.app3? ``Out.step with
     | some (s', f', l') =>
       let hu ← mkFreshExprMVar (← mkEq u tt)
       let rest ← evalTacticAt stx hu.mvarId!
-      unless rest.isEmpty do throwError "wasm_step1: uniqueness of the step is not shown"
-      pure (s', f', l', ← r.getProof, hu)
+      if rest.isEmpty then pure (some (s', f', l', ← r.getProof, hu))
+      else if closed then pure none
+      else throwError "wasm_step1: uniqueness of the step is not shown"
+    | none => pure none
+  let (s', f', l', hs, hu) ← match bySimp with
+    | some x => pure x
     | none =>
       let i := ((← nextInstr l).map fun i => m!" at `{i}`").getD m!""
-      if (← instantiateMVars e).hasFVar || (← instantiateMVars e).hasMVar then
+      unless closed do
         throwError m!"wasm_step1: the next step{i} is not computed: give the facts its branch " ++
           m!"needs (memory reads, locals, conditions) as lemmas, or state the call on concrete " ++
           m!"inputs (then the step is evaluated)"

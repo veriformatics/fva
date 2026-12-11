@@ -81,6 +81,7 @@ import FVA.Proof.Valid.InstantiateBounds
 import FVA.Proof.Valid.Closed
 import FVA.Proof.Lib
 import FVA.Proof.Lib.FootprintExamples
+import FVA.Proof.Lib.LibExamples
 import FVA.Proof.Lib.SysExamples
 import FVA.Proof.Wasi.World
 import FVA.Proof.Wasi.Examples

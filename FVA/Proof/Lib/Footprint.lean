@@ -108,6 +108,18 @@ theorem within_of_accessOK {R W : Nat → Nat → Prop} {c : Config} (h : Access
       seqAccess s f (.i64 (BitVec.ofNat 64 n) :: vs) rest := by
   have : n < 18446744073709551616 := h
   rw [seqAccess]; simp [toVal, Nat.blt_eq, this]
+@[wasm_access] theorem seqAccess_cons_f32 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
+    (rest : List AInstr) (h : n < 2 ^ 32) :
+    seqAccess s f vs (.plain (.fconst .w32 n) :: rest) =
+      seqAccess s f (.f32 (BitVec.ofNat 32 n) :: vs) rest := by
+  have : n < 4294967296 := h
+  rw [seqAccess]; simp [toVal, Nat.blt_eq, this]
+@[wasm_access] theorem seqAccess_cons_f64 (s : Store) (f : Frame) (vs : List Val) (n : Nat)
+    (rest : List AInstr) (h : n < 2 ^ 64) :
+    seqAccess s f vs (.plain (.fconst .w64 n) :: rest) =
+      seqAccess s f (.f64 (BitVec.ofNat 64 n) :: vs) rest := by
+  have : n < 18446744073709551616 := h
+  rw [seqAccess]; simp [toVal, Nat.blt_eq, this]
 @[wasm_access] theorem atAccess_label (s : Store) (f : Frame) (vs : List Val) (n : Nat)
     (cont : List Instr) (body : List AInstr) :
     atAccess s f vs (.label n cont body) = seqAccess s f [] body := by rw [atAccess]
