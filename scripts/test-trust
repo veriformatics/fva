@@ -4,6 +4,7 @@
 # planted canary sets fail `[checker]`. rc 0 = all as pinned.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
+scripts/lean-preflight || exit 2
 scripts/fetch-canaries || exit 2
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

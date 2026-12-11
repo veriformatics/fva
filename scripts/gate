@@ -60,6 +60,8 @@ case ${1:-} in
 	}
 	;;
 esac
+# every group but static runs lake: the pinned lean first (D114), nothing built past a mismatch
+if [[ $group != static ]]; then scripts/lean-preflight || exit 2; fi
 want() { [[ -z $group || " ${groups[$group]} " == *" $1 "* ]]; }
 started=$(date -u +%FT%TZ)
 tree=$(scripts/gate-ledger tree)

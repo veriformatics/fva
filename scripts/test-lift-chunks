@@ -13,6 +13,7 @@
 # pinned, 1 = a case differs, 2 = setup.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
+scripts/lean-preflight || exit 2
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 d=FVATest/LiftChunks t=.lake/build/bin/fvatest fail=0

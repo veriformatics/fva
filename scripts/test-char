@@ -3,6 +3,7 @@
 # 0 pass / 1 behavior mismatch / 2 setup / 3 program-under-test crash.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
+scripts/lean-preflight || exit 2
 root=$PWD
 export PATH="$root/.tools/bin:$PATH"
 export LC_ALL=C

@@ -3,6 +3,7 @@
 # 0 pass / 1 assertion / 2 setup or infrastructure / 3 CLI crash or outer time limit.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
+scripts/lean-preflight || exit 2
 root=$PWD
 export PATH="$root/.tools/bin:$PATH" LC_ALL=C
 unset FVA_TRUST_BUNDLE FVA_TRUST_EXPORT

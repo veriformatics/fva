@@ -10,6 +10,7 @@
 # Runs on a throwaway copy so the working tree is never touched.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+scripts/lean-preflight || exit 2
 # the gate shows a failed step's last 20 lines: a failing run repeats its failure lines last
 if [[ -z ${TEST_CHECKS_INNER:-} ]]; then
 	out=$(mktemp) || exit 2
@@ -77,6 +78,34 @@ awk '{ print } /^## Tasks$/ { print "  ```x``` a"; print "- a malformed Tasks ro
 	.agent/spec.md >"$d/inline.md"
 spec_lint 'a malformed Tasks row between inline-code lines' 1 "$d/inline.md"
 spec_lint 'a missing file' 2 "$d/absent.md"
+# D114: lean-preflight before any lake call — the pinned lean → rc 0, another or none → rc 2 naming
+# it; the gate (fast) + test-mutation stop there (rc 2) under a planted lean of another version, their
+# stub lake never called
+d=$tmp/preflight && mkdir -p "$d/scripts" "$d/bin" && cp lean-toolchain "$d/" &&
+	cp scripts/lean-preflight scripts/gate scripts/test-mutation "$d/scripts/" || exit 2
+# shellcheck disable=SC2016 # the stub's own $0 + arguments
+printf '#!/bin/sh\necho "$0 $*" >>"%s/lake.calls"\nexit 1\n' "$d" >"$d/bin/lake" && chmod +x "$d/bin/lake" || exit 2
+pf_lean() { # version (empty = a lean that prints nothing) → the stub lean
+	if [[ -n $1 ]]; then
+		printf '#!/bin/sh\necho "Lean (version %s, x86_64-unknown-linux-gnu, commit 0, Release)"\n' "$1"
+	else
+		printf '#!/bin/sh\nexit 127\n'
+	fi >"$d/bin/lean" && chmod +x "$d/bin/lean"
+}
+pf_case() { # label want-rc cmd…
+	rm -f "$d/lake.calls"
+	(cd "$d" && PATH="$d/bin:$PATH" "${@:3}") >"$d/out" 2>&1
+	local rc=$?
+	if ((rc != $2)) || [[ -e $d/lake.calls ]] || { (($2 == 2)) && ! grep -q '^lean-preflight: lean is' "$d/out"; }; then
+		echo "test-checks: lean-preflight, $1 → rc $rc, want $2$([[ -e $d/lake.calls ]] && echo ', lake called')"
+		fail=1
+	fi
+}
+pf_lean "$(sed -n 's|^leanprover/lean4:v||p' lean-toolchain)" && pf_case 'the pinned lean' 0 scripts/lean-preflight
+pf_lean 9.9.9 && pf_case 'another lean' 2 scripts/lean-preflight
+pf_case 'scripts/gate --fast under another lean' 2 scripts/gate --fast
+pf_case 'scripts/test-mutation under another lean' 2 scripts/test-mutation
+pf_lean '' && pf_case 'a lean that prints no version' 2 scripts/lean-preflight
 # scripts/bump-toolchain through its driver (stub lean + lake + generators): the script → rc 0;
 # without its preflight (a stale lean reaches lake), without its Init.lean swap (a pin left behind) or
 # with Init.lean's rev read from the lakefile (Renovate's PR has moved the lakefile alone) → rc 1

@@ -18,6 +18,7 @@
 # shellcheck disable=SC2329 # the lane_* functions run through lane()
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
+scripts/lean-preflight || exit 2
 fva=${FVA:-$PWD/.lake/build/bin/fva}
 [[ -x $fva ]] || exit 2
 cache=${FVA_INIT_CACHE-.cache/init}
