@@ -39,17 +39,36 @@ def readText (f : System.FilePath) : IO String := do
   let b ← IO.FS.readBinFile f
   return (String.fromUTF8? b).getD s!"<{b.size} bytes, not UTF-8>"
 
+/-- The scrub roots of fva's bundle + report texts: fva's temp dir → `<tmp>`, the project root →
+`<root>`, `$HOME` → `~`. -/
+def scrubRoots (tmp root : String) : IO (List (String × String)) := do
+  let home := match ← IO.getEnv "HOME" with
+    | some h => if h.length > 1 then [(h, "~")] else []
+    | none => []
+  return [(tmp, "<tmp>"), (root, "<root>")] ++ home
+
+/-- D124: a kernel's last non-empty output line (con-leche's fuel-out stop line `internal error:
+fuel exhausted: … [at theorem …]`), `roots` scrubbed as bundles are, cut at 200 characters. -/
+def finalLine (roots : List (String × String)) (b : ByteArray) : Option String :=
+  let cs := (FvaRecheck.Bundle.bytesText (FvaRecheck.Bundle.scrub roots b)).toList
+  let strip (l : List Char) :=
+    ((l.dropWhile Char.isWhitespace).reverse.dropWhile Char.isWhitespace).reverse
+  let lines := cs.foldr (init := [[]]) fun c acc =>
+    if c == '\n' then [] :: acc
+    else match acc with
+      | l :: rest => (c :: l) :: rest
+      | [] => [[c]]
+  ((lines.map strip).filter (!·.isEmpty)).getLast?.map fun l =>
+    if l.length ≤ 200 then String.ofList l else String.ofList (l.take 200) ++ "…"
+
 /-- Write the bundle into `dir`: the re-check's attempts, infrastructure causes + canary pairs
 without an attempt, then the exporter's errors, the export's digest line and the report; fva's
 temp dir → `<tmp>`, the project root → `<root>`, `$HOME` → `~` in every file. -/
 def write (dir : System.FilePath) (tmp root : String) (attempts : List FvaRecheck.Attempt)
     (causes : List FvaRecheck.Cause) (missing : List (String × String))
     (exportErr report exportDigest : String) : IO Unit := do
-  let home := match ← IO.getEnv "HOME" with
-    | some h => if h.length > 1 then [(h, "~")] else []
-    | none => []
   FvaRecheck.Bundle.write dir
-    { attempts, causes, missing, roots := [(tmp, "<tmp>"), (root, "<root>")] ++ home,
+    { attempts, causes, missing, roots := ← scrubRoots tmp root,
       callerFiles := [("export.err", exportErr.toUTF8), ("export.sha256", exportDigest.toUTF8),
         ("report.txt", report.toUTF8)],
       firstNamed := fun a => match a.origin with
