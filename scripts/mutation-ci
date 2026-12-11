@@ -4,14 +4,15 @@
 #                                     prints the workflow run id once GitHub lists it
 #   scripts/mutation-ci collect RUN   merge every shard's execution cache of run RUN into
 #                                     .cache/mutate/exec (shard entries win: they are this tree's),
-#                                     then `costs` over the shards' logs
+#                                     then `costs` over the shards' logs; each artifact downloaded
+#                                     alone (MUTATION_CI_TRIES attempts, MUTATION_CI_PAUSE s apart)
 #   scripts/mutation-ci costs LOG…    fold fvamut logs into FVATest/Mutate/costs.tsv (what
 #                                     scripts/mutation-plan packs shards by): per declaration the
 #                                     runner seconds per mutant, per file `(probe)` = its baseline
 #                                     run; rows the logs do not measure stay
 # then `scripts/test-mutation --update` here (CLAUDE.local.md's cgroup form) reuses the merged
 # executions, runs what no shard finished, and writes results.tsv; the commit gets that table.
-# rc 0 ok, 1 run not found or no shard cache, 2 usage or setup.
+# rc 0 ok, 1 run not found, no shard cache or an artifact still missing (named), 2 usage or setup.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 case ${1:-} in
@@ -35,18 +36,41 @@ push)
 collect)
 	[[ ${2:-} =~ ^[0-9]+$ ]] || exit 2
 	tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
-	gh run download "$2" -p 'mutate-exec-*' -D "$tmp" || exit 1
+	# each shard artifact alone, every failed attempt retried after a pause: one failed
+	# `gh run download -p` (artifact storage `HTTP 503`) aborted the whole merge (D100)
+	tries=${MUTATION_CI_TRIES:-5} pause=${MUTATION_CI_PAUSE:-30}
+	attempt() { # cmd… → rc 0 within $tries attempts
+		local i
+		for ((i = 1; i <= tries; i++)); do
+			"$@" && return 0
+			((i < tries)) && sleep "$pause"
+		done
+		return 1
+	}
+	attempt gh api --paginate "repos/{owner}/{repo}/actions/runs/$2/artifacts" \
+		--jq '.artifacts[].name' >"$tmp/names" || {
+		echo "mutation-ci: cannot list run $2's artifacts" >&2
+		exit 1
+	}
+	mapfile -t want < <(grep '^mutate-exec-' "$tmp/names" | LC_ALL=C sort -u)
+	missing=()
+	for a in "${want[@]}"; do
+		# shellcheck disable=SC2016 # the child shell expands its own arguments
+		attempt bash -c 'rm -rf "$3" && gh run download "$1" -n "$2" -D "$3" >/dev/null 2>&1' \
+			_ "$2" "$a" "$tmp/a/$a" || missing+=("$a")
+	done
 	mkdir -p .cache/mutate/exec || exit 2
 	n=0
-	for d in "$tmp"/mutate-exec-*/.cache/mutate/exec; do
+	for d in "$tmp"/a/mutate-exec-*/.cache/mutate/exec; do
 		[[ -d $d ]] || continue
 		cp -f "$d"/* .cache/mutate/exec/ 2>/dev/null
 		n=$((n + $(find "$d" -type f | wc -l)))
 	done
-	((n)) || exit 1
-	echo "mutation-ci: $n shard executions merged into .cache/mutate/exec"
-	logs=("$tmp"/mutate-exec-*/mutation.log)
+	echo "mutation-ci: $n shard executions from $((${#want[@]} - ${#missing[@]})) of ${#want[@]} artifacts merged into .cache/mutate/exec"
+	logs=("$tmp"/a/mutate-exec-*/mutation.log)
 	[[ -f ${logs[0]} ]] && "$0" costs "${logs[@]}"
+	for a in "${missing[@]}"; do echo "mutation-ci: $a still missing after $tries attempts" >&2; done
+	((${#missing[@]} == 0 && n)) || exit 1
 	;;
 costs)
 	(($# > 1)) || exit 2

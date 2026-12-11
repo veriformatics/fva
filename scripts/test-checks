@@ -476,6 +476,46 @@ if ! grep -qx FVATest/b "$d2/shellcheck.args" 2>/dev/null; then
 	echo "test-checks: a tracked file deleted ahead of the bash script FVATest/b → b not shellchecked"
 	fail=1
 fi
+# D100: mutation-ci collect downloads each shard artifact alone, retrying a failed attempt; a stub gh
+# lists two shard artifacts + another, and fails a download as told (FAIL_FIRST: each artifact's first
+# attempt; FAIL_ALWAYS: that artifact's every attempt; a `-p` download counts for every match)
+d=$tmp/mutation-ci && mkdir -p "$d/scripts" "$d/bin" "$d/state" && cp scripts/mutation-ci "$d/scripts/" || exit 2
+cat >"$d/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+names=(mutate-exec-1 other mutate-exec-2)
+if [[ $1 == api ]]; then printf '%s\n' "${names[@]}" && exit 0; fi
+[[ $1 == run && $2 == download && $6 == -D ]] || exit 9
+fetch() { # name dir → rc
+	local n
+	n=$(cat "$STATE/$1" 2>/dev/null || echo 0)
+	echo $((n + 1)) >"$STATE/$1"
+	[[ $1 != "${FAIL_ALWAYS:-}" ]] && ! { [[ -n ${FAIL_FIRST:-} ]] && ((n == 0)); } || return 1
+	mkdir -p "$2/.cache/mutate/exec" && echo x >"$2/.cache/mutate/exec/$1-key"
+}
+case $4 in
+-n) fetch "$5" "$7" ;;
+-p) for a in "${names[@]}"; do [[ $a == $5 ]] && { fetch "$a" "$7/$a" || exit 1; }; done ;;
+*) exit 9 ;;
+esac
+EOF
+chmod +x "$d/bin/gh" || exit 2
+mci_case() { # label want-rc want-message env… → collect's rc, both artifacts merged unless one is named
+	rm -rf "$d/.cache" "$d/state" && mkdir -p "$d/state"
+	(cd "$d" && env STATE="$d/state" MUTATION_CI_PAUSE=0 PATH="$d/bin:$PATH" "${@:4}" \
+		scripts/mutation-ci collect 7) >"$d/out" 2>&1
+	local rc=$? a bad=0
+	((rc == $2)) || bad=1
+	[[ -z $3 ]] || grep -qF "$3" "$d/out" || bad=1
+	for a in 1 2; do
+		[[ $3 == *"mutate-exec-$a"* || -f $d/.cache/mutate/exec/mutate-exec-$a-key ]] || bad=1
+	done
+	if ((bad)); then
+		echo "test-checks: mutation-ci collect, $1 → rc $rc, want $2 ${3:+naming $3}: $(tail -2 "$d/out" | tr '\n' ' ')"
+		fail=1
+	fi
+}
+mci_case 'every first download failing' 0 '' FAIL_FIRST=1
+mci_case 'one artifact failing every attempt' 1 'mutate-exec-2 still missing' FAIL_ALWAYS=mutate-exec-2
 # subjects CI fan-out: test-subjects' shards (--list) partition its checks, and its shard map fails
 # closed before any fetch (rc 2); a copy whose stub fetch-canaries marks a run past the map
 d=$tmp/shards && mkdir -p "$d/scripts" && cp scripts/test-subjects "$d/" &&
