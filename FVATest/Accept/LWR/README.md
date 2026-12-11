@@ -195,7 +195,7 @@ MAIN supplies the exact public system vocabulary. The stock SDK runtime remains 
 | D29.cpp-build | `FVATest/Subjects/CppEH/build TMP/eh.wasm`; rc 0, `cmp` with shipped 44,913-byte artifact equal | green |
 | D29.cpp-oracle | `wasmtime run -W exceptions=y,tail-call=y,function-references=y,gc=y --invoke eh eh.wasm X`; all eight calls rc 0 | green |
 | D29.cpp-lift | `fva lift FVATest/Subjects/CppEH/eh.wasm TMP/Lifted.lean --ns Subjects.CppEH.Lifted` from the project root; rc 1 (`malformed value type`: no EH) | RED |
-| D29.cpp-trust-default | `fva trust . --spec-module FVATest.Subjects.CppEH.Spec --root-module FVATest.Subjects.CppEH.Proof --subject FVATest.Subjects.CppEH.Lifted` | pending U27+U29b |
+| D29.cpp-trust-default | `fva trust . --spec-module FVATest.Subjects.CppEH.Spec --root-module FVATest.Subjects.CppEH.Proof --subject FVATest.Subjects.CppEH.Lifted`, run by `scripts/subject-matrix` from test-subjects' CppEH row (D111: + its surface pin; a PASS recorded for a byte-identical input closure is reused) | pending U27+U29b |
 | D29.cpp-trust-paranoid | Same command + `--paranoid` | pending U27+U29b |
 
 | Input bits (unsigned decimal) | Wasmtime signed i32 result |

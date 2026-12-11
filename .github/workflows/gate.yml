@@ -108,6 +108,14 @@ jobs:
           path: .cache/subjects
           key: fva-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: fva-${{ matrix.group }}-
+      # D111: the accept job's CppEH trust checks reuse a PASS that subjects-4 (CppEH's shard,
+      # scripts/test-subjects) recorded on main for the same input closure; never saved from here
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.group == 'accept'
+        with:
+          path: .cache/subjects
+          key: fva-accept-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fva-subjects-4-
       - name: Gate
         env:
           GROUP: ${{ matrix.group }}
