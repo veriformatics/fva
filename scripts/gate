@@ -18,7 +18,7 @@ declare -A groups=(
 	[consumers]="consumers"
 	[init]="build init"
 	[subjects]="build subjects"
-	[static]="format-lean shellcheck shfmt spec-lint scope json notices actionlint zizmor gitleaks-tree gitleaks-history osv-scanner"
+	[static]="format-lean shellcheck shfmt spec-lint scope json notices closure actionlint zizmor gitleaks-tree gitleaks-history osv-scanner"
 )
 # the subjects step = CI jobs subjects-1..N, each one shard of scripts/test-subjects (its map assigns
 # each subject directory); the accept-recheck step = CI jobs accept-recheck-1..M, each one shard of
@@ -187,6 +187,7 @@ run pins scripts/check-pins &
 run scope scripts/check-scope &
 run json scripts/check-json &
 run notices scripts/check-notices &
+run closure scripts/check-closure &
 if ((${#workflows[@]})); then
 	run actionlint actionlint "${workflows[@]}" &
 	run zizmor zizmor --offline "${workflows[@]}" &

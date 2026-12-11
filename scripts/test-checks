@@ -657,6 +657,24 @@ if ! (cd "$d" && scripts/check-json) >/dev/null; then
 fi
 printf 'def x := Json.parse "1"\n' >"$d/FVA/Tool/X.lean"
 expect_fail "Json.parse outside FVA/Json.lean" "$d" scripts/check-json
+# check-closure (D110): an FVA/** module outside the import closure of fvamut's build roots fails,
+# naming it (rc 1); the closed tree passes (header imports after a block comment + `public`)
+d=$tmp/closure && mkdir -p "$d/scripts" "$d/FVA" "$d/FVATest/Mutate" && cp scripts/check-closure "$d/scripts/" &&
+	printf '{"proofRoots": ["FVA"], "exeRoots": ["Main"]}\n' >"$d/FVATest/Mutate/config.json" &&
+	printf '/- a\nheader -/\nmodule\n\npublic import FVA.A -- note\n\ndef x := 0\n' >"$d/FVA.lean" &&
+	printf 'import FVA.B\n' >"$d/FVA/A.lean" && printf 'def b := 0\n' >"$d/FVA/B.lean" &&
+	printf 'import FVA.A\n' >"$d/Main.lean" && git -C "$d" init -q || exit 2
+if ! (cd "$d" && scripts/check-closure) >/dev/null; then
+	echo "test-checks: check-closure failed a closed tree"
+	fail=1
+fi
+printf 'import FVA.B\n' >"$d/FVA/Orphan.lean"
+out=$(cd "$d" && scripts/check-closure 2>&1)
+rc=$?
+if ((rc != 1)) || [[ $out != *"FVA/Orphan.lean lies outside"* ]]; then
+	echo "test-checks: check-closure over an orphan module → rc $rc: $out"
+	fail=1
+fi
 # fva checkpoint --check (U29d E1): WasiGc's run regenerated into a throwaway module directory in
 # the tree (module names = its path; gitignored), then --check against its own manifest (rc 0) and
 # three planted manifests: a leaf width the manifest does not record, a module sha256 changed, a
