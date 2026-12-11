@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # verdict-key FILE...: the key a reusable gate verdict is recorded under (D74 subjects, D78 init) =
-# sha256 over this script, the named files + what every fva run reads: lean-toolchain, lakefile.toml,
+# sha256 over this script + the named files, each by content alone in order (D136: a path spelled
+# relative or absolute = one key), + what every fva run reads: lean-toolchain, lakefile.toml,
 # lake-manifest.json, trust/oleans.tsv once `scripts/make-olean-pins --check` passes (the build's
 # .oleans = the pins; FVA_PINS_CHECK overrides the command), trust/kernel-pins.tsv once
 # `scripts/make-kernel-pins --check` passes (the installed kernels + their libraries = the pins;
@@ -20,7 +21,8 @@ for b in lean lake leanexport leanchecker leanchecker-paranoid lean4lean nanoda_
 	[[ -f $sys/bin/$b ]] && bins+=("$sys/bin/$b")
 done
 {
-	sha256sum "$0" "$@" lean-toolchain lakefile.toml lake-manifest.json trust/oleans.tsv \
+	for f in "$0" "$@"; do sha256sum <"$f"; done
+	sha256sum lean-toolchain lakefile.toml lake-manifest.json trust/oleans.tsv \
 		trust/kernel-pins.tsv trust/canaries/*.tsv fvaRecheck/FvaRecheck.lean fvaRecheck/lakefile.toml \
 		fvaRecheck/lake-manifest.json fvaRecheck/lean-toolchain "${bins[@]}"
 	find FVA fvaRecheck/FvaRecheck .cache/canaries -type f -print0 | LC_ALL=C sort -z |

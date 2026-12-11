@@ -988,7 +988,7 @@ d=$tmp/vkey && mkdir -p "$d/scripts" "$d/trust" "$d/fvaRecheck" "$d/bin" "$d/sys
 	mkdir -p "$d/fvaRecheck/.lake/build/lib/lean/FvaRecheck" "$d/fvaRecheck/.cache" &&
 	echo a >"$d/fvaRecheck/.lake/build/lib/lean/FvaRecheck/Spec.olean" &&
 	printf '#!/bin/sh\necho %q\n' "$d/sys" >"$d/bin/lean" && chmod +x "$d/bin/lean" || exit 2
-vkey() { (cd "$d" && FVA_PINS_CHECK=true FVA_KERNEL_PINS_CHECK=true PATH="$d/bin:$PATH" scripts/verdict-key); }
+vkey() { (cd "$d" && FVA_PINS_CHECK=true FVA_KERNEL_PINS_CHECK=true PATH="$d/bin:$PATH" scripts/verdict-key "$@"); }
 key0=$(vkey)
 if [[ ${#key0} != 64 ]]; then
 	echo "test-checks: verdict-key gave no key for the copy ('$key0')"
@@ -1016,6 +1016,20 @@ for c in U41.verdict-key-package-source:fvaRecheck/FvaRecheck/Spec.lean:moves \
 done
 if [[ $(vkey) != "$key0" ]]; then
 	echo "test-checks: verdict-key: the restored copy's key differs"
+	fail=1
+fi
+# D136: a named file keys by content alone — one file by a relative + an absolute path → one key
+# (D111's accept checks named fva absolutely and reused no verdict), its edit → the key moves
+echo fva >"$d/fva.bin" || exit 2
+krel=$(vkey fva.bin) kabs=$(vkey "$d/fva.bin")
+echo planted >>"$d/fva.bin"
+kedit=$(vkey fva.bin)
+if [[ ${#krel} != 64 || $krel != "$kabs" ]]; then
+	echo "test-checks: D136.verdict-key-path: fva.bin relative + absolute → '$krel' + '$kabs' (want one key)"
+	fail=1
+fi
+if [[ $kedit == "$krel" ]]; then
+	echo "test-checks: D136.verdict-key-content: an edited named file kept its key"
 	fail=1
 fi
 # U41.ci-cache-roots (C12 CI): gate.yml's per-commit build cache (fva-build-<sha>) saves + restores
