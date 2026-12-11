@@ -101,14 +101,22 @@ run() { # name cmd... -> logs/name.{out,rc,sec}, when the selected group has the
 	echo $((($(date +%s%N) - t0) / 1000000)) >"$logs/$name.ms"
 }
 
+# NUL-separated paths → those present as files: `ls-files -c` keeps a tracked file deleted in the
+# tree, and awk stops at a file it cannot open, so the rest of its xargs batch went unchecked (D85)
+present() {
+	local f
+	while IFS= read -r -d '' f; do
+		if [[ -f $f ]]; then printf '%s\0' "$f"; fi
+	done
+}
 # bash scripts by shebang (scripts/ also holds data such as Batteries' nolints.json); one awk pass:
 # a fork per file costs ≈ 5 s over FVATest's ≈ 1,600 files
 # shellcheck disable=SC2016 # awk's own $0
 mapfile -t shells < <(
-	git ls-files -co --exclude-standard -z -- 'scripts/*' 'bench/*' 'FVATest/*' |
+	git ls-files -co --exclude-standard -z -- 'scripts/*' 'bench/*' 'FVATest/*' | present |
 		xargs -0 -r awk 'FNR == 1 { if ($0 == "#!/usr/bin/env bash") print FILENAME; nextfile }'
 )
-mapfile -t workflows < <(git ls-files -co --exclude-standard -- '.github/workflows/*.yml')
+mapfile -t -d '' workflows < <(git ls-files -co --exclude-standard -z -- '.github/workflows/*.yml' | present)
 
 lean_lane() {
 	# the executables the parallel steps below run (fvatest: test-checks + test-char beside
