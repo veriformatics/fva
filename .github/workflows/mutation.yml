@@ -98,6 +98,10 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
+      # D98: the account runs 20 jobs at once; shards taking all 20 queued a gate run behind them for
+      # hours (gate-fix-2: ≈ 30 min). 12 leaves 8 = gate.yml's build job, then 8 of its 14 groups at
+      # once, the rest in the slots short groups free (critical path unchanged: accept ≈ 23 min)
+      max-parallel: 12
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.indices) }}
     steps:
