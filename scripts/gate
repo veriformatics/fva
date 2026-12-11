@@ -137,7 +137,7 @@ lean_lane() {
 	run recheck scripts/check-recheck &
 	# characterization goldens (official-script outcomes, CLI help, lifts): beside the rest, once
 	# fvatest + fva are built
-	if ((fast)); then run char scripts/test-char --fast & else run char scripts/test-char & fi
+	run char scripts/test-char &
 	# U29c: the chunked decode_eq on small fixtures at test policies + its kernel plants
 	run lift-chunks scripts/test-lift-chunks &
 	# the acceptance checks merged so far, one CI job per suite (one job of both ran past its 60-min

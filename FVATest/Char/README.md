@@ -10,17 +10,15 @@ Implementation bodies stay unread.
 
 | Surface | Pinned items | Verification |
 | --- | --- | --- |
-| Full official scripts | 82 scripts; 27,373 command rows | PASS, rc 0; all command tallies agree with runner summaries |
-| Fast official scripts | 80 scripts; 27,156 command rows; excludes only bulk + memory_fill | PASS, rc 0 |
+| Official scripts | 121 scripts; 28,969 command rows | PASS, rc 0; all command tallies agree with runner summaries |
 | CLI help | 12 invocations; stdout + stderr + exit status | Byte-exact; `help --help` returns 2, the other 11 return 0 |
-| Tracked Wasm lifts | 20 files; namespace `CharLift` | 19 return 0 with a SHA-256-pinned module; `FVATest/Subjects/CppEH/eh.wasm` (exception handling: outside the profile until U28) returns 1 |
+| Wasm lifts | 27 files (tracked + placed by `scripts/fetch-subjects`); namespace `CharLift` | Each returns 0 with a SHA-256-pinned module |
 | Comparator + trace-join controls | 16 cases, including skip reason classes and a direct same-line runner fixture | PASS |
-| Full / fast wall time | Full comparison 61 s; fast comparison 52 s | Every selected script, help call and lift executes afresh |
+| Wall time | Full comparison 53 s on the proof host (D83) | Every script, help call and lift executes afresh |
 
 ## Run
 
 ```sh
-scripts/test-char --fast
 scripts/test-char
 scripts/test-char --regen
 scripts/test-char-fixture
@@ -37,8 +35,7 @@ Exit status: 0 = equal; 1 = mismatch; 2 = setup; 3 = crash or timeout.
 Help/lift/validator calls have a 60 s timeout; a script has a 900 s timeout.
 The comparison prints each changed file and its full diff.
 `--regen` re-observes the full corpus and rewrites only capture files.
-`--fast --regen` is rejected: regeneration must cover all goldens.
-Every selected script, help call and lift executes on every run.
+Every script, help call and lift executes on every run.
 
 ## Captures
 
@@ -84,9 +81,10 @@ validation is `not-run:malformed`; non-payload commands use `-`.
 The runner's own validation behavior remains pinned by its direct outcome
 and its aggregate counters, including any text parsing it performs.
 
-`memory_copy` executes in both modes: 4,450 passes. Full mode omits no script.
-Fast mode omits only `bulk` + `memory_fill`, exactly as `scripts/test-spec --fast`
-does. Their full goldens remain committed.
+`memory_copy` executes: 4,450 passes. No script is omitted.
+Every run compares every committed golden, in the fast gate too. The old `--fast`
+mode omitted `bulk` + `memory_fill`; on the machine they cost a few seconds, so the
+mode retired (D83).
 
 ## Evidence
 
@@ -94,7 +92,6 @@ does. Their full goldens remain committed.
 | --- | --- |
 | `nice -n 10 lake --wfail build fvatest fva` | rc 0 |
 | `scripts/test-char --regen` (U25 + U26) | rc 0; 82 scripts, 27,373 commands, 12 help calls, 19 lifts; 51 s |
-| `scripts/test-char --fast` (U25 + U26) | rc 0; 80 scripts, 27,156 commands, 12 help calls, 19 lifts; 52 s |
 | `scripts/test-char` before the U25 + U26 regeneration | rc 1; 31 changed captures, each an expected class; 61 s |
 | `scripts/test-char-fixture` | rc 0; `16 passed, 0 failed` |
 | Skip-class regression on `2ede585` | Fixture battery rc 1; `15 passed, 1 failed`; fixed by stripping the tally diagnostic line prefix |
