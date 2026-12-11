@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# D110: every FVA/** module lies in the import closure of fvamut's build roots (the config's
+# proofRoots + exeRoots): one outside it builds in no gate or mutation run, so its .olean exists only
+# where someone built it by hand, and every mutation plan stops at it (`object file … does not
+# exist`, rc 2: U28g's shard run 46154518344 on FVA/Proof/Exec/Oblivious*).
+# Usage: scripts/check-closure [CONFIG] (default FVATest/Mutate/config.json)
+# rc 0 = none outside, 1 = each one named, 2 = setup.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+config=${1:-FVATest/Mutate/config.json}
+roots=$(jq -r '(.proofRoots + .exeRoots) | join(" ")' "$config") || exit 2
+[[ -n $roots ]] || exit 2
+files=()
+while IFS= read -r -d '' f; do
+	if [[ -f $f ]]; then files+=("$f"); fi
+done < <(git ls-files -co --exclude-standard -z -- '*.lean')
+((${#files[@]})) || exit 2
+# module name = the path below the repo root or the fvaRecheck package; edges = header imports
+# shellcheck disable=SC2016 # awk's own fields
+awk -v roots="$roots" '
+FNR == 1 { m = FILENAME; sub(/\.lean$/, "", m); sub(/^fvaRecheck\//, "", m); gsub("/", ".", m); file[m] = FILENAME; hdr = 1; cmt = 0 }
+!hdr { next }
+cmt { if (index($0, "-/")) cmt = 0; next }
+/^[ \t]*(--.*)?$/ || /^(module|prelude)[ \t]*$/ { next }
+/^[ \t]*\/-/ { if (!index(substr($0, index($0, "/-") + 2), "-/")) cmt = 1; next }
+/^(public |meta |private )*import[ \t]/ {
+	l = $0; sub(/^.*import[ \t]+/, "", l); sub(/--.*/, "", l)
+	k = split(l, I, /[ \t]+/)
+	for (i = 1; i <= k; i++) if (I[i] != "" && I[i] != "all") edge[m] = edge[m] " " I[i]
+	next
+}
+{ hdr = 0 }
+END {
+	n = split(roots, R, " ")
+	for (i = 1; i <= n; i++) {
+		q[++t] = R[i]
+		if (!(R[i] in file)) { printf "check-closure: build root %s has no file\n", R[i]; bad = 2 }
+	}
+	while (h < t) {
+		x = q[++h]
+		if (x in seen) continue
+		seen[x] = 1
+		k = split(edge[x], E, " ")
+		for (j = 1; j <= k; j++) if (!(E[j] in seen)) q[++t] = E[j]
+	}
+	for (m in file) if (file[m] ~ /^FVA\// && !(m in seen)) {
+		print "check-closure: " file[m] " lies outside the build roots'"'"' import closure"
+		if (!bad) bad = 1
+	}
+	exit bad
+}' "${files[@]}"
