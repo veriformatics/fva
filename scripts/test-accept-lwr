@@ -391,8 +391,9 @@ if selected CppEH || [[ $group == D29 ]]; then
 		# D111: through scripts/subject-matrix with test-subjects' CppEH row = the same fva trust run +
 		# its surface pin, and D74's reuse: a PASS recorded for a byte-identical input closure (fva,
 		# toolchain, kernels, canaries, the subject's files) stands, so the accept job no longer repeats
-		# subjects-4's runs (CI restores that shard's cache)
-		run "D29.cpp-trust-$mode" env FVA="$fva" FVA_SUBJECT_MODES="$mode" \
+		# subjects-4's runs (CI restores that shard's cache). FVA = test-subjects' spelling (relative to
+		# the root): scripts/verdict-key hashes the path as given, so an absolute one never matched (D136)
+		run "D29.cpp-trust-$mode" env FVA="${fva#"$root"/}" FVA_SUBJECT_MODES="$mode" \
 			FVA_SUBJECT_CACHE="${FVA_SUBJECT_CACHE-$root/.cache/subjects}" scripts/subject-matrix <<<"$cpp_row"
 		if execution_error "D29.cpp-trust-$mode" script; then
 			:
