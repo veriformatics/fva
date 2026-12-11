@@ -7,31 +7,23 @@ root=$PWD
 export PATH="$root/.tools/bin:$PATH"
 export LC_ALL=C
 started=$SECONDS
+# Every run observes the whole corpus: the fast gate's cut (bulk + memory_fill) bought nothing
+# measurable (D83: 59 s fast vs 59 s full on the proof host), so --fast retired with its gate caller.
 regen=false
-fast=false
 for arg in "$@"; do
 	case $arg in
 	--regen)
 		if $regen; then exit 2; fi
 		regen=true
 		;;
-	--fast)
-		if $fast; then exit 2; fi
-		fast=true
-		;;
 	--help)
-		printf '%s\n' 'Usage: scripts/test-char [--fast | --regen]' \
-			'--fast omits bulk and memory_fill, as scripts/test-spec does.' \
+		printf '%s\n' 'Usage: scripts/test-char [--regen]' \
 			'--regen observes the full corpus and rewrites its goldens.'
 		exit 0
 		;;
 	*) exit 2 ;;
 	esac
 done
-if $fast && $regen; then
-	echo 'test-char: regenerate the full corpus' >&2
-	exit 2
-fi
 for tool in lake nice jq sha256sum git timeout xargs wasm-tools; do
 	command -v "$tool" >/dev/null || {
 		echo "test-char: missing $tool" >&2
@@ -67,12 +59,12 @@ if ((rc)); then
 	cat "$work/fixtures.log" >&2
 	exit "$rc"
 fi
-awk -v fast="$fast" '
+awk '
 /^pinned="/ {active=1; sub(/^pinned="/, "")}
 active {
 	last=($0 ~ /"$/); sub(/"$/, "")
 	if (NF != 4) exit 2
-	if (!(fast == "true" && $1 ~ /^(bulk|memory_fill)$/)) print $1
+	print $1
 	if (last) {done=1; exit}
 }
 END {if (!done) exit 2}
@@ -271,23 +263,13 @@ if $regen; then
 	cp "$work/actual/"{lift.tsv,scripts.tsv} FVATest/Char/ || exit 2
 	echo 'test-char: goldens regenerated; review the diff'
 else
-	expected=$root/FVATest/Char
-	if $fast; then
-		expected=$work/expected
-		mkdir -p "$expected" || exit 2
-		cp -r FVATest/Char/{outcomes,help,lift.tsv} "$expected/" || exit 2
-		rm -f "$expected/outcomes/"{bulk,memory_fill}.tsv
-		awk -F '\t' '$1 !~ /^(bulk|memory_fill)$/' FVATest/Char/scripts.tsv >"$expected/scripts.tsv"
-	fi
-	bash FVATest/Char/compare-goldens "$expected" "$work/actual"
+	bash FVATest/Char/compare-goldens "$root/FVATest/Char" "$work/actual"
 	rc=$?
 fi
 commands=$(wc -l <"$work/actual/help/commands.txt")
 rows=$(wc -l "$work/actual/outcomes/"*.tsv | tail -1 | awk '{print $1}')
-mode=full
-if $fast; then mode=fast; fi
-printf 'test-char: %s; %s scripts, %s commands, %s help calls, %s lifts; %ss; rc=%s\n' \
-	"$mode" "$(wc -l <"$work/names")" "$rows" "$((commands + 1))" "$lifts" "$((SECONDS - started))" "$rc"
+printf 'test-char: %s scripts, %s commands, %s help calls, %s lifts; %ss; rc=%s\n' \
+	"$(wc -l <"$work/names")" "$rows" "$((commands + 1))" "$lifts" "$((SECONDS - started))" "$rc"
 echo 'test-char: slowest scripts (seconds name):'
 sort -nr "$work/"*.time | head -5
 exit "$rc"
