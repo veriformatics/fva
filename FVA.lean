@@ -86,6 +86,7 @@ import FVA.Proof.Wasi.World
 import FVA.Proof.Wasi.Examples
 import FVA.Proof.Wasi.Launch
 import FVA.Proof.Wasi.WfRun
+import FVA.Proof.Wasi.Init
 import FVA.Proof.Wasi.Policy
 import FVA.Proof.Wasi.Host
 import FVA.Proof.Wasi.Canonical
