@@ -134,6 +134,10 @@ The elaborated statement of each claim = what Lean checks, after every macro and
 specification imports has run. It is the truth: where it differs from the source text, explain
 the elaborated statement and name the difference in caveats.
 
+A compiled override on a definition (`@[implemented_by g]`, `@[extern …]`) changes only the code
+that Lean compiles and runs. It never changes what a claim means: Lean's kernel, the statement
+and the examples use the definition as written. Name such an override in caveats.
+
 " ++ dataRule n ++ "
 
 === Elaborated claims ===
@@ -148,7 +152,9 @@ author's stated intent, the formal statement as Lean elaborates it, and an indep
 plain-English explanation of that statement, written without seeing the intent, plus
 input → output examples that Lean computed from the statement. The formal statement decides:
 where the explanation misreads it, follow the statement (for example, a premise that can never
-hold makes the claim vacuous). Compare the guarantee, not the wording. Every `Returns` claim
+hold makes the claim vacuous). A compiled override on a definition (`implemented_by`, `extern`)
+never changes what a claim means: the statement uses the definition as written. Compare the
+guarantee, not the wording. Every `Returns` claim
 includes termination without a trap; that alone never makes a claim stronger than its intent.
 Verdict:
 - matches: the claim guarantees what the intent says.
@@ -182,7 +188,9 @@ else wrote the claims. For each claim you get the formal statement as Lean elabo
 independent plain-English explanation of that statement, and input → output examples that Lean
 computed from the statement. Names in the claims were replaced by neutral ones (claim_1,
 name_1, …). The formal statement decides: where the explanation misreads it, follow the
-statement (for example, a premise that can never hold makes the claim vacuous). Every `Returns`
+statement (for example, a premise that can never hold makes the claim vacuous). A compiled
+override on a definition (`implemented_by`, `extern`) never changes what a claim means: the
+statement uses the definition as written. Every `Returns`
 claim includes termination without a trap; that alone never makes a claim stronger than a
 requirement.
 

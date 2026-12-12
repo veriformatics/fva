@@ -396,7 +396,7 @@ def baseManifest : List (String × String) := [
   ("FVA/Tool/Encode.lean",
     "dfad4505070fb30f75a71f86e4896763fc09f20cb9214279aeb39970fc3ea886"),
   ("FVA/Tool/Explain.lean",
-    "bb5bfaf5599365715a74ec3d66ba6c2fa868d0a136b3a011ffffbf5440adf3bd"),
+    "12eff7df031116847172f989b8dff2eb262c1d033e4695130dc0b0fa1fe4d2af"),
   ("FVA/Tool/Init.lean",
     "40c427908c9331459fde5f75d392ebaf6b866238475cf8658ab7f6cbb33bd582"),
   ("FVA/Tool/Lift.lean",
