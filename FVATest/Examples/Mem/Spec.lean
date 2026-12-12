@@ -8,8 +8,8 @@ namespace Examples.Mem
 open FVA.Wasm FVA.Wasm.Exec
 
 /-- `array_sum(p, n)`: the sum, wrapped to 32 bits, of the `n` unsigned 32-bit words `xs` that
-the caller wrote at address `p`, for every array inside the module's 64 KiB memory (so
-`n ≤ 16384`: the length argument never wraps). -/
+the caller wrote at address `p`, for every array whose `4 n` bytes fit in the module's 64 KiB
+memory from `p` on (`p + 4 n ≤ 65536`). -/
 @[fva_claim] def arraySum : Prop :=
   ∀ (p : BitVec 32) (xs : List (BitVec 32)), p.toNat + 4 * xs.length ≤ 65536 →
     ReturnsAfterWrite Lifted.module p.toNat (le32s xs) "array_sum"
