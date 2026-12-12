@@ -489,6 +489,10 @@ def chunked (c : Chunking) (bs : ByteArray) (m : Module) : Option String := do
     "    slots_eq (by kernel_rfl)\n\n"
   return out
 
+/-- Artifact size in bytes up to which `bytes` is compiled (D106: compiling a numeral costs time
+quadratic in its size, ≈ 7 s at 64 KB). -/
+def compileMax : Nat := 65536
+
 /-- The whole `Lifted.lean` file for namespace `ns`. -/
 def file (ns : String) (bytes : ByteArray) (m : Module) (source : String := "")
     (chunking : Chunking := {}) : String := Id.run do
@@ -503,8 +507,9 @@ def file (ns : String) (bytes : ByteArray) (m : Module) (source : String := "")
     s!"namespace {ns}\n\n" ++
     "/-- The artifact's bytes (hex in file order), packed little-endian. -/\n" ++
     -- compiling a numeral costs time quadratic in its size (64 KB 7 s, 160 KB 39 s; bustools'
-    -- 627 KB: 9 min of a Lake build): a chunked module's runs read its file, so it stays uncompiled
-    (if proof.isSome then "noncomputable " else "") ++
+    -- 627 KB: 9 min of a Lake build) ⇒ compiled up to `compileMax` alone (an `#eval` decodes a
+    -- small one: CppEH's `Run`); a larger or chunked module's runs read its file
+    (if proof.isSome || len > compileMax then "noncomputable " else "") ++
     s!"def bytes : Nat := wasm_bytes% \"{toHex bytes}\"\n\n" ++
     s!"/-- The artifact's length in bytes. -/\ndef len : Nat := {len}\n\n" ++
     "/-- The artifact's path from the project root (`fva trust` compares its bytes). -/\n" ++

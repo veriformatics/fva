@@ -2,7 +2,7 @@
 # scripts/gate): `ID K` = the shard of a merged check; a merged check without a row runs in shard 1.
 # Balanced by U41's P5 walls on the proof host (s): shard 1 = U39 + U40 (U39.A1-standalone =
 # scripts/check-recheck, 76 s on a hosted runner) + the A5 pair 151 + the light U41 checks (< 3 each)
-# + U42's 3 (the release record + the A3 comparators: seconds);
+# + U42's 3 (the release record + the A3 comparators: seconds) + D127's U41.A2-matrix (the cold matrix);
 # shard 2 = 309; shard 3 = 330 + one sysroot copy (the A4 + exporter checks share it).
 U41.C11-off-mode 2
 U41.C11-paranoid-selection 2

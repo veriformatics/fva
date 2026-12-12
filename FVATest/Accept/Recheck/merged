@@ -4,8 +4,9 @@
 # package's lake test, which U39.A1-standalone runs (scripts/check-recheck). U40: the two generators'
 # guard modes; its 279 vectors join the package's lake test. U41: 17 checks (16 red at ccf13446;
 # U41.C12-subject-control = a control, green there); its 100 vectors run in fva's lake test
-# (FVATest/AcceptRecheck.lean); U41.A2-trust/-subjects/-init/-matrix = cold on the proof host at
-# U41's P5 + the phase close, never here (.claude/rules/fva-checks.md test-accept; D127). U42: 3
+# (FVATest/AcceptRecheck.lean); U41.A2-trust/-subjects/-init = cold on the proof host at U41's P5 +
+# the phase close, never here (.claude/rules/fva-checks.md test-accept); U41.A2-matrix merged at D127
+# (fva trust-matrix runs 1-4 canaries at a time by free memory: 4 OOM-killed a 16 GB runner). U42: 3
 # checks (red on U41's tree: check-recheck without --released, no A3 receipts); its 74 vectors run in
 # the A3 consumer harness's lake test (scripts/recheck-consumers test: gate step + CI group consumers).
 # U43: U43.A1-released-close (its twin U42.A1-released's command, at the close; red on U41's tree as
@@ -38,3 +39,4 @@ U42.A1-released
 U42.A3-fvdep
 U42.A3-fvapi
 U43.A1-released-close
+U41.A2-matrix

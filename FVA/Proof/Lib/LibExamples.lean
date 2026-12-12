@@ -1,10 +1,11 @@
 import FVA.Proof.Lib
 
 /-!
-# `FVA.Proof.Lib` from a consumer's import (D125)
+# `FVA.Proof.Lib` from a consumer's import (D125, D126)
 
 A consumer proof imports `FVA.Proof.Lib` alone. Blocks a wasi-sdk -O2 float function starts with
-`f32.const`/`f64.const` step by the `wasm_step` + `wasm_access` sets, as integer constants do.
+`f32.const`/`f64.const` step by the `wasm_step` + `wasm_access` sets, as integer constants do;
+`NoHost` names the host-free semantics `instantiable_alloc` takes.
 -/
 
 namespace FVA.Wasm.Exec.Ref
@@ -35,5 +36,10 @@ example (H : HostSem) :
   simp only [floatHead, List.take_succ_cons, List.take_zero, List.cons_append, List.nil_append]
   wasm_run []
   exact Must.done (o := .returned _ [.f64 4613937818241073152#64]) ⟨rfl, rfl⟩ ⟨_, rfl⟩
+
+example (m : Module) (hi : m.imports = []) (hg : m.globals = []) (ht : m.nullTables = true)
+    (he : m.elems = []) (hd : m.datas = []) (hs : m.start = none) :
+    ∃ s inst, Instance m NoHost s inst :=
+  instantiable_alloc hi hg ht he hd hs NoHost
 
 end FVA.Wasm.Exec.Ref

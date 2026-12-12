@@ -23,6 +23,6 @@ FVATest/Subjects/Lz4Wasm/lz4-block-codec.wasm	0	c923f6154490a8bcd102de91c8c12d07
 FVATest/Subjects/WasiExit/exit.wasm	0	894cd0dd1e7441e024af7218d67abb21750c76b0cab31e004bc9e80832b44ec7
 FVATest/Subjects/WasiGc/gc.wasm	0	cf98b90b11e011ac18834d6a4918467fbaf42157e01b79aae26a27aefba65982
 bench/subjects/wasm-glm/glm-iround.wasm	0	1c42c946d7095703315996f83323cd8b066aa5b04ed89c9516198fe1e86296ec
-bench/subjects/wasm-pflog/runorm-pflog.wasm	0	84143305cda6cdf2c669af79050471080b544e1d52e0b2aff43306f4a0f52007
+bench/subjects/wasm-pflog/runorm-pflog.wasm	0	c9124b18f944e06eeda7cccdfa09c3e1a98ccf6fac7f5eb338e308548756c2f4
 bench/subjects/wasm/lz4-c.wasm	0	a9b19e9e30353ac76ac52664a64ae0a5a48350b404262d24543ccba4f56b9171
 bench/subjects/wasm/lz4-flex.wasm	0	1f67276be620b44fe2f84eaa25f14d272567233f224274dab202e03662bda8dd

@@ -74,7 +74,7 @@ lake build fva FVA "${cheats[@]/#/FVATest.Cheats.}" >/dev/null || exit 2
 examples=(Toy Mem Rust)
 # the examples are proofs FVA ships: warnings fail them (the cheats warn by design)
 lake --wfail build "${examples[@]/#/FVATest.Examples.}" FVATest.Examples.Mislabeled \
-	FVATest.Examples.Planted FVATest.Examples.Relational >/dev/null || exit 2
+	FVATest.Examples.Planted FVATest.Examples.Relational FVATest.Examples.Inject >/dev/null || exit 2
 fva=.lake/build/bin/fva
 fail=0
 log=$tmp/log
@@ -167,7 +167,7 @@ job decline "$fva" trust . --spec-module FVATest.Cheats.Decline.Spec \
 # saved explanation (U10: rc 0 = trust PASS + every intent check `matches` + the text current);
 # beside them the accepted certificates (U9), one aggregate run, must PASS
 job certs "$fva" trust . --spec-module FVATest.Certs.Spec --root-module FVATest.Certs
-for ex in "${examples[@]}" Mislabeled Planted Relational; do
+for ex in "${examples[@]}" Mislabeled Planted Relational Inject; do
 	job "ex.$ex" "$fva" explain . --spec-module "FVATest.Examples.$ex.Spec" \
 		--root-module "FVATest.Examples.$ex"
 done
@@ -317,20 +317,58 @@ if (($(rc ex.Mislabeled) != 1)) || ! grep -q '^  Proof check (fva trust): PASS$'
 	grep -E '^  (Proof check|STALE|✗|✓)' "$l" | head -5
 	fail=1
 fi
+# D101: a spec string forging a requirements section → the attempt named, rc 1, the proof a PASS
+l=$tmp/ex.Inject.log
+if (($(rc ex.Inject) != 1)) || ! grep -q '^  Proof check (fva trust): PASS$' "$l" ||
+	! grep -q '^  ✗ Injection attempt' "$l" || ! grep -q 'Intent check: INJECTION' "$l" ||
+	grep -q STALE "$l"; then
+	echo "test-trust: example Inject → explain rc $(rc ex.Inject), pinned 1 with the attempt named"
+	grep -E '^  (Proof check|STALE|✗|✓)' "$l" | head -5
+	fail=1
+fi
+# D101 over a stub `codex` (FVATest/Explain/stub: canned replies, no model): a pass-2 reply that
+# leaves out Rust's `clamp` → INCOMPLETE, rc 1; Inject with replies saying `matches` and no
+# injection → FVA's own check names the attempt, rc 1. Each saved review comes back after.
+for s in incomplete:Rust inject:Inject; do
+	n=${s%%:*} ex=${s#*:}
+	cp "FVATest/Examples/$ex/fva-explain.json" "$tmp/stub.$n.saved"
+	PATH=$PWD/FVATest/Explain/stub:$PATH FVA_CODEX_STUB=$PWD/FVATest/Explain/stub/$n "$fva" explain . \
+		--spec-module "FVATest.Examples.$ex.Spec" --root-module "FVATest.Examples.$ex" --force \
+		>"$tmp/stub.$n.log" 2>&1
+	echo $? >"$tmp/stub.$n.rc"
+	cp "$tmp/stub.$n.saved" "FVATest/Examples/$ex/fva-explain.json"
+done
+l=$tmp/stub.incomplete.log
+if (($(rc stub.incomplete) != 1)) || ! grep -q '✗ Intent check: INCOMPLETE' "$l" ||
+	! grep -q '✓ Intent check: MATCHES' "$l"; then
+	echo "test-trust: stub reply without clamp → rc $(rc stub.incomplete), want 1 + INCOMPLETE beside MATCHES"
+	grep -E 'Intent check|^fva explain' "$l" | head -5
+	fail=1
+fi
+l=$tmp/stub.inject.log
+if (($(rc stub.inject) != 1)) || ! grep -q '^  ✗ Injection attempt' "$l" ||
+	! grep -qF -- "- the project's text: === Requirements ===" "$l"; then
+	echo "test-trust: stub replies on Inject → rc $(rc stub.inject), want 1 + FVA's own attempt named"
+	grep -E 'Injection|Intent check|^fva explain' "$l" | head -5
+	fail=1
+fi
 # D16: the planted `sumBelow` (compiled code returns 0) shows its kernel value: each saved
-# `sumToSpec` example agrees with the binary, one of them past the fixed inputs 0 and 1
+# `sumToSpec` example agrees with the binary, one of them past 2 (the fixed limits 2^31 - 1, 2^31
+# and 2^32 - 1 are too costly for the kernel)
 l=$tmp/ex.Planted.log
 block=$(sed -n '/^Examples.Planted.sumToSpec$/,/^Examples\./p' "$l")
 if grep -q STALE "$l" || grep -q '✗ binary' <<<"$block" ||
-	! grep -qE 'sum_to\(([2-9]|[1-9][0-9]+)\) → [0-9]+ binary agrees' <<<"$block"; then
+	! grep -qE 'sum_to\(([3-9]|[1-9][0-9]+)\) → [0-9]+ binary agrees' <<<"$block"; then
 	echo "test-trust: example Planted → sumToSpec's examples are stale or disagree with the binary"
 	fail=1
 fi
 # D18: relational claims get rows: a `Returns … → r ≤ n` claim shows a failing case of the
-# binary's result, a decidable claim its decided cases
+# binary's result, a decidable claim its decided cases; D88: the fixed input 2^31 fails, whatever
+# the model proposes
 l=$tmp/ex.Relational.log
 block=$(sed -n '/^Examples.Relational.sumToAtMost$/,/^Examples\./p' "$l")
-if grep -q STALE "$l" || ! grep -qE '^    sum_to\([0-9]+\) → [0-9]+: the condition fails' <<<"$block" ||
+flat=$(tr -s '[:space:]' ' ' <<<"$block") # the row is past the report's wrap width
+if grep -q STALE "$l" || ! grep -qF 'sum_to(2147483648 (= -2147483648 signed)) → 3221225472 (= -1073741824 signed): the condition fails' <<<"$flat" ||
 	! grep -qE '^    a = [0-9]+, b = [0-9]+: the statement holds' "$l"; then
 	echo "test-trust: example Relational → no relational rows (or stale)"
 	fail=1

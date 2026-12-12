@@ -178,6 +178,13 @@ def module (s : Nat) : Gen Module := do
 /-- The module as `fva lift` renders it. -/
 def render (m : Module) : String := FVA.Tool.Lift.file "P" .empty m
 
+/-- `s` contains `t`. -/
+def hasSub (s t : String) : Bool := (s.splitOn t).length > 1
+
+-- D106: `bytes` compiled up to 64 KiB alone (a numeral's code generation is quadratic)
+#guard hasSub (FVA.Tool.Lift.file "P" ⟨.replicate 65536 0⟩ {}) "\ndef bytes"
+#guard hasSub (FVA.Tool.Lift.file "P" ⟨.replicate 65537 0⟩ {}) "\nnoncomputable def bytes"
+
 /-- `decode (encode m) = m` for `n` modules, sizes 1, 1, …, ascending. -/
 def encoderRoundTrip (n : Nat) (seed : UInt64) : Except String Unit := do
   let mut st := seed

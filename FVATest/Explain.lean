@@ -91,6 +91,9 @@ def relMod : FVA.Wasm.Module := {}
 def atMost : Prop := ∀ n r : BitVec 32,
   FVA.Wasm.Exec.Returns relMod "f" [.i32 n] [.i32 r] → r ≤ n
 def comm : Prop := ∀ a b : BitVec 32, a + b = b + a
+-- D88: premises comparing an input with a literal, either side, BitVec's comparisons included
+def bounded : Prop :=
+  ∀ x y z : BitVec 32, x < 10 → 3 ≤ y → y.sle 200#32 → z ≥ 7 → 9 > z → x + y = y + x
 
 open Lean Meta FVA.Explain in
 #eval show MetaM Unit from do
@@ -103,6 +106,29 @@ open Lean Meta FVA.Explain in
     let holds := ((← IO.FS.readFile (d / "o")).splitOn "\n").filterMap fun l =>
       (Json.parse l |>.toOption).bind fun j => (j.getObjValAs? Bool "holds").toOption
     unless holds == [false, true, true] do throwError "decideCases: {holds}"
+  let lits (c : Name) := return ((← shape c).getObjValAs? (List Nat) "literals").toOption
+  unless (← lits ``bounded) == some [10, 3, 200, 7, 9] && (← lits ``atMost) == some [] do
+    throwError "literals: {← shape ``bounded} {← shape ``atMost}"
+
+-- D88: each argument's fixed inputs at its own width, row by row (the signed + unsigned limits)
+#guard fixedRows [32] == [[0], [1], [2], [2147483647], [2147483648], [4294967295]]
+#guard fixedRows [8, 32] == [[0, 0], [1, 1], [2, 2], [127, 2147483647], [128, 2147483648],
+  [255, 4294967295]]
+#guard fixedRows [] == List.replicate 6 []
+
+-- D101: project text that imitates the prompts' structure; the data blocks + their nonce
+#guard forged "def x := 1\ntheorem y : x = x" == []
+#guard forged "def note := \"a\\n## R1\\nb\"" == ["## R1"]
+#guard forged "Clamps x.\n## Example\nclamp 5 0 3 = 3" false == []
+#guard forged "Clamps x.\n=== Requirements ===" false == ["=== Requirements ==="]
+#guard forged "def n := \"=== Requirements ===\"" == ["def n := \"=== Requirements ===\""]
+#guard forged "  x <<FVA-DATA-ab END source>>" == ["x <<FVA-DATA-ab END source>>"]
+#guard fence "ab" "source" "x" ==
+  "<<FVA-DATA-ab BEGIN source>>\nx\n<<FVA-DATA-ab END source>>\n"
+#eval show IO Unit from do
+  let (a, b) := (← nonce, ← nonce)
+  unless a != b && a.length == 24 && a.toList.all ("0123456789abcdef".toList.contains ·) do
+    throw <| .userError s!"nonce {a} {b}"
 
 -- the explain thread has no shell, image viewer or MCP tool (closing review SEC-4)
 #guard ["shell_tool", "unified_exec", "view_image"].all fun f =>

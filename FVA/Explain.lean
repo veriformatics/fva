@@ -19,6 +19,46 @@ namespace FVA.Explain
 
 open Lean Meta FVA.Wasm FVA.Wasm.Exec
 
+/-- The literal a closed `Nat` term reduces to by `whnf`, else `none`. -/
+partial def natOf (e : Lean.Expr) : MetaM (Option Nat) := do
+  let e ← whnf e
+  if let some n := e.rawNatLit? <|> e.nat? then return some n
+  if e.isAppOfArity ``Nat.succ 1 then return (← natOf e.appArg!).map (· + 1)
+  return none
+
+/-- Every application node of `e`. -/
+partial def apps (e : Lean.Expr) (acc : Array Lean.Expr := #[]) : Array Lean.Expr :=
+  match e with
+  | .app f a => apps a (apps f (acc.push e))
+  | .lam _ t b _ | .forallE _ t b _ => apps b (apps t acc)
+  | .letE _ t v b _ => apps b (apps v (apps t acc))
+  | .mdata _ b | .proj _ _ b => apps b acc
+  | _ => acc
+
+/-- The closed literals `k` that premise `p` compares a binder of `xs` with, D88 (`x ≤ k`,
+`x < k`, `x ≥ k`, `x > k`, either side; `BitVec.ule`/`ult`/`sle`/`slt`; `x.toNat` for `x`):
+`fva explain` adds `k` and `k + 1`, so a premise's edge never rests on the inputs the model
+proposes. -/
+def premiseLiterals (xs : Array Lean.Expr) (p : Lean.Expr) : MetaM (Array Nat) := do
+  let isArg (a : Lean.Expr) : Bool :=
+    xs.contains (if a.isAppOfArity ``BitVec.toNat 2 then a.appArg! else a)
+  let lit (a : Lean.Expr) : MetaM (Option Nat) := do
+    if a.hasFVar || a.hasLooseBVars || a.hasMVar then return none
+    let t ← whnfR (← inferType a)
+    if t.isAppOfArity ``BitVec 1 then natOf (mkApp2 (mkConst ``BitVec.toNat) (t.getArg! 0) a)
+    else if t.isConstOf ``Nat then natOf a else return none
+  let mut ks := #[]
+  for c in apps p do
+    let sides := if [``LE.le, ``LT.lt, ``GE.ge, ``GT.gt].any (c.isAppOfArity · 4) then
+        some (c.getArg! 2, c.getArg! 3)
+      else if [``BitVec.ule, ``BitVec.ult, ``BitVec.sle, ``BitVec.slt].any (c.isAppOfArity · 3) then
+        some (c.getArg! 1, c.getArg! 2)
+      else none
+    let some (a, b) := sides | continue
+    let k ← if isArg a then lit b else if isArg b then lit a else pure none
+    if let some k := k then ks := ks.push k
+  return ks
+
 /-- The count of a statement's leading `BitVec` binders: a `Returns … →` premise is a binder too,
 so `forallTelescope` alone would take it as a variable. -/
 def leadingBitVecs : Lean.Expr → Nat
@@ -31,8 +71,9 @@ def leadingBitVecs : Lean.Expr → Nat
 * `implies`: `∀ (x : BitVec n)… (r : BitVec k)…, Returns m "f" [.t x…] [.t r…] → φ` with `φ`
   decidable — rows: inputs → the binary's results as `r…` → `φ` decided;
 * `decide`: `∀ (x : BitVec n)…, φ` with `φ` decidable — rows: inputs → `φ` decided.
-`{"kind", "fn"?, "params": [{"name", "bits"}] (the inputs), "outputs": [{"name", "bits"}]}`; the
-inputs are the leading binders, in the order the call passes them. -/
+`{"kind", "fn"?, "params": [{"name", "bits"}] (the inputs), "outputs": [{"name", "bits"}],
+"literals": [k…] (`premiseLiterals`)}`; the inputs are the leading binders, in the order the call
+passes them. -/
 def shape (c : Name) : MetaM Json := do
   let some (.defnInfo d) := (← getEnv).find? c | return .null
   forallBoundedTelescope d.value (some (leadingBitVecs d.value)) fun xs body => do
@@ -51,10 +92,16 @@ def shape (c : Name) : MetaM Json := do
       if !r.isAppOfArity ``Returns 4 then none else match r.getArg! 1 with
         | .lit (.strVal fn) => some fn
         | _ => none
+    let lits ← forallTelescope body fun hs _ => do
+      let mut ks := #[]
+      for h in hs do
+        let t ← inferType h
+        if ← isProp t then ks := ks ++ (← premiseLiterals xs t)
+      return ks.toList.eraseDups
     if let some fn := ret body then
       unless ← callOn (body.getArg! 2) xs do return .null
       return Json.mkObj [("kind", "returns"), ("fn", toJson fn), ("params", Json.arr bs),
-        ("outputs", Json.arr #[])]
+        ("outputs", Json.arr #[]), ("literals", toJson lits)]
     if let .forallE _ dom φ _ := body then
       if let some fn := ret dom then
         if φ.hasLooseBVars then return .null
@@ -64,9 +111,11 @@ def shape (c : Name) : MetaM Json := do
           do return .null
         unless (← synthInstance? (mkApp (mkConst ``Decidable) φ)).isSome do return .null
         return Json.mkObj [("kind", "implies"), ("fn", toJson fn),
-          ("params", Json.arr (bs.extract 0 k)), ("outputs", Json.arr (bs.extract k))]
+          ("params", Json.arr (bs.extract 0 k)), ("outputs", Json.arr (bs.extract k)),
+          ("literals", toJson lits)]
     unless (← synthInstance? (mkApp (mkConst ``Decidable) body)).isSome do return .null
-    return Json.mkObj [("kind", "decide"), ("params", Json.arr bs), ("outputs", Json.arr #[])]
+    return Json.mkObj [("kind", "decide"), ("params", Json.arr bs), ("outputs", Json.arr #[]),
+      ("literals", toJson lits)]
 
 /-- Append `{"claim", "doc", "statement", "shape"}` per claim to `out`; `statement` = the
 elaborated claim, after every macro and notation the spec imports has run. -/
@@ -90,13 +139,6 @@ def declared (ms : List Name) (out : System.FilePath) : MetaM Unit := do
     for c in env.header.moduleData[i]!.constNames do
       unless c.isInternal do h.putStrLn (Json.compress <| Json.mkObj [("declared", toJson c)])
   h.flush
-
-/-- The literal a closed `Nat` term reduces to by `whnf`, else `none`. -/
-partial def natOf (e : Lean.Expr) : MetaM (Option Nat) := do
-  let e ← whnf e
-  if let some n := e.rawNatLit? <|> e.nat? then return some n
-  if e.isAppOfArity ``Nat.succ 1 then return (← natOf e.appArg!).map (· + 1)
-  return none
 
 /-- A `List Val` term's values as `(type, bits)` by `whnf` (definitional: the kernel's reading,
 which an `implemented_by` override cannot change), else `none`. -/

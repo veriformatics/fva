@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# `codex app-server` stand-in for `fva explain` tests (D101): answers initialize + thread/start,
+# replies to each turn with $FVA_CODEX_STUB/pass1.json (a pass-1 prompt) or pass2.json as the agent
+# message, then ends the turn. No model call.
+set -uo pipefail
+[[ ${1:-} == app-server && -d ${FVA_CODEX_STUB:-} ]] || exit 2
+while IFS= read -r line; do
+	id=$(jq -r '.id // empty' <<<"$line")
+	case $(jq -r '.method // empty' <<<"$line") in
+	initialize) printf '{"id":%s,"result":{}}\n' "$id" ;;
+	thread/start) printf '{"id":%s,"result":{"thread":{"id":"stub"}}}\n' "$id" ;;
+	turn/start)
+		f=pass2
+		jq -e '.params.input[0].text | startswith("You explain")' <<<"$line" >/dev/null && f=pass1
+		jq -cn --rawfile t "$FVA_CODEX_STUB/$f.json" \
+			'{method: "item/completed", params: {item: {type: "agentMessage", text: $t}}}'
+		printf '{"method":"turn/completed","params":{}}\n'
+		;;
+	esac
+done
