@@ -41,11 +41,30 @@ def light(args: list[str], cwd: Path | None = None) -> dict:
     return run([b, *args], cwd=cwd)
 
 
+def unignore(project: Path, rel: Path) -> list[str]:
+    """fvrun syncs unignored files alone; the checkout's `*.wasm` rule would drop the verified
+    artifact (`[link]` FAIL) ⇒ add each ignored project file outside `.lake` to the project's
+    own .gitignore as an exception (e2e run 2's finding)."""
+    p = subprocess.run(["git", "ls-files", "-o", "-i", "--exclude-standard", "--", str(rel)],
+                       cwd=REPO, capture_output=True, text=True)
+    files = [f for f in p.stdout.splitlines()
+             if ".lake" not in Path(f).parts and "__pycache__" not in Path(f).parts]
+    if files:
+        gi = project / ".gitignore"
+        old = gi.read_text() if gi.exists() else ""
+        lines = [f"!/{Path(f).relative_to(rel)}" for f in files]
+        gi.write_text(old + ("" if old.endswith("\n") or not old else "\n")
+                      + "# synced to the proof host (fva-mcp: a parent ignore rule dropped them)\n"
+                      + "\n".join(lines) + "\n")
+    return files
+
+
 def heavy(shell_cmd: str, project: Path, timeout: int = 7200) -> dict:
     """Run `shell_cmd` in `project` (the repo's built fva = `$FVA`)."""
     remote = os.environ.get("FVA_REMOTE", "")
     if remote == "vflab":
         rel = project.resolve().relative_to(REPO)
+        added = unignore(project, rel)
         script = ("export PATH=$PWD/.tools/bin:$PATH; lake build fva >/dev/null || exit 2; "
                   f"FVA=$PWD/.lake/build/bin/fva; cd {shlex.quote(str(rel))} && {shell_cmd}")
         env = {**os.environ, "OFFLOAD_FVRUN_MEMORY": "55G",
@@ -54,8 +73,11 @@ def heavy(shell_cmd: str, project: Path, timeout: int = 7200) -> dict:
         try:
             p = subprocess.run(argv, cwd=REPO, capture_output=True, text=True,
                                timeout=timeout + 300, env=env)
-            return {"rc": p.returncode, "stdout": p.stdout, "stderr": p.stderr,
-                    "where": "vflab (offload fvrun)"}
+            r = {"rc": p.returncode, "stdout": p.stdout, "stderr": p.stderr,
+                 "where": "vflab (offload fvrun)"}
+            if added:
+                r["unignored"] = added
+            return r
         except subprocess.TimeoutExpired:
             return {"rc": 124, "stdout": "", "stderr": "timed out", "where": "vflab"}
     b = fva_bin() or "fva"

@@ -66,3 +66,5 @@ FVATest/Subjects/JavaReverse/Lifted.lean
 prototype/**/.venv/
 prototype/**/out/
 prototype/**/.bin/
+# e2e probe transcript (work/ stays unignored: fvrun syncs unignored files alone)
+prototype/agent/e2e/transcript.jsonl
