@@ -106,3 +106,11 @@ Design = scientist-7 (Q1–Q8), MAIN rulings below.
   top-up); D64's Claude half = not run. Voids: a packet differing from its frozen stub, a stale
   or reused output, a deck leak (that deck relabeled), a run-2 verdict read before `gold-2.tsv`
   freezes; a first-attempt failure = a named nonanswer, a degraded review = a D143 miss.
+- Run 2 labeling record (before any run-2 reply): moved set (`moved-2.txt`) = tmm-1…5 (K01, K07,
+  K11, K34, K40; 15 rows): their pass-1 vocabulary block gained `Cert.lean` (D141), claims + source
+  unchanged; the other 45 packets byte-identical to run 1's. Relabeled blind (decks seeded by shell,
+  waves: classifier-13, then classifier-14, each calibrated 7/7; referee consultant-41 on the 6 rows
+  both called indeterminate; transcript scan: 0 paths outside each deck, 0 notices): both passes
+  identical on 15/15 (9 both determinate, all `different`: raw agreement 9/9, κ undefined with one
+  class; 6 both indeterminate); the referee kept the 6 indeterminate (`stronger|different`). `gold-2.tsv` =
+  `gold.tsv` byte for byte (0 rows changed).

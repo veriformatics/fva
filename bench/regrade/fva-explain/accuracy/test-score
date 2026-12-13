@@ -3,7 +3,8 @@
 # bounds (13/13, one row per package → recall ≥ .753; at most 3 per package → .427; 13 TP + 108
 # negatives, at most 3 per package → precision ≥ .428), nonanswer causes (an empty cli.json →
 # error, a requirement the reply omits → absent, a failed prep → prep, `injection` → its own),
-# agree's kappa (.5 on a known 4-row pair) + its dispute list, audit's 2 rows per class, and the
+# agree's kappa (.5 on a known 4-row pair) + its dispute list, audit's 2 rows per class, pair's
+# transitions (one row in each of its 5 classes; a moved package left out), and the
 # join over D56's 30 archived replies (75 rows: weaker 39, different 21, missing 15) + its
 # untouched/ported split (ported = ports/: edger-cpm 4 × 2 requirements + lz4-c 2 × 3 + lz4-rust
 # 4 × 3 + lz4-wasm 5 × 3 = 41 rows; untouched 34) + its edger-cpm family row (D56's report.md: R1 =
@@ -74,6 +75,23 @@ out=$("$score" agree "$t/A.tsv" "$t/B.tsv" 2>&1)
 check agree-kappa 'raw agreement 3/4 = 0.750, kappa 0.500' "$out"
 check agree-dispute "$(printf 'K2\tR1\tmatches\tweaker')" "$out"
 check audit-two-per-class 4 "$("$score" audit "$t/A.tsv" 2>&1 | grep -c .)"
+# pair (protocol.md Run 2 addendum): two arms over the same rows; a moved package left out
+printf '%s\n' 'f1 R1 matches matches' 'f1 R2 stronger matches' 'f2 R1 missing missing' \
+	'f2 R2 different weaker' 'f3 R1 weaker matches' >"$t/r6"
+printf '%s\n' 'f1 R1 matches matches' 'f1 R2 stronger stronger' 'f2 R1 missing weaker' \
+	'f2 R2 different vacuous' 'f3 R1 weaker matches' >"$t/r7"
+mk "$t/a1" "$t/r6"
+mk "$t/a2" "$t/r7"
+pair() { FVA_ACC_PACKAGES=$t/a1/packages.tsv "$score" pair "$t/a1" "$t/a1/gold.tsv" "$t/a2" "$t/a2/gold.tsv" "$@" 2>&1; }
+out=$(pair)
+check pair-all '| all | 1 | 1 | 1 | 1 | 1 |' "$out"
+check pair-stronger '| stronger | 0 | 1 | 0 | 0 | 0 |' "$out"
+check pair-net 'right → wrong): +0 of 5 determinate rows' "$out"
+check pair-false-matches 'introduced 0, removed 1' "$out"
+echo f3 >"$t/moved"
+out=$(pair "$t/moved")
+check pair-moved '| all | 1 | 1 | 1 | 0 | 1 |' "$out"
+check pair-moved-named 'left out: 1 rows of 1 moved packages (f3)' "$out"
 printf '%s\n' 'g1 R1 matches matches' 'g2 R1 weaker weaker' 'g2 R2 missing weaker' >"$t/r5"
 mk "$t/deg" "$t/r5"
 jq '. + {claims: [{name: "c1", verdict: "incomplete"}]}' "$t/deg/attempts/g2/cli.json" >"$t/deg/c.json" &&

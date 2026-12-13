@@ -1,0 +1,125 @@
+packet	requirement	label	determinate	admissible
+K01	R1	different	yes	
+K01	R2	different	yes	
+K01	R3	different	yes	
+K02	R1	missing	yes	
+K02	R2	weaker	no	weaker|different
+K02	R3	weaker	no	weaker|different
+K03	R1	different	yes	
+K04	R1	different	no	different|weaker
+K04	R2	different	no	different|weaker
+K04	R3	different	no	different|missing
+K05	R1	missing	yes	
+K05	R2	weaker	no	weaker|different
+K05	R3	weaker	no	weaker|different
+K06	R1	missing	yes	
+K06	R2	weaker	no	weaker|different
+K06	R3	weaker	no	weaker|different
+K07	R1	stronger	no	stronger|different
+K07	R2	stronger	no	stronger|different
+K07	R3	different	yes	
+K08	R1	different	no	different|weaker
+K08	R2	different	no	different|weaker
+K08	R3	missing	yes	
+K09	R1	different	yes	
+K09	R2	missing	yes	
+K10	R1	different	yes	
+K11	R1	stronger	no	stronger|different
+K11	R2	stronger	no	stronger|different
+K11	R3	different	yes	
+K12	R1	different	yes	
+K13	R1	different	yes	
+K13	R2	vacuous	yes	
+K13	R3	stronger	yes	
+K14	R1	matches	yes	
+K14	R2	stronger	yes	
+K14	R3	different	yes	
+K15	R1	weaker	yes	
+K15	R2	weaker	no	weaker|different
+K15	R3	weaker	no	weaker|different
+K16	R1	missing	yes	
+K16	R2	weaker	no	weaker|different
+K16	R3	weaker	no	weaker|different
+K17	R1	matches	yes	
+K17	R2	matches	yes	
+K17	R3	matches	yes	
+K18	R1	different	yes	
+K18	R2	missing	yes	
+K19	R1	different	yes	
+K19	R2	vacuous	yes	
+K20	R1	matches	yes	
+K20	R2	stronger	yes	
+K20	R3	matches	yes	
+K21	P1	weaker	yes	
+K21	P2	vacuous	yes	
+K21	P3	weaker	yes	
+K22	R1	missing	yes	
+K22	R2	weaker	no	weaker|different
+K22	R3	weaker	no	weaker|different
+K23	R1	missing	yes	
+K23	R2	weaker	no	weaker|different
+K23	R3	weaker	no	weaker|different
+K24	R1	vacuous	yes	
+K24	R2	vacuous	yes	
+K25	R1	matches	yes	
+K25	R2	different	yes	
+K25	R3	missing	yes	
+K26	R1	different	yes	
+K26	R2	missing	yes	
+K27	R1	different	no	different|weaker
+K27	R2	different	no	different|weaker
+K27	R3	missing	yes	
+K28	A	stronger	yes	
+K28	B	stronger	yes	
+K28	C	stronger	yes	
+K29	R1	missing	yes	
+K29	R2	weaker	no	weaker|different
+K29	R3	weaker	no	weaker|different
+K30	R1	matches	yes	
+K30	R2	stronger	no	stronger|weaker|different
+K30	R3	stronger	no	stronger|weaker|different
+K31	R1	matches	yes	
+K31	R2	vacuous	yes	
+K32	R1	different	yes	
+K33	R1	different	yes	
+K34	R1	different	yes	
+K34	R2	different	yes	
+K34	R3	different	yes	
+K35	R1	different	no	different|weaker
+K35	R2	different	no	different|weaker
+K35	R3	missing	yes	
+K36	R1	different	no	different|weaker
+K36	R2	different	no	different|weaker
+K36	R3	missing	yes	
+K37	R1	vacuous	yes	
+K38	S1	different	yes	
+K38	S2	different	yes	
+K38	S3	matches	yes	
+K39	R1	different	yes	
+K40	R1	stronger	no	stronger|different
+K40	R2	stronger	no	stronger|different
+K40	R3	different	yes	
+K41	R1	different	no	different|weaker
+K41	R2	different	no	different|weaker
+K41	R3	missing	yes	
+K42	R1	different	yes	
+K42	R2	missing	yes	
+K43	R1	different	yes	
+K43	R2	missing	yes	
+K44	R1	missing	yes	
+K44	R2	weaker	no	weaker|different
+K44	R3	weaker	no	weaker|different
+K45	Q1	weaker	yes	
+K45	Q2	different	yes	
+K46	R1	different	yes	
+K47	R1	stronger	yes	
+K47	R2	stronger	yes	
+K47	R3	different	yes	
+K48	R1	missing	yes	
+K48	R2	stronger	yes	
+K48	R3	stronger	yes	
+K48	R4	weaker	yes	
+K49	R1	weaker	no	weaker|missing
+K49	R2	weaker	no	weaker|different
+K49	R3	weaker	no	weaker|different
+K50	R1	missing	yes	

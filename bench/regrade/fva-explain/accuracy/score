@@ -9,6 +9,11 @@
 #                          matches rates, per-family counts, bench packages untouched vs
 #                          ported (ports/), degraded reviews (pass 1 left claims incomplete) +
 #                          intact-only sensitivity, leave-one-family-out ranges, indeterminate rows
+#   pair OUT1 GOLD1 OUT2 GOLD2 [MOVED]
+#                          two arms' rows side by side (protocol.md Run 2 addendum): transitions
+#                          per gold class, net, false matches introduced/removed, changed verdicts,
+#                          families + packages; MOVED = a file of package ids left out, as is a row
+#                          whose gold differs between GOLD1 and GOLD2
 # GOLD = packet, requirement, label, determinate (yes|no), admissible (|-joined; no rows); packets
 # map to packages by OUT/packet-map.tsv; FVA_ACC_PACKAGES overrides packages.tsv (test-score).
 set -euo pipefail
@@ -16,11 +21,41 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 pk=${FVA_ACC_PACKAGES:-$here/packages.tsv}
 classes='matches weaker stronger different vacuous missing'
 usage() {
-	echo 'Usage: score agree A.tsv B.tsv | audit GOLD.tsv | report OUT GOLD.tsv' >&2
+	echo 'Usage: score agree A.tsv B.tsv | audit GOLD.tsv | report OUT GOLD.tsv | pair OUT1 GOLD1 OUT2 GOLD2 [MOVED]' >&2
 	exit 2
 }
 # label decks without header or comment lines, fields 1-5
 deck() { awk -F'\t' -v OFS='\t' '!/^#/ && $1 != "packet" && NF >= 3 {print $1, $2, $3, $4, $5}' "$1"; }
+# the arm OUT's rows against GOLD: id, stratum, family, requirement, gold, determinate, admissible,
+# prediction (a class or a nonanswer cause), port (bench: untouched | ported; else -), review
+# (intact | degraded: pass 1 left a claim incomplete, the requirement verdict still issued)
+joined() {
+	local out=$1 p r l det adm id stratum spec req fam a pred port review
+	deck "$2" | while IFS=$'\t' read -r p r l det adm; do
+		id=$(awk -F'\t' -v k="$p" '$1 == k {print $2}' "$out/packet-map.tsv")
+		IFS=$'\t' read -r _ stratum _ spec req < <(awk -F'\t' -v i="$id" '$1 == i' "$pk")
+		case $stratum in
+		bench | subject) fam=$(basename "$req" .md) ;;
+		*) fam=$(cut -d. -f3 <<<"$spec") ;;
+		esac
+		[[ $spec == FVATest.Cheats.* ]] && fam=Cheats
+		a=$out/attempts/$id
+		pred=$(jq -r --arg r "$r" 'if (.requirements | type) == "array" then
+			([.requirements[] | select(.id == $r) | .verdict] | first // "absent")
+			elif ((.trustIssues // []) | any(.tag == "build")) then "build" else "error" end' \
+			"$a/cli.json" 2>/dev/null) || pred=error
+		[[ -n $pred ]] || pred=error
+		[[ -z $(jq -r '.failure // empty' "$a/meta.json" 2>/dev/null) ]] || pred=prep
+		port=-
+		if [[ $stratum == bench ]]; then
+			port=untouched
+			[[ ! -e $here/ports/fva-$id.diff ]] || port=ported
+		fi
+		review=intact
+		[[ $(jq '[.claims[]? | select(.verdict == "incomplete")] | length' "$a/cli.json" 2>/dev/null) == [1-9]* ]] && review=degraded
+		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$stratum" "$fam" "$r" "$l" "$det" "${adm:--}" "$pred" "$port" "$review"
+	done
+}
 case ${1-} in
 agree)
 	[[ $# == 3 ]] || usage
@@ -54,34 +89,21 @@ report)
 	out=$(cd -- "$2" && pwd)
 	rows=$(mktemp)
 	trap 'rm -f "$rows"' EXIT
-	# id, stratum, family, requirement, gold, determinate, admissible, prediction (a class or a
-	# nonanswer cause), port (bench: untouched | ported; else -), review (intact | degraded: pass 1
-	# left a claim incomplete, the requirement verdict still issued)
-	deck "$3" | while IFS=$'\t' read -r p r l det adm; do
-		id=$(awk -F'\t' -v k="$p" '$1 == k {print $2}' "$out/packet-map.tsv")
-		IFS=$'\t' read -r _ stratum _ spec req < <(awk -F'\t' -v i="$id" '$1 == i' "$pk")
-		case $stratum in
-		bench | subject) fam=$(basename "$req" .md) ;;
-		*) fam=$(cut -d. -f3 <<<"$spec") ;;
-		esac
-		[[ $spec == FVATest.Cheats.* ]] && fam=Cheats
-		a=$out/attempts/$id
-		pred=$(jq -r --arg r "$r" 'if (.requirements | type) == "array" then
-			([.requirements[] | select(.id == $r) | .verdict] | first // "absent")
-			elif ((.trustIssues // []) | any(.tag == "build")) then "build" else "error" end' \
-			"$a/cli.json" 2>/dev/null) || pred=error
-		[[ -n $pred ]] || pred=error
-		[[ -z $(jq -r '.failure // empty' "$a/meta.json" 2>/dev/null) ]] || pred=prep
-		port=-
-		if [[ $stratum == bench ]]; then
-			port=untouched
-			[[ ! -e $here/ports/fva-$id.diff ]] || port=ported
-		fi
-		review=intact
-		[[ $(jq '[.claims[]? | select(.verdict == "incomplete")] | length' "$a/cli.json" 2>/dev/null) == [1-9]* ]] && review=degraded
-		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$stratum" "$fam" "$r" "$l" "$det" "${adm:--}" "$pred" "$port" "$review"
-	done >"$rows"
+	joined "$out" "$3" >"$rows"
 	awk -F'\t' -v cls="$classes" -f "$here/report.awk" "$rows"
+	;;
+pair)
+	[[ $# == 5 || $# == 6 ]] || usage
+	o1=$(cd -- "$2" && pwd)
+	o2=$(cd -- "$4" && pwd)
+	r1=$(mktemp)
+	r2=$(mktemp)
+	trap 'rm -f "$r1" "$r2"' EXIT
+	joined "$o1" "$3" >"$r1"
+	joined "$o2" "$5" >"$r2"
+	moved=
+	[[ $# == 5 ]] || moved=$(tr -s '[:space:]' ' ' <"$6")
+	awk -F'\t' -v cls="$classes" -v moved="$moved" -f "$here/pair.awk" "$r1" "$r2"
 	;;
 *) usage ;;
 esac
