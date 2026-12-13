@@ -76,7 +76,7 @@ def clause(c, n, failed, explain):
         evidence = details('Explanation and examples' if e.get('examples') else 'Explanation and intent',
                            ''.join(supplements)) + evidence
     if proof.get('issues'):
-        evidence = f'<p><strong>Proof issues</strong></p>{item_list(proof["issues"])}' + evidence
+        evidence = f'<p><strong>Proof issues</strong></p>{item_list(f'[{i["tag"]}] {i["text"]}' for i in proof["issues"])}' + evidence
     blocked = ('Acceptance is unavailable because the proof check failed.' if failed else
                'Acceptance is unavailable because this clause has no fingerprint.' if not c.get('fingerprint') else '')
     warning = f'<p class="prior">{blocked}</p>' if blocked else ''

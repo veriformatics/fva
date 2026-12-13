@@ -202,7 +202,7 @@
  "explain": {
   "generated": "2026-12-13 08:05 UTC",
   "model": "gpt-6-luna",
-  "stale": false,
+  "stale": null,
   "injection": [],
   "requirementsFile": null,
   "requirements": []
@@ -613,7 +613,8 @@
   "state": "PROVEN, UNREVIEWED",
   "rc": 2,
   "approved": 0,
-  "total": 3
+  "total": 3,
+  "why": "3 of 3 claims without a current approval"
  },
- "snapshotSha": "2ffd651caee68c7145548a151f5d5d1138799ec5c54ccaa9d186147e9e37dd3c"
+ "snapshotSha": "74951f43d2840b402174b0a8e0dc325ec024179df81912312d4eae0fe324cf24"
 }

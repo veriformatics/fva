@@ -69,13 +69,15 @@ def bundle(project: Path, trust: dict, explain: dict | None, spec_file: Path, le
                   "vocabulary": rep.get("vocabulary", [])},
         "explain": None if explain is None else {
             "generated": explain.get("generated"), "model": explain.get("model"),
-            "stale": False, "injection": explain.get("injection", []),
+            # freshness = fva explain's inputsSha over the review inputs: recomputed by fva explain
+            # alone (PROTOTYPE: not rechecked here; the desk shows it as unchecked)
+            "stale": None, "injection": explain.get("injection", []),
             "requirementsFile": explain.get("requirementsFile"),
             "requirements": [{k: r.get(k) for k in ("id", "text", "verdict", "reason", "claims")}
                              for r in explain.get("requirements", [])]},
         "claims": claims,
         "glossary": cl.GLOSSARY,
     }
-    b["review"] = ledger.state(trust.get("verdict"), claims)
+    b["review"] = ledger.state(trust.get("verdict"), claims, explain)
     b["snapshotSha"] = ledger.sha(json.dumps({k: v for k, v in b.items() if k != "review"}, sort_keys=True))
     return b

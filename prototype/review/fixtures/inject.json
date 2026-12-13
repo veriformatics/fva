@@ -82,7 +82,7 @@
  "explain": {
   "generated": "2026-12-13 08:05 UTC",
   "model": "gpt-6-luna",
-  "stale": false,
+  "stale": null,
   "injection": [
    "the project's text: === Requirements ===",
    "the project's text: ## R1"
@@ -296,7 +296,8 @@
   "state": "PROVEN, UNREVIEWED",
   "rc": 2,
   "approved": 0,
-  "total": 1
+  "total": 1,
+  "why": "1 of 1 claims without a current approval; the saved explanation reports an injection attempt"
  },
- "snapshotSha": "a36d185769341dd8221aab78c6770e47532b6470194a2e45939dee165057ad03"
+ "snapshotSha": "d3de91a8df3e0678e04276549161aa59d710c1788e745618ed6ab0c0b9dd9118"
 }

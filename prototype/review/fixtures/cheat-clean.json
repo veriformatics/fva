@@ -121,7 +121,8 @@
   "state": "PROVEN, UNREVIEWED",
   "rc": 2,
   "approved": 0,
-  "total": 1
+  "total": 1,
+  "why": "1 of 1 claims without a current approval; no saved explanation (fva explain)"
  },
  "snapshotSha": "7cdc6d2a48489035c953233c06740e2c03736755391caaaa60f80585a7a4f289"
 }

@@ -67,7 +67,8 @@ def main():
             print(json.dumps({**r, "claims": [{"claim": c["name"], "status": c["review"]["status"],
                                               "fingerprint": c["fingerprint"]} for c in b["claims"]]}, indent=1))
         else:
-            print(f"fva review: {r['state']} — {r['approved']} of {r['total']} claims approved; trust {b['trust']['verdict'].upper()}")
+            print(f"fva review: {r['state']} — {r['approved']} of {r['total']} claims approved; trust {b['trust']['verdict'].upper()}"
+                  + (f" ({r['why']})" if r.get("why") else ""))
             for c in b["claims"]:
                 print(f"  {c['review']['status']:<11} {c['name']}  {(c['fingerprint'] or '-')[:12]}")
             if r["state"] == "PROVEN, UNREVIEWED":

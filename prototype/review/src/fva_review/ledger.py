@@ -36,14 +36,23 @@ def claim_status(ledger: dict, name: str, fp: str) -> dict:
     return {"status": "unreviewed", "approval": None}
 
 
-def state(trust_verdict: str, claims: list[dict]) -> dict:
+def state(trust_verdict: str, claims: list[dict], explain: dict | None = None) -> dict:
+    """VERIFIED = trust PASS + every claim approved + a saved explanation without an injection
+    report (its inputsSha freshness = fva explain's check, outside this prototype)."""
     n = len(claims)
     ok = sum(c["review"]["status"] == "approved" for c in claims)
     if trust_verdict != "pass":
-        return {"state": "FAIL", "rc": 1, "approved": ok, "total": n}
-    if n and ok == n:
-        return {"state": "VERIFIED", "rc": 0, "approved": ok, "total": n}
-    return {"state": "PROVEN, UNREVIEWED", "rc": 2, "approved": ok, "total": n}
+        return {"state": "FAIL", "rc": 1, "approved": ok, "total": n, "why": "trust FAIL"}
+    why = []
+    if not (n and ok == n):
+        why.append(f"{n - ok} of {n} claims without a current approval")
+    if explain is None:
+        why.append("no saved explanation (fva explain)")
+    elif explain.get("injection"):
+        why.append("the saved explanation reports an injection attempt")
+    if why:
+        return {"state": "PROVEN, UNREVIEWED", "rc": 2, "approved": ok, "total": n, "why": "; ".join(why)}
+    return {"state": "VERIFIED", "rc": 0, "approved": ok, "total": n, "why": ""}
 
 
 def reviewer() -> str:

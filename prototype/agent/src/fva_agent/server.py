@@ -40,6 +40,21 @@ def fva_doctor(project: str = ".") -> dict:
     """Check every prerequisite (fva binary, Lean at the project's pin, bwrap sandbox, wasmtime,
     pinned kernels + canaries, codex login for explain). ok=false lists the failing checks; each
     check carries a fix. Run this first; no model call, no build."""
+    if os.environ.get("FVA_REMOTE"):
+        # builds + trust run on the build host: its toolchain, sandbox + kernels are what count
+        rel = project_path(project).relative_to(REPO)
+        code = ("import json,sys; sys.path.insert(0, sys.argv[1]); from fva_agent.doctor import doctor; "
+                "from pathlib import Path; print(json.dumps(doctor(Path('.').resolve())))")
+        r = heavy(f'FVA_BIN="$FVA" python3 -c {shlex.quote(code)} "$OLDPWD/prototype/agent/src"',
+                  project_path(project), timeout=600)
+        try:
+            out = json.loads(r["stdout"].strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"ok": False, "where": r.get("where"), "error": (r["stdout"] + r["stderr"])[-2000:]}
+        local = doc.doctor(project_path(project))
+        out["where"] = f"build host: {r.get('where')}; project {rel}"
+        out["mcpHost"] = [c for c in local["checks"] if c["id"] in ("fva", "wasmtime", "wasm-tools")]
+        return out
     return doc.doctor(project_path(project))
 
 

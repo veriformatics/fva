@@ -142,7 +142,7 @@
  "explain": {
   "generated": "2026-12-13 08:06 UTC",
   "model": "gpt-6-luna",
-  "stale": false,
+  "stale": null,
   "injection": [],
   "requirementsFile": "FVATest/Examples/Toy/requirements.md",
   "requirements": [
@@ -321,7 +321,7 @@
      "decision": "reject",
      "note": "QA fixture: wraps at 2^32, the requirement wanted an error on overflow",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:15:30Z"
+     "at": "2026-12-13T23:24:25Z"
     }
    }
   },
@@ -701,7 +701,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:15:29Z"
+     "at": "2026-12-13T23:24:25Z"
     }
    }
   }
@@ -716,7 +716,8 @@
   "state": "PROVEN, UNREVIEWED",
   "rc": 2,
   "approved": 1,
-  "total": 3
+  "total": 3,
+  "why": "2 of 3 claims without a current approval"
  },
- "snapshotSha": "99a227df2b82592293e1d18a7352dd571fcc8871a89db5d006c3187a60ec6a21"
+ "snapshotSha": "fc4a1d67d78b05c7d6100d509ae7eba8c5ad0bd46e0b91a824ea3ed954846cf0"
 }

@@ -142,7 +142,7 @@
  "explain": {
   "generated": "2026-12-13 08:06 UTC",
   "model": "gpt-6-luna",
-  "stale": false,
+  "stale": null,
   "injection": [],
   "requirementsFile": "FVATest/Examples/Toy/requirements.md",
   "requirements": [
@@ -321,7 +321,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:15:30Z"
+     "at": "2026-12-13T23:24:26Z"
     }
    }
   },
@@ -524,7 +524,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:15:30Z"
+     "at": "2026-12-13T23:24:25Z"
     }
    }
   },
@@ -704,7 +704,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:15:30Z"
+     "at": "2026-12-13T23:24:26Z"
     }
    }
   }
@@ -719,7 +719,8 @@
   "state": "PROVEN, UNREVIEWED",
   "rc": 2,
   "approved": 2,
-  "total": 3
+  "total": 3,
+  "why": "1 of 3 claims without a current approval"
  },
- "snapshotSha": "363603e8146b54f17bf4235ed2343ac1301f4f17ebad45d9e7942546fa92a915"
+ "snapshotSha": "87b5eb5c32c6f798f5eff864346153984e156d1ecc51a33efba3f20f6c4be318"
 }

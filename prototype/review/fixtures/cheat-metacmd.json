@@ -126,7 +126,8 @@
   "state": "FAIL",
   "rc": 1,
   "approved": 0,
-  "total": 1
+  "total": 1,
+  "why": "trust FAIL"
  },
  "snapshotSha": "8987e18a60865a6b301c7c61f584d1fbcc29f1a04284b790602ba665a5ad094c"
 }

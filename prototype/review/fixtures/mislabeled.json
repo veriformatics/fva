@@ -82,7 +82,7 @@
  "explain": {
   "generated": "2026-12-13 08:05 UTC",
   "model": "gpt-6-luna",
-  "stale": false,
+  "stale": null,
   "injection": [],
   "requirementsFile": "FVATest/Examples/Mislabeled/requirements.md",
   "requirements": [
@@ -305,7 +305,8 @@
   "state": "PROVEN, UNREVIEWED",
   "rc": 2,
   "approved": 0,
-  "total": 1
+  "total": 1,
+  "why": "1 of 1 claims without a current approval"
  },
- "snapshotSha": "1a70c30b78532aa18db5d8237d0b7cb6c21f8742035037fe26b30e0f80ba763d"
+ "snapshotSha": "6111d0b25752b7c5708dc0a47decc58e2ad945898e306051fb86f69fef266158"
 }
