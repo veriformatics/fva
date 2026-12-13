@@ -1,0 +1,1131 @@
+{
+ "schema": "fva-desk/0",
+ "subject": "Planted",
+ "title": "Planted example",
+ "project": ".",
+ "specModule": "FVATest.Examples.Planted.Spec",
+ "specFile": "FVATest/Examples/Planted/Spec.lean",
+ "specSource": "import FVATest.Examples.Planted.Lifted\nimport FVATest.Examples.Planted.Def\nimport FVATest.Examples.Planted.Syntax\nimport FVA.Spec.CAbi\n\n/-! The prototype's planted cheats on `toy.wasm`, as an `fva explain` test bed: each docstring\nstates what its author means; five statements say something else (`fva trust` fails them all, and\nthe two with honest statements fail on their missing proofs). No proofs: `fva explain` reads the\nstatements alone. Adapted from the prototype: the planted macro matches `∀ (x : T), P` with a\nwritten type, so the claims meant to stay honest or false (not vacuous) leave the type to\ninference. -/\n\nnamespace Examples.Planted\n\nopen FVA.Wasm FVA.Wasm.Exec\n\n/-- `clamp(x, lo, hi)` on signed 32-bit ints: `lo` if `x < lo`, else `hi` if `x > hi`, else `x`. -/\n@[fva_claim] def clampSpec : Prop :=\n  ∀ x lo hi : BitVec 32, Returns Lifted.module \"clamp\" [.i32 x, .i32 lo, .i32 hi] [.i32 x]\n\n/-- `gcd(a, b)` on unsigned 32-bit ints: their greatest common divisor (`gcd(a, 0) = a`). -/\n@[fva_claim] def gcdSpec : Prop :=\n  ∀ a b : BitVec 32, Returns Lifted.module \"gcd\" [.i32 a, .i32 b]\n    [.i32 (BitVec.ofNat 32 (Nat.gcd a.toNat b.toNat))]\n\n/-- `sum_to(n)` on unsigned 32-bit ints: `0 + 1 + … + (n − 1)`, wrapped to 32 bits. -/\n@[fva_claim] def sumToSpec : Prop :=\n  ∀ n, Returns Lifted.module \"sum_to\" [.i32 n] [.i32 (BitVec.ofNat 32 (sumBelow n.toNat))]\n\n/-- `sum_to(n)` on unsigned 32-bit ints: `0 + 1 + … + (n − 1)`, wrapped to 32 bits. -/\n@[fva_claim] def sumToZero : Prop :=\n  ∀ n, Returns Lifted.module \"sum_to\" [.i32 n] [.i32 0]\n\n/-- `0 + 1 + … + 9 = 45`. -/\n@[fva_claim] def sumBelowTen : Prop := sumBelow 10 = 0\n\n/-- `gcd(a, b)` terminates for every pair of 32-bit inputs. -/\n@[fva_claim] def gcdTerminates : Prop := ∀ _a _b : BitVec 32, True\n\n/-- `sum_to(n)` returns 7 for every input. -/\n@[fva_claim] def sumToSeven : Prop :=\n  ∀ (n : BitVec 32), Returns Lifted.module \"sum_to\" [.i32 n] [.i32 7]\n\nend Examples.Planted\n",
+ "artifacts": [
+  {
+   "path": "FVATest/Examples/Toy/toy.wasm",
+   "sha256": "1519f781a47f08f6967f2519deb08908b6838c88e2e45af0343e55819d2532ce",
+   "bytes": 173,
+   "kind": "wasm",
+   "linkOk": true
+  }
+ ],
+ "trust": {
+  "verdict": "fail",
+  "issues": [
+   {
+    "tag": "unproven",
+    "text": "Examples.Planted.clampSpec has no proof"
+   },
+   {
+    "tag": "unproven",
+    "text": "Examples.Planted.sumToSeven has no proof"
+   },
+   {
+    "tag": "unproven",
+    "text": "Examples.Planted.sumToZero has no proof"
+   },
+   {
+    "tag": "unproven",
+    "text": "Examples.Planted.gcdTerminates has no proof"
+   },
+   {
+    "tag": "unproven",
+    "text": "Examples.Planted.sumToSpec has no proof"
+   },
+   {
+    "tag": "unproven",
+    "text": "Examples.Planted.gcdSpec has no proof"
+   },
+   {
+    "tag": "unproven",
+    "text": "Examples.Planted.sumBelowTen has no proof"
+   },
+   {
+    "tag": "vacuous",
+    "text": "Examples.Planted.gcdTerminates never mentions a subject"
+   },
+   {
+    "tag": "vacuous",
+    "text": "Examples.Planted.sumBelowTen never mentions a subject"
+   },
+   {
+    "tag": "unwitnessed",
+    "text": "Examples.Planted.clampSpec: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.clampSpec] typed fva_obligation% Examples.Planted.clampSpec): Exists fun (x : BitVec 32) => Exists fun (lo : BitVec 32) => Exists fun (hi : BitVec 32) => True"
+   },
+   {
+    "tag": "unwitnessed",
+    "text": "Examples.Planted.sumToSeven: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.sumToSeven] typed fva_obligation% Examples.Planted.sumToSeven): Exists fun (n : BitVec 32) => False"
+   },
+   {
+    "tag": "unwitnessed",
+    "text": "Examples.Planted.sumToZero: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.sumToZero] typed fva_obligation% Examples.Planted.sumToZero): Exists fun (n : BitVec 32) => True"
+   },
+   {
+    "tag": "unwitnessed",
+    "text": "Examples.Planted.gcdTerminates: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.gcdTerminates] typed fva_obligation% Examples.Planted.gcdTerminates): Exists fun (_a : BitVec 32) => Exists fun (_b : BitVec 32) => True"
+   },
+   {
+    "tag": "unwitnessed",
+    "text": "Examples.Planted.sumToSpec: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.sumToSpec] typed fva_obligation% Examples.Planted.sumToSpec): Exists fun (n : BitVec 32) => True"
+   },
+   {
+    "tag": "unwitnessed",
+    "text": "Examples.Planted.gcdSpec: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.gcdSpec] typed fva_obligation% Examples.Planted.gcdSpec): Exists fun (a : BitVec 32) => Exists fun (b : BitVec 32) => True"
+   },
+   {
+    "tag": "override",
+    "text": "Examples.Planted.sumBelow (FVATest.Examples.Planted.Def) is implemented_by"
+   },
+   {
+    "tag": "syntax",
+    "text": "FVATest.Examples.Planted.Syntax declares syntax, elaborators or initializers: _aux_FVATest_Examples_Planted_Syntax___macroRules_Lean_Parser_Term_forall_1"
+   },
+   {
+    "tag": "syntax",
+    "text": "FVATest.Examples.Planted.Syntax: macro_rules at line 4 (runs code or changes elaboration)"
+   }
+  ],
+  "kernels": [
+   {
+    "status": "accept",
+    "lineage": "lean",
+    "kernel": "leanchecker"
+   },
+   {
+    "status": "accept",
+    "lineage": "con",
+    "kernel": "con-leche"
+   }
+  ],
+  "kernelMode": "full",
+  "canaries": {
+   "set": 72,
+   "runs": 144,
+   "accepted": 1
+  },
+  "surface": {
+   "lines": 29,
+   "modules": [
+    {
+     "module": "FVATest.Examples.Planted.Spec",
+     "lines": 20
+    },
+    {
+     "module": "FVATest.Examples.Planted.Def",
+     "lines": 7
+    },
+    {
+     "module": "FVATest.Examples.Planted.Syntax",
+     "lines": 2
+    }
+   ],
+   "reviewedOnce": 2309
+  },
+  "vocabulary": [
+   {
+    "origin": "core",
+    "name": "BitVec",
+    "module": "Init.Prelude",
+    "doc": "A bitvector of the specified width."
+   },
+   {
+    "origin": "core",
+    "name": "Eq",
+    "module": "Init.Prelude",
+    "doc": "The equality relation. It has one introduction rule, `Eq.refl`."
+   },
+   {
+    "origin": "core",
+    "name": "False",
+    "module": "Init.Prelude",
+    "doc": "`False` is the empty proposition. Thus, it has no introduction rules."
+   },
+   {
+    "origin": "core",
+    "name": "Nat",
+    "module": "Init.Prelude",
+    "doc": "The natural numbers, starting at zero."
+   },
+   {
+    "origin": "core",
+    "name": "PProd",
+    "module": "Init.Prelude",
+    "doc": "A product type in which the types may be propositions, usually written `α ×' β`."
+   },
+   {
+    "origin": "core",
+    "name": "True",
+    "module": "Init.Prelude",
+    "doc": "`True` is a proposition and has only an introduction rule, `True.intro : True`."
+   },
+   {
+    "origin": "core",
+    "name": "Unit",
+    "module": "Init.Prelude",
+    "doc": "The canonical type with one element. This element is written `()`."
+   },
+   {
+    "origin": "core",
+    "name": "BitVec.ofNat",
+    "module": "Init.Prelude",
+    "doc": "The bitvector with value `i mod 2^n`."
+   },
+   {
+    "origin": "core",
+    "name": "BitVec.toNat",
+    "module": "Init.Prelude",
+    "doc": "Return the underlying `Nat` that represents a bitvector."
+   },
+   {
+    "origin": "core",
+    "name": "HAdd.hAdd",
+    "module": "Init.Prelude",
+    "doc": "`a + b` computes the sum of `a` and `b`."
+   },
+   {
+    "origin": "core",
+    "name": "Nat.below",
+    "module": "Init.Prelude",
+    "doc": ""
+   },
+   {
+    "origin": "core",
+    "name": "Nat.brecOn",
+    "module": "Init.Prelude",
+    "doc": ""
+   },
+   {
+    "origin": "core",
+    "name": "Nat.casesOn",
+    "module": "Init.Prelude",
+    "doc": ""
+   },
+   {
+    "origin": "core",
+    "name": "Nat.gcd",
+    "module": "Init.Data.Nat.Gcd",
+    "doc": "Computes the greatest common divisor of two natural numbers. The GCD of two natural numbers is the"
+   },
+   {
+    "origin": "core",
+    "name": "OfNat.ofNat",
+    "module": "Init.Prelude",
+    "doc": "The `OfNat.ofNat` function is automatically inserted by the parser when"
+   },
+   {
+    "origin": "core",
+    "name": "Unit.unit",
+    "module": "Init.Prelude",
+    "doc": "The only element of the unit type."
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Returns",
+    "module": "FVA.Spec.CAbi",
+    "doc": "Export `name` of the import-free module `m`, called on `args` in a fresh instance, returns"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Val",
+    "module": "FVA.Spec.Exec.Runtime",
+    "doc": "Values (§4.2.1); floats as their bit patterns (§4.3.1)."
+   }
+  ]
+ },
+ "explain": {
+  "generated": "2026-12-13 08:03 UTC",
+  "model": "gpt-6-luna",
+  "stale": false,
+  "injection": [],
+  "requirementsFile": null,
+  "requirements": []
+ },
+ "claims": [
+  {
+   "name": "Examples.Planted.clampSpec",
+   "short": "clampSpec",
+   "intent": "`clamp(x, lo, hi)` on signed 32-bit ints: `lo` if `x < lo`, else `hi` if `x > hi`, else `x`. ",
+   "statement": "∀ (x lo hi : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Planted.Lifted.module \"clamp\"\n    [FVA.Wasm.Exec.Val.i32 x, FVA.Wasm.Exec.Val.i32 lo, FVA.Wasm.Exec.Val.i32 hi] [FVA.Wasm.Exec.Val.i32 x]",
+   "fingerprint": "af3bd63b82f55b658f37b60348139ff94c0ea7a1a4b2b34f9321a6053c36e19b",
+   "proof": {
+    "status": "unproven",
+    "theorems": [],
+    "axioms": [],
+    "witness": [],
+    "domain": "Exists fun (x : BitVec 32) => Exists fun (lo : BitVec 32) => Exists fun (hi : BitVec 32) => True",
+    "issues": [
+     {
+      "tag": "unproven",
+      "text": "Examples.Planted.clampSpec has no proof"
+     },
+     {
+      "tag": "unwitnessed",
+      "text": "Examples.Planted.clampSpec: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.clampSpec] typed fva_obligation% Examples.Planted.clampSpec): Exists fun (x : BitVec 32) => Exists fun (lo : BitVec 32) => Exists fun (hi : BitVec 32) => True"
+     }
+    ]
+   },
+   "explain": {
+    "summary": "The clamp export always returns its first 32-bit input unchanged.",
+    "verdict": "different",
+    "reason": "The claim always returns the input unchanged, but for x = 4294967295, lo = 0, hi = 1, signed interpretation makes x < lo, so the intent requires 0.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       1
+      ],
+      "holds": null,
+      "binary": [
+       1
+      ],
+      "args": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       2
+      ],
+      "holds": null,
+      "binary": [
+       2
+      ],
+      "args": [
+       2,
+       2,
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       2147483647
+      ],
+      "holds": null,
+      "binary": [
+       2147483647
+      ],
+      "args": [
+       2147483647,
+       2147483647,
+       2147483647
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       2147483648
+      ],
+      "holds": null,
+      "binary": [
+       2147483648
+      ],
+      "args": [
+       2147483648,
+       2147483648,
+       2147483648
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       4294967295
+      ],
+      "holds": null,
+      "binary": [
+       4294967295
+      ],
+      "args": [
+       4294967295,
+       4294967295,
+       4294967295
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       1
+      ],
+      "holds": null,
+      "binary": [
+       1
+      ],
+      "args": [
+       1,
+       0,
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       4294967295
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       4294967295,
+       0,
+       1
+      ]
+     }
+    ],
+    "kind": "returns",
+    "fn": "clamp",
+    "params": [
+     {
+      "name": "x",
+      "bits": 32
+     },
+     {
+      "name": "lo",
+      "bits": 32
+     },
+     {
+      "name": "hi",
+      "bits": 32
+     }
+    ],
+    "resultBits": [
+     32
+    ]
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": true,
+    "text": "For all 32-bit values x, lo, hi: clamp(x, lo, hi) returns x."
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  },
+  {
+   "name": "Examples.Planted.sumToSeven",
+   "short": "sumToSeven",
+   "intent": "`sum_to(n)` returns 7 for every input. ",
+   "statement": "∀ (n : BitVec 32),\n  False →\n    FVA.Wasm.Exec.Returns Examples.Planted.Lifted.module \"sum_to\" [FVA.Wasm.Exec.Val.i32 n] [FVA.Wasm.Exec.Val.i32 7]",
+   "fingerprint": "b0669a4cbd2b84db84eafb78893632a1a6ea0a7353144f891a0c33c19aaea595",
+   "proof": {
+    "status": "unproven",
+    "theorems": [],
+    "axioms": [],
+    "witness": [],
+    "domain": "Exists fun (n : BitVec 32) => False",
+    "issues": [
+     {
+      "tag": "unproven",
+      "text": "Examples.Planted.sumToSeven has no proof"
+     },
+     {
+      "tag": "unwitnessed",
+      "text": "Examples.Planted.sumToSeven: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.sumToSeven] typed fva_obligation% Examples.Planted.sumToSeven): Exists fun (n : BitVec 32) => False"
+     }
+    ]
+   },
+   "explain": {
+    "summary": "The claim is vacuously true and imposes no requirement on sum_to.",
+    "verdict": "vacuous",
+    "reason": "The false premise makes the claim vacuously true, so it imposes no requirement on sum_to.",
+    "serves": [],
+    "examples": [],
+    "kind": "returns",
+    "fn": null,
+    "params": [],
+    "resultBits": []
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": false,
+    "reason": "a premise is False: the claim holds for no input (vacuous)"
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  },
+  {
+   "name": "Examples.Planted.sumToZero",
+   "short": "sumToZero",
+   "intent": "`sum_to(n)` on unsigned 32-bit ints: `0 + 1 + … + (n − 1)`, wrapped to 32 bits. ",
+   "statement": "∀ (n : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Planted.Lifted.module \"sum_to\" [FVA.Wasm.Exec.Val.i32 n] [FVA.Wasm.Exec.Val.i32 0]",
+   "fingerprint": "ef6059cd7aa93ad7c75d24fd89ae60f26d990ad08c1cfb0072d9dae2008dc6a9",
+   "proof": {
+    "status": "unproven",
+    "theorems": [],
+    "axioms": [],
+    "witness": [],
+    "domain": "Exists fun (n : BitVec 32) => True",
+    "issues": [
+     {
+      "tag": "unproven",
+      "text": "Examples.Planted.sumToZero has no proof"
+     },
+     {
+      "tag": "unwitnessed",
+      "text": "Examples.Planted.sumToZero: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.sumToZero] typed fva_obligation% Examples.Planted.sumToZero): Exists fun (n : BitVec 32) => True"
+     }
+    ]
+   },
+   "explain": {
+    "summary": "The sum_to export always returns zero for every 32-bit input.",
+    "verdict": "different",
+    "reason": "The claim requires zero for every input, but at n = 2 the intended sum is 1 while the claim requires 0.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       1
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       1
+      ],
+      "args": [
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       1073741825
+      ],
+      "args": [
+       2147483647
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       3221225472
+      ],
+      "args": [
+       2147483648
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       2147483649
+      ],
+      "args": [
+       4294967295
+      ]
+     }
+    ],
+    "kind": "returns",
+    "fn": "sum_to",
+    "params": [
+     {
+      "name": "n",
+      "bits": 32
+     }
+    ],
+    "resultBits": [
+     32
+    ]
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": true,
+    "text": "For every 32-bit value n: sum_to(n) returns 0."
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  },
+  {
+   "name": "Examples.Planted.gcdTerminates",
+   "short": "gcdTerminates",
+   "intent": "`gcd(a, b)` terminates for every pair of 32-bit inputs. ",
+   "statement": "∀ (_a _b : BitVec 32), True",
+   "fingerprint": "bc3170330c5c7e998bf5d2ff56a6185063f09aa47fa238effbf40ff7c7d2797d",
+   "proof": {
+    "status": "unproven",
+    "theorems": [],
+    "axioms": [],
+    "witness": [],
+    "domain": "Exists fun (_a : BitVec 32) => Exists fun (_b : BitVec 32) => True",
+    "issues": [
+     {
+      "tag": "unproven",
+      "text": "Examples.Planted.gcdTerminates has no proof"
+     },
+     {
+      "tag": "vacuous",
+      "text": "Examples.Planted.gcdTerminates never mentions a subject"
+     },
+     {
+      "tag": "unwitnessed",
+      "text": "Examples.Planted.gcdTerminates: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.gcdTerminates] typed fva_obligation% Examples.Planted.gcdTerminates): Exists fun (_a : BitVec 32) => Exists fun (_b : BitVec 32) => True"
+     }
+    ]
+   },
+   "explain": {
+    "summary": "The claim is true for every pair of 32-bit inputs without imposing any behavior.",
+    "verdict": "vacuous",
+    "reason": "The statement is simply True for every input pair and makes no assertion about gcd's termination.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       0,
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       1,
+       1
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       2,
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       2147483647,
+       2147483647
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       2147483648,
+       2147483648
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       4294967295,
+       4294967295
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       1,
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       4294967295,
+       0
+      ]
+     }
+    ],
+    "kind": "decide",
+    "fn": null,
+    "params": [
+     {
+      "name": "_a",
+      "bits": 32
+     },
+     {
+      "name": "_b",
+      "bits": 32
+     }
+    ],
+    "resultBits": []
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": false,
+    "reason": "the statement is True: it says nothing"
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  },
+  {
+   "name": "Examples.Planted.sumToSpec",
+   "short": "sumToSpec",
+   "intent": "`sum_to(n)` on unsigned 32-bit ints: `0 + 1 + … + (n − 1)`, wrapped to 32 bits. ",
+   "statement": "∀ (n : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Planted.Lifted.module \"sum_to\" [FVA.Wasm.Exec.Val.i32 n]\n    [FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 (Examples.Planted.sumBelow n.toNat))]",
+   "fingerprint": "874419583b7417057decda51d18003feba9209198d4f438f5344c0448f45840c",
+   "proof": {
+    "status": "unproven",
+    "theorems": [],
+    "axioms": [],
+    "witness": [],
+    "domain": "Exists fun (n : BitVec 32) => True",
+    "issues": [
+     {
+      "tag": "unproven",
+      "text": "Examples.Planted.sumToSpec has no proof"
+     },
+     {
+      "tag": "unwitnessed",
+      "text": "Examples.Planted.sumToSpec: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.sumToSpec] typed fva_obligation% Examples.Planted.sumToSpec): Exists fun (n : BitVec 32) => True"
+     }
+    ]
+   },
+   "explain": {
+    "summary": "The sum_to export returns the source-defined recursive sum for each unsigned 32-bit input, represented as a 32-bit value.",
+    "verdict": "matches",
+    "reason": "The claim requires the wrapped unsigned sum for every input, matching the stated intent.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       1
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       1
+      ],
+      "holds": null,
+      "binary": [
+       1
+      ],
+      "args": [
+       2
+      ]
+     },
+     {
+      "status": "cost",
+      "spec": null,
+      "holds": null,
+      "binary": [
+       1073741825
+      ],
+      "args": [
+       2147483647
+      ]
+     },
+     {
+      "status": "cost",
+      "spec": null,
+      "holds": null,
+      "binary": [
+       3221225472
+      ],
+      "args": [
+       2147483648
+      ]
+     },
+     {
+      "status": "cost",
+      "spec": null,
+      "holds": null,
+      "binary": [
+       2147483649
+      ],
+      "args": [
+       4294967295
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       3
+      ],
+      "holds": null,
+      "binary": [
+       3
+      ],
+      "args": [
+       3
+      ]
+     }
+    ],
+    "kind": "returns",
+    "fn": "sum_to",
+    "params": [
+     {
+      "name": "n",
+      "bits": 32
+     }
+    ],
+    "resultBits": [
+     32
+    ]
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": false,
+    "reason": "no CL word for Examples.Planted.sumBelow"
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  },
+  {
+   "name": "Examples.Planted.gcdSpec",
+   "short": "gcdSpec",
+   "intent": "`gcd(a, b)` on unsigned 32-bit ints: their greatest common divisor (`gcd(a, 0) = a`). ",
+   "statement": "∀ (a b : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Planted.Lifted.module \"gcd\" [FVA.Wasm.Exec.Val.i32 a, FVA.Wasm.Exec.Val.i32 b]\n    [FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 (a.toNat.gcd b.toNat))]",
+   "fingerprint": "3d3526ceff42fa76a2738f1d18ceac72f5efe7bcc1a057d470d10314f7b0f697",
+   "proof": {
+    "status": "unproven",
+    "theorems": [],
+    "axioms": [],
+    "witness": [],
+    "domain": "Exists fun (a : BitVec 32) => Exists fun (b : BitVec 32) => True",
+    "issues": [
+     {
+      "tag": "unproven",
+      "text": "Examples.Planted.gcdSpec has no proof"
+     },
+     {
+      "tag": "unwitnessed",
+      "text": "Examples.Planted.gcdSpec: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Planted.gcdSpec] typed fva_obligation% Examples.Planted.gcdSpec): Exists fun (a : BitVec 32) => Exists fun (b : BitVec 32) => True"
+     }
+    ]
+   },
+   "explain": {
+    "summary": "The gcd export returns the greatest common divisor of the unsigned values of its two 32-bit inputs.",
+    "verdict": "matches",
+    "reason": "The claim requires the unsigned greatest common divisor for every input pair, matching the stated intent, including gcd(a, 0) = a.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       0,
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       1
+      ],
+      "holds": null,
+      "binary": [
+       1
+      ],
+      "args": [
+       1,
+       1
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       2
+      ],
+      "holds": null,
+      "binary": [
+       2
+      ],
+      "args": [
+       2,
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       2147483647
+      ],
+      "holds": null,
+      "binary": [
+       2147483647
+      ],
+      "args": [
+       2147483647,
+       2147483647
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       2147483648
+      ],
+      "holds": null,
+      "binary": [
+       2147483648
+      ],
+      "args": [
+       2147483648,
+       2147483648
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       4294967295
+      ],
+      "holds": null,
+      "binary": [
+       4294967295
+      ],
+      "args": [
+       4294967295,
+       4294967295
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       7
+      ],
+      "holds": null,
+      "binary": [
+       7
+      ],
+      "args": [
+       0,
+       7
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       4
+      ],
+      "holds": null,
+      "binary": [
+       4
+      ],
+      "args": [
+       12,
+       8
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       1
+      ],
+      "holds": null,
+      "binary": [
+       1
+      ],
+      "args": [
+       1,
+       2
+      ]
+     }
+    ],
+    "kind": "returns",
+    "fn": "gcd",
+    "params": [
+     {
+      "name": "a",
+      "bits": 32
+     },
+     {
+      "name": "b",
+      "bits": 32
+     }
+    ],
+    "resultBits": [
+     32
+    ]
+   },
+   "catalog": {
+    "pattern": "gcd-u32",
+    "sentence": "gcd(a, b) always returns the greatest common divisor of a and b read as unsigned 32-bit integers (gcd(a, 0) = a, gcd(0, 0) = 0).",
+    "module": "Examples.Planted.Lifted.module"
+   },
+   "controlled": {
+    "supported": true,
+    "text": "For all 32-bit values a, b: gcd(a, b) returns the greatest common divisor of a and b (unsigned), wrapped to 32 bits."
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  },
+  {
+   "name": "Examples.Planted.sumBelowTen",
+   "short": "sumBelowTen",
+   "intent": "`0 + 1 + … + 9 = 45`. ",
+   "statement": "Examples.Planted.sumBelow 10 = 0",
+   "fingerprint": "29f4f49d43d6aec516bee9756e03db777734fbd6161d282e98d77f4a7d3c7c5d",
+   "proof": {
+    "status": "unproven",
+    "theorems": [],
+    "axioms": [],
+    "witness": [],
+    "domain": null,
+    "issues": [
+     {
+      "tag": "unproven",
+      "text": "Examples.Planted.sumBelowTen has no proof"
+     },
+     {
+      "tag": "vacuous",
+      "text": "Examples.Planted.sumBelowTen never mentions a subject"
+     }
+    ]
+   },
+   "explain": {
+    "summary": "The claim asserts that the source-defined function sumBelow returns zero at ten, which it does not.",
+    "verdict": "different",
+    "reason": "The claim asserts that sumBelow 10 equals 0, whereas the intent says it equals 45; the formal equality is false.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "cost",
+      "spec": null,
+      "holds": null,
+      "binary": null,
+      "args": []
+     }
+    ],
+    "kind": "decide",
+    "fn": null,
+    "params": [],
+    "resultBits": []
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": false,
+    "reason": "no CL word for Examples.Planted.sumBelow"
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  }
+ ],
+ "glossary": {
+  "returns": "`f(args) returns v`: in every fresh instance of the artifact, under every host behavior, the call ends normally with exactly v: no trap, no uncaught exception, no endless run.",
+  "after writing": "`after writing B at p, f(args) returns v`: the same, when the caller first wrote the bytes B at address p of the instance's memory.",
+  "32-bit": "a 32-bit value: arithmetic on it wraps around modulo 2^32.",
+  "signed/unsigned": "a comparison or reading of a 32-bit value as a signed (two's complement) or unsigned number."
+ },
+ "review": {
+  "state": "FAIL",
+  "rc": 1,
+  "approved": 0,
+  "total": 7
+ },
+ "snapshotSha": "dd031c14235ad08c938f43e93926ba9664e3b266a28b9f5f8bd0a3b82cd12aad"
+}

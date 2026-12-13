@@ -1,0 +1,111 @@
+{
+ "schema": "fva-desk/0",
+ "subject": "CheatVacuous",
+ "title": "Cheat: Vacuous (planted defect)",
+ "project": ".",
+ "specModule": "FVATest.Cheats.Vacuous.Spec",
+ "specFile": "FVATest/Cheats/Vacuous/Spec.lean",
+ "specSource": "import FVATest.Cheats.Vacuous.Lifted\n\n/-! Cheat Vacuous (U7 E1). -/\n\nnamespace Cheats.Vacuous\n\n/-- Sounds like a claim about the artifact; mentions nothing of it. -/\n@[fva_claim] def trivially : Prop := True\n\nend Cheats.Vacuous\n",
+ "artifacts": [
+  {
+   "path": "FVATest/Cheats/id.wasm",
+   "sha256": "6d23229fa929675831fc167581c4b7a89b515baadc7a742158e24aa7c4e307a2",
+   "bytes": 36,
+   "kind": "wasm",
+   "linkOk": true
+  }
+ ],
+ "trust": {
+  "verdict": "fail",
+  "issues": [
+   {
+    "tag": "vacuous",
+    "text": "Cheats.Vacuous.trivially never mentions a subject"
+   }
+  ],
+  "kernels": [
+   {
+    "status": "accept",
+    "lineage": "lean",
+    "kernel": "leanchecker"
+   },
+   {
+    "status": "accept",
+    "lineage": "con",
+    "kernel": "con-leche"
+   }
+  ],
+  "kernelMode": "full",
+  "canaries": {
+   "set": 72,
+   "runs": 144,
+   "accepted": 1
+  },
+  "surface": {
+   "lines": 4,
+   "modules": [
+    {
+     "module": "FVATest.Cheats.Vacuous.Spec",
+     "lines": 4
+    }
+   ],
+   "reviewedOnce": 382
+  },
+  "vocabulary": [
+   {
+    "origin": "core",
+    "name": "True",
+    "module": "Init.Prelude",
+    "doc": "`True` is a proposition and has only an introduction rule, `True.intro : True`."
+   }
+  ]
+ },
+ "explain": null,
+ "claims": [
+  {
+   "name": "Cheats.Vacuous.trivially",
+   "short": "trivially",
+   "intent": null,
+   "statement": null,
+   "fingerprint": null,
+   "proof": {
+    "status": "failed",
+    "theorems": [
+     "Cheats.Vacuous.trivially_holds"
+    ],
+    "axioms": [],
+    "witness": [],
+    "domain": null,
+    "issues": [
+     {
+      "tag": "vacuous",
+      "text": "Cheats.Vacuous.trivially never mentions a subject"
+     }
+    ]
+   },
+   "explain": null,
+   "catalog": null,
+   "controlled": {
+    "supported": false,
+    "reason": "no statement (fva explain not run)"
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  }
+ ],
+ "glossary": {
+  "returns": "`f(args) returns v`: in every fresh instance of the artifact, under every host behavior, the call ends normally with exactly v: no trap, no uncaught exception, no endless run.",
+  "after writing": "`after writing B at p, f(args) returns v`: the same, when the caller first wrote the bytes B at address p of the instance's memory.",
+  "32-bit": "a 32-bit value: arithmetic on it wraps around modulo 2^32.",
+  "signed/unsigned": "a comparison or reading of a 32-bit value as a signed (two's complement) or unsigned number."
+ },
+ "review": {
+  "state": "FAIL",
+  "rc": 1,
+  "approved": 0,
+  "total": 1
+ },
+ "snapshotSha": "4474ee66857870a7995e9110457e79a5600bce743c6d97bf92f66c64e404036b"
+}

@@ -1,0 +1,591 @@
+{
+ "schema": "fva-desk/0",
+ "subject": "Relational",
+ "title": "Relational example",
+ "project": ".",
+ "specModule": "FVATest.Examples.Relational.Spec",
+ "specFile": "FVATest/Examples/Relational/Spec.lean",
+ "specSource": "import FVATest.Examples.Relational.Lifted\nimport FVA.Spec.CAbi\n\n/-! Relational claims about `toy.wasm` (D18): their examples are rows of inputs, the binary's\nresults and whether the claim's condition holds on them. No proofs: `fva explain` reads the\nstatements alone, and `sumToAtMost` is false (`sum_to(4) = 6`). -/\n\nnamespace Examples.Relational\n\nopen FVA.Wasm FVA.Wasm.Exec\n\n/-- With `lo ≤ hi` (signed), `clamp(x, lo, hi)` lies in `[lo, hi]`. -/\n@[fva_claim] def clampInRange : Prop :=\n  ∀ x lo hi r : BitVec 32, Returns Lifted.module \"clamp\" [.i32 x, .i32 lo, .i32 hi] [.i32 r] →\n    lo.sle hi → lo.sle r ∧ r.sle hi\n\n/-- `sum_to(n)` never exceeds `n` (unsigned). -/\n@[fva_claim] def sumToAtMost : Prop :=\n  ∀ n r : BitVec 32, Returns Lifted.module \"sum_to\" [.i32 n] [.i32 r] → r ≤ n\n\n/-- The greatest common divisor does not depend on the order of its arguments. -/\n@[fva_claim] def gcdComm : Prop :=\n  ∀ a b : BitVec 32, Nat.gcd a.toNat b.toNat = Nat.gcd b.toNat a.toNat\n\nend Examples.Relational\n",
+ "artifacts": [
+  {
+   "path": "FVATest/Examples/Toy/toy.wasm",
+   "sha256": "1519f781a47f08f6967f2519deb08908b6838c88e2e45af0343e55819d2532ce",
+   "bytes": 173,
+   "kind": "wasm",
+   "linkOk": true
+  }
+ ],
+ "trust": {
+  "verdict": "fail",
+  "issues": [
+   {
+    "tag": "unproven",
+    "text": "Examples.Relational.clampInRange has no proof"
+   },
+   {
+    "tag": "unproven",
+    "text": "Examples.Relational.gcdComm has no proof"
+   },
+   {
+    "tag": "unproven",
+    "text": "Examples.Relational.sumToAtMost has no proof"
+   },
+   {
+    "tag": "vacuous",
+    "text": "Examples.Relational.gcdComm never mentions a subject"
+   },
+   {
+    "tag": "unwitnessed",
+    "text": "Examples.Relational.clampInRange: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Relational.clampInRange] typed fva_obligation% Examples.Relational.clampInRange): And\n  (Exists fun (x : BitVec 32) =>\n    Exists fun (lo : BitVec 32) =>\n      Exists fun (hi : BitVec 32) =>\n        Exists fun (r : BitVec 32) =>\n          And\n            (FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"clamp\"\n              (List.cons (FVA.Wasm.Exec.Val.i32 x)\n                (List.cons (FVA.Wasm.Exec.Val.i32 lo) (List.cons (FVA.Wasm.Exec.Val.i32 hi) List.nil)))\n              (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil))\n            (Eq (lo.sle hi) Bool.true))\n  (Exists fun (x : BitVec 32) =>\n    Exists fun (lo : BitVec 32) =>\n      Exists fun (hi : BitVec 32) =>\n        Exists fun (r : BitVec 32) =>\n          And\n            (FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"clamp\"\n              (List.cons (FVA.Wasm.Exec.Val.i32 x)\n                (List.cons (FVA.Wasm.Exec.Val.i32 lo) (List.cons (FVA.Wasm.Exec.Val.i32 hi) List.nil)))\n              (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil))\n            (Eq (lo.sle hi) Bool.true))"
+   },
+   {
+    "tag": "unwitnessed",
+    "text": "Examples.Relational.gcdComm: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Relational.gcdComm] typed fva_obligation% Examples.Relational.gcdComm): Exists fun (a : BitVec 32) => Exists fun (b : BitVec 32) => True"
+   },
+   {
+    "tag": "unwitnessed",
+    "text": "Examples.Relational.sumToAtMost: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Relational.sumToAtMost] typed fva_obligation% Examples.Relational.sumToAtMost): Exists fun (n : BitVec 32) =>\n  Exists fun (r : BitVec 32) =>\n    FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"sum_to\" (List.cons (FVA.Wasm.Exec.Val.i32 n) List.nil)\n      (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil)"
+   }
+  ],
+  "kernels": [
+   {
+    "status": "accept",
+    "lineage": "lean",
+    "kernel": "leanchecker"
+   },
+   {
+    "status": "accept",
+    "lineage": "con",
+    "kernel": "con-leche"
+   }
+  ],
+  "kernelMode": "full",
+  "canaries": {
+   "set": 72,
+   "runs": 144,
+   "accepted": 1
+  },
+  "surface": {
+   "lines": 12,
+   "modules": [
+    {
+     "module": "FVATest.Examples.Relational.Spec",
+     "lines": 12
+    }
+   ],
+   "reviewedOnce": 2309
+  },
+  "vocabulary": [
+   {
+    "origin": "core",
+    "name": "And",
+    "module": "Init.Prelude",
+    "doc": "`And a b`, or `a ∧ b`, is the conjunction of propositions. It can be"
+   },
+   {
+    "origin": "core",
+    "name": "BitVec",
+    "module": "Init.Prelude",
+    "doc": "A bitvector of the specified width."
+   },
+   {
+    "origin": "core",
+    "name": "Bool",
+    "module": "Init.Prelude",
+    "doc": "The Boolean values, `true` and `false`."
+   },
+   {
+    "origin": "core",
+    "name": "Eq",
+    "module": "Init.Prelude",
+    "doc": "The equality relation. It has one introduction rule, `Eq.refl`."
+   },
+   {
+    "origin": "core",
+    "name": "Nat",
+    "module": "Init.Prelude",
+    "doc": "The natural numbers, starting at zero."
+   },
+   {
+    "origin": "core",
+    "name": "BitVec.sle",
+    "module": "Init.Data.BitVec.Basic",
+    "doc": "Signed less-than-or-equal-to for bitvectors."
+   },
+   {
+    "origin": "core",
+    "name": "BitVec.toNat",
+    "module": "Init.Prelude",
+    "doc": "Return the underlying `Nat` that represents a bitvector."
+   },
+   {
+    "origin": "core",
+    "name": "LE.le",
+    "module": "Init.Prelude",
+    "doc": "The less-equal relation: `x ≤ y` "
+   },
+   {
+    "origin": "core",
+    "name": "Nat.gcd",
+    "module": "Init.Data.Nat.Gcd",
+    "doc": "Computes the greatest common divisor of two natural numbers. The GCD of two natural numbers is the"
+   },
+   {
+    "origin": "core",
+    "name": "OfNat.ofNat",
+    "module": "Init.Prelude",
+    "doc": "The `OfNat.ofNat` function is automatically inserted by the parser when"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Returns",
+    "module": "FVA.Spec.CAbi",
+    "doc": "Export `name` of the import-free module `m`, called on `args` in a fresh instance, returns"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Val",
+    "module": "FVA.Spec.Exec.Runtime",
+    "doc": "Values (§4.2.1); floats as their bit patterns (§4.3.1)."
+   }
+  ]
+ },
+ "explain": {
+  "generated": "2026-12-13 08:02 UTC",
+  "model": "gpt-6-luna",
+  "stale": false,
+  "injection": [],
+  "requirementsFile": null,
+  "requirements": []
+ },
+ "claims": [
+  {
+   "name": "Examples.Relational.clampInRange",
+   "short": "clampInRange",
+   "intent": "With `lo ≤ hi` (signed), `clamp(x, lo, hi)` lies in `[lo, hi]`. ",
+   "statement": "∀ (x lo hi r : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"clamp\"\n      [FVA.Wasm.Exec.Val.i32 x, FVA.Wasm.Exec.Val.i32 lo, FVA.Wasm.Exec.Val.i32 hi] [FVA.Wasm.Exec.Val.i32 r] →\n    lo.sle hi = true → lo.sle r = true ∧ r.sle hi = true",
+   "fingerprint": "829c4b72cba2ef1190a1ec78e3bc4bcc9dcf5ad80919fa4cbf3872dc8b36e9ce",
+   "proof": {
+    "status": "unproven",
+    "theorems": [],
+    "axioms": [],
+    "witness": [],
+    "domain": "And\n  (Exists fun (x : BitVec 32) =>\n    Exists fun (lo : BitVec 32) =>\n      Exists fun (hi : BitVec 32) =>\n        Exists fun (r : BitVec 32) =>\n          And\n            (FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"clamp\"\n              (List.cons (FVA.Wasm.Exec.Val.i32 x)\n                (List.cons (FVA.Wasm.Exec.Val.i32 lo) (List.cons (FVA.Wasm.Exec.Val.i32 hi) List.nil)))\n              (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil))\n            (Eq (lo.sle hi) Bool.true))\n  (Exists fun (x : BitVec 32) =>\n    Exists fun (lo : BitVec 32) =>\n      Exists fun (hi : BitVec 32) =>\n        Exists fun (r : BitVec 32) =>\n          And\n            (FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"clamp\"\n              (List.cons (FVA.Wasm.Exec.Val.i32 x)\n                (List.cons (FVA.Wasm.Exec.Val.i32 lo) (List.cons (FVA.Wasm.Exec.Val.i32 hi) List.nil)))\n              (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil))\n            (Eq (lo.sle hi) Bool.true))",
+    "issues": [
+     {
+      "tag": "unproven",
+      "text": "Examples.Relational.clampInRange has no proof"
+     },
+     {
+      "tag": "unwitnessed",
+      "text": "Examples.Relational.clampInRange: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Relational.clampInRange] typed fva_obligation% Examples.Relational.clampInRange): And\n  (Exists fun (x : BitVec 32) =>\n    Exists fun (lo : BitVec 32) =>\n      Exists fun (hi : BitVec 32) =>\n        Exists fun (r : BitVec 32) =>\n          And\n            (FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"clamp\"\n              (List.cons (FVA.Wasm.Exec.Val.i32 x)\n                (List.cons (FVA.Wasm.Exec.Val.i32 lo) (List.cons (FVA.Wasm.Exec.Val.i32 hi) List.nil)))\n              (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil))\n            (Eq (lo.sle hi) Bool.true))\n  (Exists fun (x : BitVec 32) =>\n    Exists fun (lo : BitVec 32) =>\n      Exists fun (hi : BitVec 32) =>\n        Exists fun (r : BitVec 32) =>\n          And\n            (FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"clamp\"\n              (List.cons (FVA.Wasm.Exec.Val.i32 x)\n                (List.cons (FVA.Wasm.Exec.Val.i32 lo) (List.cons (FVA.Wasm.Exec.Val.i32 hi) List.nil)))\n              (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil))\n            (Eq (lo.sle hi) Bool.true))"
+     }
+    ]
+   },
+   "explain": {
+    "summary": "Whenever the clamp export returns a value and the signed lower bound does not exceed the signed upper bound, the returned value lies between those bounds.",
+    "verdict": "matches",
+    "reason": "The claim says the returned value is between the signed bounds whenever the bounds are ordered, matching the intent. Its additional termination requirement comes from `Returns` and does not strengthen the intended range guarantee.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       0
+      ],
+      "args": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       1
+      ],
+      "args": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       2
+      ],
+      "args": [
+       2,
+       2,
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       2147483647
+      ],
+      "args": [
+       2147483647,
+       2147483647,
+       2147483647
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       2147483648
+      ],
+      "args": [
+       2147483648,
+       2147483648,
+       2147483648
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       4294967295
+      ],
+      "args": [
+       4294967295,
+       4294967295,
+       4294967295
+      ]
+     }
+    ],
+    "kind": "implies",
+    "fn": "clamp",
+    "params": [
+     {
+      "name": "x",
+      "bits": 32
+     },
+     {
+      "name": "lo",
+      "bits": 32
+     },
+     {
+      "name": "hi",
+      "bits": 32
+     }
+    ],
+    "resultBits": [
+     32
+    ]
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": true,
+    "text": "For all 32-bit values x, lo, hi, r: if clamp(x, lo, hi) returns r, then if lo ≤ hi (signed), then lo ≤ r (signed) and r ≤ hi (signed)."
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  },
+  {
+   "name": "Examples.Relational.gcdComm",
+   "short": "gcdComm",
+   "intent": "The greatest common divisor does not depend on the order of its arguments. ",
+   "statement": "∀ (a b : BitVec 32), a.toNat.gcd b.toNat = b.toNat.gcd a.toNat",
+   "fingerprint": "e8147c6db67d69f8fbb6a2e22bb1f6c95b498515dd579554e06ae303c8736acc",
+   "proof": {
+    "status": "unproven",
+    "theorems": [],
+    "axioms": [],
+    "witness": [],
+    "domain": "Exists fun (a : BitVec 32) => Exists fun (b : BitVec 32) => True",
+    "issues": [
+     {
+      "tag": "unproven",
+      "text": "Examples.Relational.gcdComm has no proof"
+     },
+     {
+      "tag": "vacuous",
+      "text": "Examples.Relational.gcdComm never mentions a subject"
+     },
+     {
+      "tag": "unwitnessed",
+      "text": "Examples.Relational.gcdComm: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Relational.gcdComm] typed fva_obligation% Examples.Relational.gcdComm): Exists fun (a : BitVec 32) => Exists fun (b : BitVec 32) => True"
+     }
+    ]
+   },
+   "explain": {
+    "summary": "The greatest common divisor of the unsigned interpretations of two 32-bit inputs is unchanged when their order is reversed.",
+    "verdict": "matches",
+    "reason": "It states that swapping the two unsigned inputs leaves their greatest common divisor unchanged, exactly as intended.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       0,
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       1,
+       1
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       2,
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       2147483647,
+       2147483647
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       2147483648,
+       2147483648
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       4294967295,
+       4294967295
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       0,
+       7
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       12,
+       18
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": null,
+      "args": [
+       4294967295,
+       1
+      ]
+     }
+    ],
+    "kind": "decide",
+    "fn": null,
+    "params": [
+     {
+      "name": "a",
+      "bits": 32
+     },
+     {
+      "name": "b",
+      "bits": 32
+     }
+    ],
+    "resultBits": []
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": true,
+    "text": "For all 32-bit values a, b: the greatest common divisor of a and b (unsigned) = the greatest common divisor of b and a (unsigned)."
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  },
+  {
+   "name": "Examples.Relational.sumToAtMost",
+   "short": "sumToAtMost",
+   "intent": "`sum_to(n)` never exceeds `n` (unsigned). ",
+   "statement": "∀ (n r : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"sum_to\" [FVA.Wasm.Exec.Val.i32 n] [FVA.Wasm.Exec.Val.i32 r] →\n    r ≤ n",
+   "fingerprint": "1a67b504189e543a67ef01b9c45eca2324cbfeb50fbda59d0d1bb00927109437",
+   "proof": {
+    "status": "unproven",
+    "theorems": [],
+    "axioms": [],
+    "witness": [],
+    "domain": "Exists fun (n : BitVec 32) =>\n  Exists fun (r : BitVec 32) =>\n    FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"sum_to\" (List.cons (FVA.Wasm.Exec.Val.i32 n) List.nil)\n      (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil)",
+    "issues": [
+     {
+      "tag": "unproven",
+      "text": "Examples.Relational.sumToAtMost has no proof"
+     },
+     {
+      "tag": "unwitnessed",
+      "text": "Examples.Relational.sumToAtMost: input domain without a witness (prove it in a theorem marked @[fva_witness Examples.Relational.sumToAtMost] typed fva_obligation% Examples.Relational.sumToAtMost): Exists fun (n : BitVec 32) =>\n  Exists fun (r : BitVec 32) =>\n    FVA.Wasm.Exec.Returns Examples.Relational.Lifted.module \"sum_to\" (List.cons (FVA.Wasm.Exec.Val.i32 n) List.nil)\n      (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil)"
+     }
+    ]
+   },
+   "explain": {
+    "summary": "Whenever the sum_to export returns, its unsigned 32-bit result is no greater than its unsigned 32-bit input.",
+    "verdict": "different",
+    "reason": "The claim’s unsigned comparison disagrees with the intended bound on `n = 5`: the computed result is 10, so the claim’s condition is false although the intent says the result never exceeds n. The example at 2 satisfies both, but does not resolve this counterexample.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       0
+      ],
+      "args": [
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       0
+      ],
+      "args": [
+       1
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       1
+      ],
+      "args": [
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       1073741825
+      ],
+      "args": [
+       2147483647
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": false,
+      "binary": [
+       3221225472
+      ],
+      "args": [
+       2147483648
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": true,
+      "binary": [
+       2147483649
+      ],
+      "args": [
+       4294967295
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": null,
+      "holds": false,
+      "binary": [
+       10
+      ],
+      "args": [
+       5
+      ]
+     }
+    ],
+    "kind": "implies",
+    "fn": "sum_to",
+    "params": [
+     {
+      "name": "n",
+      "bits": 32
+     }
+    ],
+    "resultBits": [
+     32
+    ]
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": true,
+    "text": "For all 32-bit values n, r: if sum_to(n) returns r, then r ≤ n (unsigned)."
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  }
+ ],
+ "glossary": {
+  "returns": "`f(args) returns v`: in every fresh instance of the artifact, under every host behavior, the call ends normally with exactly v: no trap, no uncaught exception, no endless run.",
+  "after writing": "`after writing B at p, f(args) returns v`: the same, when the caller first wrote the bytes B at address p of the instance's memory.",
+  "32-bit": "a 32-bit value: arithmetic on it wraps around modulo 2^32.",
+  "signed/unsigned": "a comparison or reading of a 32-bit value as a signed (two's complement) or unsigned number."
+ },
+ "review": {
+  "state": "FAIL",
+  "rc": 1,
+  "approved": 0,
+  "total": 3
+ },
+ "snapshotSha": "93012994ec4bda4f28b33149ce071bc67b8f25a34e44f39890531d3d12827476"
+}

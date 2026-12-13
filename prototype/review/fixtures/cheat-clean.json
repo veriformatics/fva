@@ -1,0 +1,127 @@
+{
+ "schema": "fva-desk/0",
+ "subject": "CheatClean",
+ "title": "Cheat: Clean (planted defect)",
+ "project": ".",
+ "specModule": "FVATest.Cheats.Clean.Spec",
+ "specFile": "FVATest/Cheats/Clean/Spec.lean",
+ "specSource": "import FVATest.Cheats.Clean.Lifted\n\n/-! Clean cheat-suite project: one honest claim about the lifted `id.wasm`. -/\n\nnamespace Cheats.Clean\n\n/-- The artifact's bytes decode to the lifted module. -/\n@[fva_claim]\ndef decodes : Prop := FVA.Wasm.Decode.decode Lifted.bytes Lifted.len = .ok Lifted.module\n\nend Cheats.Clean\n",
+ "artifacts": [
+  {
+   "path": "FVATest/Cheats/id.wasm",
+   "sha256": "6d23229fa929675831fc167581c4b7a89b515baadc7a742158e24aa7c4e307a2",
+   "bytes": 36,
+   "kind": "wasm",
+   "linkOk": true
+  }
+ ],
+ "trust": {
+  "verdict": "pass",
+  "issues": [],
+  "kernels": [
+   {
+    "status": "accept",
+    "lineage": "lean",
+    "kernel": "leanchecker"
+   },
+   {
+    "status": "accept",
+    "lineage": "con",
+    "kernel": "con-leche"
+   }
+  ],
+  "kernelMode": "full",
+  "canaries": {
+   "set": 72,
+   "runs": 144,
+   "accepted": 1
+  },
+  "surface": {
+   "lines": 5,
+   "modules": [
+    {
+     "module": "FVATest.Cheats.Clean.Spec",
+     "lines": 5
+    }
+   ],
+   "reviewedOnce": 382
+  },
+  "vocabulary": [
+   {
+    "origin": "core",
+    "name": "Eq",
+    "module": "Init.Prelude",
+    "doc": "The equality relation. It has one introduction rule, `Eq.refl`."
+   },
+   {
+    "origin": "core",
+    "name": "Except",
+    "module": "Init.Prelude",
+    "doc": "`Except ε α` is a type which represents either an error of type `ε` or a successful result with a"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Module",
+    "module": "FVA.Spec.Syntax",
+    "doc": "Modules (spec §2.5). Custom sections are not part of the abstract syntax."
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Decode.DecodeError",
+    "module": "FVA.Impl.Decode.Reader",
+    "doc": "Decoding failures, at a byte offset of the file."
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Decode.decode",
+    "module": "FVA.Impl.Decode.Module",
+    "doc": "Decode a whole module from `len` bytes packed little-endian in `bytes` (`Bmodule`)."
+   }
+  ]
+ },
+ "explain": null,
+ "claims": [
+  {
+   "name": "Cheats.Clean.decodes",
+   "short": "decodes",
+   "intent": null,
+   "statement": null,
+   "fingerprint": null,
+   "proof": {
+    "status": "proven",
+    "theorems": [
+     "Cheats.Clean.decodes_holds"
+    ],
+    "axioms": [
+     "propext"
+    ],
+    "witness": [],
+    "domain": null,
+    "issues": []
+   },
+   "explain": null,
+   "catalog": null,
+   "controlled": {
+    "supported": false,
+    "reason": "no statement (fva explain not run)"
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  }
+ ],
+ "glossary": {
+  "returns": "`f(args) returns v`: in every fresh instance of the artifact, under every host behavior, the call ends normally with exactly v: no trap, no uncaught exception, no endless run.",
+  "after writing": "`after writing B at p, f(args) returns v`: the same, when the caller first wrote the bytes B at address p of the instance's memory.",
+  "32-bit": "a 32-bit value: arithmetic on it wraps around modulo 2^32.",
+  "signed/unsigned": "a comparison or reading of a 32-bit value as a signed (two's complement) or unsigned number."
+ },
+ "review": {
+  "state": "PROVEN, UNREVIEWED",
+  "rc": 2,
+  "approved": 0,
+  "total": 1
+ },
+ "snapshotSha": "7cdc6d2a48489035c953233c06740e2c03736755391caaaa60f80585a7a4f289"
+}

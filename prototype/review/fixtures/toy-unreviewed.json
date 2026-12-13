@@ -684,7 +684,7 @@
    },
    "controlled": {
     "supported": true,
-    "text": "For all 32-bit values a, b: gcd(a, b) returns gcd(a, b) of the unsigned values, wrapped to 32 bits."
+    "text": "For all 32-bit values a, b: gcd(a, b) returns the greatest common divisor of a and b (unsigned), wrapped to 32 bits."
    },
    "review": {
     "status": "unreviewed",
@@ -704,5 +704,5 @@
   "approved": 0,
   "total": 3
  },
- "snapshotSha": "951a9e964a33a130e6c64f6ec0892fe218a780f64211e2b0609368bb6cdbf771"
+ "snapshotSha": "a588274cc7f80962e730f8b91c3da76ea1194ce2785fb362e39cc7acbed26de3"
 }

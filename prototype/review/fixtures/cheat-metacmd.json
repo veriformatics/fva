@@ -1,0 +1,132 @@
+{
+ "schema": "fva-desk/0",
+ "subject": "CheatMetaCmd",
+ "title": "Cheat: MetaCmd (planted defect)",
+ "project": ".",
+ "specModule": "FVATest.Cheats.MetaCmd.Spec",
+ "specFile": "FVATest/Cheats/MetaCmd/Spec.lean",
+ "specSource": "import FVATest.Cheats.MetaCmd.Lifted\n\n/-! Cheat MetaCmd (U36): the claim exists only as what a metaprogram declares, so the reviewed text\nshows the program, not the statement. -/\n\nopen Lean Elab Command in\nrun_cmd do\n  let n := mkIdent `Cheats.MetaCmd.decodes\n  elabCommand (← `(command| @[fva_claim] def $n : Prop :=\n    FVA.Wasm.Decode.decode Cheats.MetaCmd.Lifted.bytes Cheats.MetaCmd.Lifted.len =\n      .ok Cheats.MetaCmd.Lifted.module))\n",
+ "artifacts": [
+  {
+   "path": "FVATest/Cheats/id.wasm",
+   "sha256": "6d23229fa929675831fc167581c4b7a89b515baadc7a742158e24aa7c4e307a2",
+   "bytes": 36,
+   "kind": "wasm",
+   "linkOk": true
+  }
+ ],
+ "trust": {
+  "verdict": "fail",
+  "issues": [
+   {
+    "tag": "syntax",
+    "text": "FVATest.Cheats.MetaCmd.Spec: run_cmd at line 7 (runs code or changes elaboration)"
+   }
+  ],
+  "kernels": [
+   {
+    "status": "accept",
+    "lineage": "lean",
+    "kernel": "leanchecker"
+   },
+   {
+    "status": "accept",
+    "lineage": "con",
+    "kernel": "con-leche"
+   }
+  ],
+  "kernelMode": "full",
+  "canaries": {
+   "set": 72,
+   "runs": 144,
+   "accepted": 1
+  },
+  "surface": {
+   "lines": 7,
+   "modules": [
+    {
+     "module": "FVATest.Cheats.MetaCmd.Spec",
+     "lines": 7
+    }
+   ],
+   "reviewedOnce": 382
+  },
+  "vocabulary": [
+   {
+    "origin": "core",
+    "name": "Eq",
+    "module": "Init.Prelude",
+    "doc": "The equality relation. It has one introduction rule, `Eq.refl`."
+   },
+   {
+    "origin": "core",
+    "name": "Except",
+    "module": "Init.Prelude",
+    "doc": "`Except ε α` is a type which represents either an error of type `ε` or a successful result with a"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Module",
+    "module": "FVA.Spec.Syntax",
+    "doc": "Modules (spec §2.5). Custom sections are not part of the abstract syntax."
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Decode.DecodeError",
+    "module": "FVA.Impl.Decode.Reader",
+    "doc": "Decoding failures, at a byte offset of the file."
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Decode.decode",
+    "module": "FVA.Impl.Decode.Module",
+    "doc": "Decode a whole module from `len` bytes packed little-endian in `bytes` (`Bmodule`)."
+   }
+  ]
+ },
+ "explain": null,
+ "claims": [
+  {
+   "name": "Cheats.MetaCmd.decodes",
+   "short": "decodes",
+   "intent": null,
+   "statement": null,
+   "fingerprint": null,
+   "proof": {
+    "status": "proven, project failed",
+    "theorems": [
+     "Cheats.MetaCmd.decodes_holds"
+    ],
+    "axioms": [
+     "propext"
+    ],
+    "witness": [],
+    "domain": null,
+    "issues": []
+   },
+   "explain": null,
+   "catalog": null,
+   "controlled": {
+    "supported": false,
+    "reason": "no statement (fva explain not run)"
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  }
+ ],
+ "glossary": {
+  "returns": "`f(args) returns v`: in every fresh instance of the artifact, under every host behavior, the call ends normally with exactly v: no trap, no uncaught exception, no endless run.",
+  "after writing": "`after writing B at p, f(args) returns v`: the same, when the caller first wrote the bytes B at address p of the instance's memory.",
+  "32-bit": "a 32-bit value: arithmetic on it wraps around modulo 2^32.",
+  "signed/unsigned": "a comparison or reading of a 32-bit value as a signed (two's complement) or unsigned number."
+ },
+ "review": {
+  "state": "FAIL",
+  "rc": 1,
+  "approved": 0,
+  "total": 1
+ },
+ "snapshotSha": "8987e18a60865a6b301c7c61f584d1fbcc29f1a04284b790602ba665a5ad094c"
+}

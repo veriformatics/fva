@@ -321,7 +321,7 @@
      "decision": "reject",
      "note": "QA fixture: wraps at 2^32, the requirement wanted an error on overflow",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T22:49:43Z"
+     "at": "2026-12-13T23:15:30Z"
     }
    }
   },
@@ -691,7 +691,7 @@
    },
    "controlled": {
     "supported": true,
-    "text": "For all 32-bit values a, b: gcd(a, b) returns gcd(a, b) of the unsigned values, wrapped to 32 bits."
+    "text": "For all 32-bit values a, b: gcd(a, b) returns the greatest common divisor of a and b (unsigned), wrapped to 32 bits."
    },
    "review": {
     "status": "approved",
@@ -701,7 +701,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T22:49:43Z"
+     "at": "2026-12-13T23:15:29Z"
     }
    }
   }
@@ -718,5 +718,5 @@
   "approved": 1,
   "total": 3
  },
- "snapshotSha": "2c2980fd69e215f27d26955829ceb3f20629e3955ae61fce67f460a6894f4aa5"
+ "snapshotSha": "99a227df2b82592293e1d18a7352dd571fcc8871a89db5d006c3187a60ec6a21"
 }

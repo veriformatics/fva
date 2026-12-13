@@ -76,8 +76,9 @@ class R:
             if name == "BitVec.ofNat":
                 return f"{self.e(xs[1], top=True)}, wrapped to {num(xs[0])} bits"
             if name in ("gcd", "Nat.gcd"):
-                return f"gcd({self.e(xs[0]).replace(' (unsigned)', '')}, {self.e(xs[1]).replace(' (unsigned)', '')}) of the unsigned values" \
-                    if "(unsigned)" in self.e(xs[0]) else f"gcd({self.e(xs[0])}, {self.e(xs[1])})"
+                a, b = (self.e(x).removesuffix(" (unsigned)") for x in xs)
+                unsigned = all(x.kind == "app" and x.val == "toNat" for x in xs)
+                return f"the greatest common divisor of {a} and {b}" + (" (unsigned)" if unsigned else "")
             if name == "sum" and xs[0].kind == "app" and xs[0].val == "List.range":
                 n = self.e(xs[0].args[0])
                 return f"the sum of the numbers below {n}"

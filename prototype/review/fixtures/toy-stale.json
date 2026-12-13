@@ -321,7 +321,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T22:49:43Z"
+     "at": "2026-12-13T23:15:30Z"
     }
    }
   },
@@ -528,7 +528,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T22:49:43Z"
+     "at": "2026-12-13T23:15:30Z"
     }
    }
   },
@@ -698,7 +698,7 @@
    },
    "controlled": {
     "supported": true,
-    "text": "For all 32-bit values a, b: gcd(a, b) returns gcd(a, b) of the unsigned values, wrapped to 32 bits."
+    "text": "For all 32-bit values a, b: gcd(a, b) returns the greatest common divisor of a and b (unsigned), wrapped to 32 bits."
    },
    "review": {
     "status": "approved",
@@ -708,7 +708,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T22:49:43Z"
+     "at": "2026-12-13T23:15:30Z"
     }
    }
   }
@@ -725,5 +725,5 @@
   "approved": 2,
   "total": 3
  },
- "snapshotSha": "15c39921b7e44c46659507a6e13778613ab05747c35849fe1c3fb4e427062592"
+ "snapshotSha": "276aa519e41ef5fddaaccc1e80977add3cc4ec481c4baf6b050e156807b8e644"
 }
