@@ -30,6 +30,11 @@ for c in clamp gcd sumTo; do
 	rv approve "$fx/toy-unreviewed.json" --claim "Examples.Toy.$c" --confirm "$(fp toy-unreviewed "Examples.Toy.$c" | cut -c1-12)" --note "QA fixture, not a user approval" --ledger "$L" >/dev/null
 done
 snap toy-verified Toy "Toy C library: every claim approved (QA)" ex.Toy $toy/fva-explain.json $toy/Spec.lean "$L"
+# Toy: approved, then clamp's statement edited (QA simulation: the explain text is edited, the
+# proofs + trust run are the real unedited ones) → clamp's approval stale
+jq '(.claims[] | select(.name == "Examples.Toy.clamp") | .statement) |= sub("hi.slt x"; "x.slt hi")' \
+	$toy/fva-explain.json >"$tmp/edited-explain.json"
+snap toy-edited Toy "Toy C library: clamp edited after approval (QA simulation)" ex.Toy "$tmp/edited-explain.json" $toy/Spec.lean "$L"
 # Toy: an approval for an older statement (QA: fingerprint of another text) = stale
 jq '.approvals[0].fingerprint = "0000000000000000000000000000000000000000000000000000000000000000"' "$L" >"$tmp/stale.json"
 snap toy-stale Toy "Toy C library: one approval stale (QA)" ex.Toy $toy/fva-explain.json $toy/Spec.lean "$tmp/stale.json"

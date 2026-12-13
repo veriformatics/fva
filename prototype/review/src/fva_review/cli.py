@@ -94,11 +94,18 @@ def main():
         if r.get("snapshotSha") != b["snapshotSha"]:
             print("fva review: receipt is for another snapshot (stale): nothing recorded", file=sys.stderr)
             sys.exit(2)
+        if r.get("schema") != "fva-desk-receipt/0" or r.get("subject") != b["subject"]:
+            print("fva review: not a desk receipt for this subject: nothing recorded", file=sys.stderr)
+            sys.exit(2)
         fps = {c["name"]: c["fingerprint"] for c in b["claims"]}
         n = 0
-        for d in r["decisions"]:
-            if fps.get(d["claim"]) != d.get("fingerprint"):
-                print(f"skip {d['claim']}: fingerprint mismatch", file=sys.stderr)
+        for d in r.get("decisions", []):
+            if d.get("decision") not in ("accept", "reject") or not d.get("fingerprint") \
+                    or fps.get(d.get("claim")) != d["fingerprint"]:
+                print(f"skip {d.get('claim')}: malformed, unknown claim or fingerprint mismatch", file=sys.stderr)
+                continue
+            if d["decision"] == "accept" and b["trust"]["verdict"] != "pass":
+                print(f"skip {d['claim']}: trust FAIL: a claim of a failing project cannot be accepted", file=sys.stderr)
                 continue
             ledger.record(led_path(b), d["claim"], d["fingerprint"], d["decision"], d.get("note", ""))
             n += 1

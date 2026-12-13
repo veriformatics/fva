@@ -54,7 +54,8 @@ def bundle(project: Path, trust: dict, explain: dict | None, spec_file: Path, le
     surface = rep.get("reviewModules", [])
     b = {
         "schema": "fva-desk/0", "subject": subject, "title": title,
-        "project": ".",  # paths below are relative to the project root (no host path in fixtures) "specModule": next((m["module"] for m in surface), None),
+        # paths are relative to the project root (no host path in fixtures)
+        "project": ".", "specModule": next((m["module"] for m in surface), None),
         "specFile": str(spec_file.relative_to(project)) if spec_file.is_absolute() else str(spec_file),
         "specSource": (project / spec_file).read_text() if (project / spec_file).exists() else None,
         "artifacts": artifacts,

@@ -80,7 +80,7 @@ class R:
                     if "(unsigned)" in self.e(xs[0]) else f"gcd({self.e(xs[0])}, {self.e(xs[1])})"
             if name == "sum" and xs[0].kind == "app" and xs[0].val == "List.range":
                 n = self.e(xs[0].args[0])
-                return f"0 + 1 + … + ({n} − 1)"
+                return f"the sum of the numbers below {n}"
             if name == "sum":
                 return f"the sum of {self.e(xs[0])}"
             if name == "length":

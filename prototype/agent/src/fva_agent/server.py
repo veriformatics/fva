@@ -125,7 +125,9 @@ def project_list(project: str) -> list[str]:
 def fva_build(project: str, target: str = "") -> dict:
     """lake build (all, or one module). Success proves nothing on its own (sorry, axioms):
     only fva_trust decides. Errors come back as Lean messages."""
-    r = heavy(f"lake build {shlex.quote(target)}" if target else "lake build", project_path(project))
+    # a fresh project fetches Mathlib's oleans first (never a Mathlib rebuild)
+    cmd = "[ -d .lake/packages/mathlib/.lake/build ] || lake exe cache get >/dev/null 2>&1; "
+    r = heavy(cmd + (f"lake build {shlex.quote(target)}" if target else "lake build"), project_path(project))
     r["stdout"] = r["stdout"][-12000:]
     return r
 

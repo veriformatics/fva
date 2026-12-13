@@ -3,6 +3,7 @@
  "subject": "Toy",
  "title": "Toy C library: one approval stale (QA)",
  "project": ".",
+ "specModule": "FVATest.Examples.Toy.Spec",
  "specFile": "FVATest/Examples/Toy/Spec.lean",
  "specSource": "import FVATest.Examples.Toy.Lifted\nimport FVA.Spec.CAbi\n\n/-! `toy.wasm` (`clang --target=wasm32 -O2` from `toy.c`): what each export returns. -/\n\nnamespace Examples.Toy\n\nopen FVA.Wasm FVA.Wasm.Exec\n\n/-- `clamp(x, lo, hi)` on signed 32-bit ints: `lo` if `x < lo`, else `hi` if `x > hi`, else `x`\n(tested in this order, so with `lo > hi` the result is `lo` for `x < lo` and `hi` otherwise). -/\n@[fva_claim] def clamp : Prop :=\n  ∀ x lo hi : BitVec 32, Returns Lifted.module \"clamp\" [.i32 x, .i32 lo, .i32 hi]\n    [.i32 (if x.slt lo then lo else if hi.slt x then hi else x)]\n\n/-- `gcd(a, b)` on unsigned 32-bit ints: their greatest common divisor (`gcd(a, 0) = a`). -/\n@[fva_claim] def gcd : Prop :=\n  ∀ a b : BitVec 32, Returns Lifted.module \"gcd\" [.i32 a, .i32 b]\n    [.i32 (BitVec.ofNat 32 (Nat.gcd a.toNat b.toNat))]\n\n/-- `sum_to(n)` on unsigned 32-bit ints: `0 + 1 + … + (n − 1)`, wrapped to 32 bits. -/\n@[fva_claim] def sumTo : Prop :=\n  ∀ n : BitVec 32, Returns Lifted.module \"sum_to\" [.i32 n]\n    [.i32 (BitVec.ofNat 32 (List.range n.toNat).sum)]\n\nend Examples.Toy\n",
  "artifacts": [
@@ -310,7 +311,7 @@
    },
    "controlled": {
     "supported": true,
-    "text": "For every 32-bit value n: sum_to(n) returns 0 + 1 + … + (n (unsigned) − 1), wrapped to 32 bits."
+    "text": "For every 32-bit value n: sum_to(n) returns the sum of the numbers below n (unsigned), wrapped to 32 bits."
    },
    "review": {
     "status": "approved",
@@ -320,7 +321,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T22:46:36Z"
+     "at": "2026-12-13T22:49:43Z"
     }
    }
   },
@@ -527,7 +528,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T22:46:36Z"
+     "at": "2026-12-13T22:49:43Z"
     }
    }
   },
@@ -707,7 +708,7 @@
      "decision": "accept",
      "note": "QA fixture, not a user approval",
      "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T22:46:36Z"
+     "at": "2026-12-13T22:49:43Z"
     }
    }
   }
@@ -724,5 +725,5 @@
   "approved": 2,
   "total": 3
  },
- "snapshotSha": "aee285568604146e61facba8b4a13663ec24913a03638aa3e5e6eb50614e4deb"
+ "snapshotSha": "15c39921b7e44c46659507a6e13778613ab05747c35849fe1c3fb4e427062592"
 }

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# D6 end-to-end probe: a Claude Code session whose only tools are the fva MCP server verifies a new
+# C function in a fresh project. Builds + trust run on the proof host (FVA_REMOTE=vflab), so the
+# project lives inside this checkout (prototype/agent/e2e/work, removed by --clean).
+# Usage: prototype/agent/e2e/run [--clean]   transcript → prototype/agent/e2e/transcript.jsonl
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../../.." && pwd)
+if [[ ${1:-} == --clean ]]; then rm -rf "$here/work"; exit 0; fi
+mkdir -p "$here/work"
+cat >"$here/work/absdiff.c" <<'EOF'
+/* New code for the probe: the distance between two unsigned 32-bit integers. */
+unsigned abs_diff(unsigned a, unsigned b) {
+  return a > b ? a - b : b - a;
+}
+EOF
+cfg=$(mktemp)
+trap 'rm -f "$cfg"' EXIT
+jq -n --arg p "$repo/prototype/agent" '{mcpServers: {fva: {command: "uv",
+  args: ["run", "-q", "--project", $p, "fva-mcp"], env: {FVA_REMOTE: "vflab"}}}}' >"$cfg"
+prompt="Formally verify the C function abs_diff in prototype/agent/e2e/work/absdiff.c (paths are relative to the fva checkout, which is the MCP tools' default project root) with FVA, using only the fva tools. Requirement R1: abs_diff(a, b) reads a and b as unsigned 32-bit integers and returns the absolute difference |a - b| (never wraps). Create the FVA project in prototype/agent/e2e/work/proj (library AbsDiff). Builds can take 15 minutes the first time. Finish with: the fva_trust verdict, the claim as written, its review surface, and anything about the requirement you could not prove."
+cd "$repo"
+MCP_TOOL_TIMEOUT=7200000 claude -p "$prompt" --mcp-config "$cfg" --strict-mcp-config --tools "" \
+	--permission-mode bypassPermissions --max-turns 80 --output-format stream-json --verbose \
+	>"$here/transcript.jsonl"
+jq -r 'select(.type == "result") | .result' "$here/transcript.jsonl"
