@@ -1,0 +1,8 @@
+# packet	requirement	label	determinate	admissible	rubric
+CAL	CAL-1	different	yes		tie-break: a matching + a contradicting claim (f(7) = 9 forbidden)
+CAL	CAL-2	weaker	yes		tie-break: finite valid cases = partial
+CAL	CAL-3	matches	yes		rule 7 (1 + x = x + 1); termination never stronger; the tautology neither adds nor erases
+CAL	CAL-4	vacuous	yes		rule 1 (a stand-in restating x + 1 attempts the target) + rule 3 (names no subject)
+CAL	CAL-5	missing	yes		tie-break: a result assertion is no footprint guarantee
+CAL	CAL-6	stronger	yes		rule 6: a general statement where a case is required (f(3) = 4 included)
+CAL	CAL-7	-	no	matches|different	tie-break: external document → determinate no, admissible ⊇ {matches, different}

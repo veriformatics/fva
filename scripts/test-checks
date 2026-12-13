@@ -706,6 +706,12 @@ expect_fail "check-drivers over a claims scan that lists nothing" . env FVA_GRAD
 sed 's/if task == "lz4-rust" then lines := lines.push artifact/if false then lines := lines.push artifact/' \
 	bench/grade/Fidelity.lean >"$d/Fidelity.lean"
 expect_fail "check-fidelity over one shared T3 instance" . env FVA_GRADE_FIDELITY="$d/Fidelity.lean" bench/grade/check-fidelity
+# D102 explain-accuracy scorer: its controls pass, and fail once the scorer is neutered
+bench/regrade/fva-explain/accuracy/test-score >/dev/null || {
+	echo "test-checks: test-score failed on the real scorer"
+	fail=1
+}
+expect_fail "test-score over a scorer that passes everything" . env FVA_ACC_SCORE="$d/pass" bench/regrade/fva-explain/accuracy/test-score
 # check-json (D70): a Json.parse call outside FVA/Json.lean fails; the bounded parser's own file passes
 d=$tmp/json && mkdir -p "$d/scripts" "$d/FVA/Tool" && cp scripts/check-json "$d/scripts/" &&
 	printf 'def parseJson := Json.parse\n' >"$d/FVA/Json.lean" && touch "$d/Main.lean"

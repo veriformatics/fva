@@ -1,0 +1,53 @@
+diff -ru orig/Proofs/Fixture.lean new/Proofs/Fixture.lean
+--- orig/Proofs/Fixture.lean
++++ new/Proofs/Fixture.lean
+@@ -13,7 +13,7 @@
+   else if i = 207 then 3 else 4
+ 
+ noncomputable def fixtureInstance : ModuleInst :=
+-  { types := Lifted.module.types
++  { types := Lifted.module.defTypes
+     funcs := (List.range 246).map address
+     mems := [0]
+     exports := [{ name := "calc_cpm_raw", value := .func (address 160) }] }
+@@ -36,12 +36,12 @@
+ 
+ noncomputable def fixtureStore (c L : Nat) : Store :=
+   { funcs := [
+-      .wasm ⟨[.num .i32, .num .i32], [.num .i32]⟩
++      .wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32], [.num .i32]⟩], 0⟩
+         { mems := [0], globals := [0] } allocator,
+-      .wasm ⟨[.num .i32], []⟩ {} { type := 3, locals := [], body := [] },
+-      .wasm ⟨[.num .i32, .num .i32, .num .i32, .num .i32], []⟩
++      .wasm ⟨[.ofFunc ⟨[.num .i32], []⟩], 0⟩ {} { type := 3, locals := [], body := [] },
++      .wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], []⟩], 0⟩
+         fixtureInstance (Lifted.module.funcs[86]?.getD { type := 0, locals := [], body := [] }),
+-      .wasm ⟨[.num .i32, .num .i32, .num .i32], []⟩
++      .wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32], []⟩], 0⟩
+         fixtureInstance (Lifted.module.funcs[133]?.getD { type := 0, locals := [], body := [] })]
+     mems := [fixtureMemory c L]
+     globals := [{ type := ⟨.var, .num .i32⟩, value := .i32 32768 }] }
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -13,8 +13,8 @@
+   Lifted.module.exports.contains ⟨"calc_cpm_raw", .func 160⟩ = true ∧
+   Lifted.module.funcs[86]? = some Lifted.func86 ∧
+   Lifted.module.funcs[133]? = some Lifted.func133 ∧
+-  Lifted.module.types[17]? = some ⟨[.num .i32, .num .i32, .num .i32, .num .i32], []⟩ ∧
+-  Lifted.module.types[4]? = some ⟨[.num .i32, .num .i32, .num .i32], []⟩ ∧
++  Lifted.module.types[17]? = some [.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], []⟩] ∧
++  Lifted.module.types[4]? = some [.ofFunc ⟨[.num .i32, .num .i32, .num .i32], []⟩] ∧
+   Lifted.func86.type = 17 ∧ Lifted.func133.type = 4
+ 
+ /-- R1 counterexample: in the explicit linked-state fixture, the actual shipped
+@@ -46,7 +46,8 @@
+   r2_cpm_bits ∧
+   (∀ H : HostSem, Must H (fun
+     | .returned _ vs => vs = [.f64 0x4120f4471c71c71d]
+-    | .trapped _ => False) cutoffConfig) ∧
++    | .trapped _ => False
++    | .thrown _ _ => False) cutoffConfig) ∧
+   Num.FVal.toReal Num.f64fmt (Num.ofBits Num.f64fmt 0x4120f4471c71c71c) =
+     (10 : ℝ) / 18 * 1000000 - 1 / 19327352832 ∧
+   Num.FVal.toReal Num.f64fmt (Num.ofBits Num.f64fmt 0x4120f4471c71c71c) <

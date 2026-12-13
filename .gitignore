@@ -9,6 +9,7 @@ __pycache__/
 !FVATest/Subjects/**/*.wasm
 !FVATest/Certs/**/*.wasm
 !FVATest/LiftChunks/*.wasm
+!bench/regrade/fva-explain/accuracy/ports/*.diff
 # local state
 .scratch/
 .cache/

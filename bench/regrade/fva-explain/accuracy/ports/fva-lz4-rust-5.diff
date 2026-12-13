@@ -1,0 +1,26 @@
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -17,7 +17,7 @@
+      { name := "lz4_decompress", desc := .func 7 }] ∧
+   Lifted.module.funcs[7]? = some Lifted.func7 ∧
+   Lifted.module.types[4]? = some
+-    ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩ ∧
++    [.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩] ∧
+   Lifted.func7.type = 4
+ 
+ /-- The exact artifact satisfies FVA's WebAssembly module-validity judgment.
+@@ -31,10 +31,11 @@
+ @[fva_claim] def emptyInputPreservesStore : Prop :=
+   ∀ (H : HostSem) (s : Store) (inst : ModuleInst) (src dst cap : BitVec 32),
+     s.funcs[7]? = some (.wasm
+-      ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩ inst Lifted.func7) →
++      ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩ inst Lifted.func7) →
+     Must H (fun
+       | .returned s' vs => s' = s ∧ vs = [.i32 (-1)]
+-      | .trapped _ => False)
++      | .trapped _ => False
++      | .thrown _ _ => False)
+       (invokeConfig s 7 [.i32 src, .i32 dst, .i32 0, .i32 cap])
+ 
+ /-- One concrete input/output observation in a genuine fresh instance under every host.

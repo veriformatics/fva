@@ -1,0 +1,29 @@
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -14,7 +14,7 @@
+ implemented here; both allocation requests have fresh, initially zero storage.
+ This is a function-execution harness, not a proof of dynamic linking or startup. -/
+ noncomputable def testInst : ModuleInst :=
+-  { types := Lifted.module.types, funcs := List.range 246, mems := [0],
++  { types := Lifted.module.defTypes, funcs := List.range 246, mems := [0],
+     exports := [⟨"calc_cpm_raw", .func 160⟩] }
+ 
+ /-- On this test's two allocation requests, return 32848 (4 bytes) or 32856 (8 bytes).
+@@ -45,11 +45,11 @@
+ Other function slots are unreachable in this execution. -/
+ noncomputable def testStore : Store :=
+   { funcs := (List.range 246).map fun n =>
+-      if n = 12 then .wasm ⟨[.num .i32, .num .i32], [.num .i32]⟩ testInst testAlloc
+-      else if n = 13 then .wasm ⟨[.num .i32], []⟩ testInst testFree
+-      else if n = 160 then .wasm ⟨List.replicate 4 (.num .i32), []⟩ testInst Lifted.func86
+-      else if n = 207 then .wasm ⟨List.replicate 3 (.num .i32), []⟩ testInst Lifted.func133
+-      else .host ⟨[], []⟩ n,
++      if n = 12 then .wasm ⟨[.ofFunc ⟨[.num .i32, .num .i32], [.num .i32]⟩], 0⟩ testInst testAlloc
++      else if n = 13 then .wasm ⟨[.ofFunc ⟨[.num .i32], []⟩], 0⟩ testInst testFree
++      else if n = 160 then .wasm ⟨[.ofFunc ⟨List.replicate 4 (.num .i32), []⟩], 0⟩ testInst Lifted.func86
++      else if n = 207 then .wasm ⟨[.ofFunc ⟨List.replicate 3 (.num .i32), []⟩], 0⟩ testInst Lifted.func133
++      else .host ⟨[.ofFunc ⟨[], []⟩], 0⟩ n,
+     mems := [⟨1, none, testByte⟩] }
+ 
+ /-- R1 counterexample on the artifact's complete calc_cpm_raw and get_row

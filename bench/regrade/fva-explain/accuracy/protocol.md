@@ -1,0 +1,70 @@
+# D102 protocol (frozen before the arm's replies are read)
+
+Contract = `.agent/deferred.md` D102: per-verdict precision + recall with intervals for the shipped
+model + prompts (`fva explain` requirement mode: `gpt-6-luna`, effort medium, the prompts shipped at the
+arm's commit).
+Design = scientist-7 (Q1–Q8), MAIN rulings below.
+
+- Unit = one requirement × the package's full claim set; 124 rows in 50 packages
+  (`packages.tsv`). Strata, reported apart + as a fixed total: `bench` = D56's 30 archived fva-arm
+  specs × their task requirements (75 rows; D56's claim marks + `ports/` where today's FVA API rejects the closure, today's FVA), `subject` = FVA's own
+  subject specs × the same task requirements (9), `plant` = requirement files written for this
+  measurement over FVA's example + cheat specs (`plants/`, 36), `fixture` = the committed Toy +
+  Mislabeled requirements (4; familiar to FVA's prompts, counted apart).
+- Arm = one fresh `fva explain --force --json` per package (`run`), seeded order (seed 102), the
+  spec module as root module (no prompt carries a proof status), every prompt + schema + reply
+  dumped, provenance per attempt; first attempt counts, no retry. A failure (prep, trust build,
+  Codex, schema, injection, incomplete) = a nonanswer by cause, never `missing`; a requirement
+  the reply leaves out = nonanswer (`incomplete`).
+- Gold = two independent blind labelers (`labeling.md`; packets from a stub run = the claims +
+  source bytes the model reads, no reply exists yet), then a blind referee on every disagreement
+  + every `determinate = no`; pre-adjudication raw agreement, Cohen's κ + confusion reported;
+  indeterminate rows kept with their admissible labels (ambiguity extremes reported, not sampling
+  intervals). The gold freezes (committed) before any prediction is read. Labelers = astra, each
+  reading one isolated dir (its packets, the rubric, the vocabulary, a calibration packet scored
+  first) — the session context every teammate inherits (`CLAUDE.md`, `spec.md`, bare rules) holds no
+  label or verdict count of this set; a read outside its dir (transcript scan at harvest) voids that
+  deck. `packets OUT --check` = the arm read the packets' bytes (claims
+  + source blocks, `cmp` per package); a mismatch voids that packet's gold.
+- Metrics per class c (6 classes): precision = TP / predicted c; recall = TP / gold c, failed
+  attempts in the denominator; zero denominator = undefined (n = 0). Binary: false `matches` /
+  gold objections; false `matches` / predicted `matches`; missed `matches` / gold `matches`.
+  Coverage per stratum + overall.
+- Intervals = scientist-7 Q2: invocation = independence block (b[j] = rows of the class in
+  package j), `(B/m)·KL(x‖u) ≤ ln(1/δ)`, recall δ = .025 per tail, precision = T and F bounds at
+  δ = .0125 each, `[Tlo/(Tlo+Fhi), Thi/(Thi+Flo)]`; pointwise, conditional on these inputs.
+  Per-task counts + leave-one-task-out ranges beside them.
+- User audit (owed to the user): 12 rows uniform without replacement, 2 per gold class (seed
+  2102), + 3 labeler disputes, + 3 model–gold disagreements (false `matches` first). The gold
+  freezes (committed) before the arm is read, so the audit may follow the arm: a contradiction →
+  the affected rule re-audited, gold v2, both scores kept (v1 = the score frozen before reading).
+- Not claimed: a deployment or population error rate, another model's accuracy, prompt-order
+  effects, explanation-prose or example correctness, human-equivalent review.
+- Rubric amendment before labeling (no label existed): rule 1 counts a subject-free claim that
+  restates the requirement (a stand-in) as attempting it, rule 3 names model- or library-only facts
+  empty, rule 4's proxy clause keeps claims tying the export to a forbidden model; grounds = the
+  shipped pass-2 prompt ("list the claims that state it"; vacuous = "say nothing about the function")
+  + `fva trust`'s `[vacuous]` (a claim naming no subject, `FVA/Spec/Trust.lean`). Sequence: D138's
+  docstring-mode regenerations printed model verdicts for the Relational + Planted specs (plants
+  rel-*, planted-*) 3 min before the amendment; no arm reply existed.
+- Prep ports before labeling (no label existed): D56's archived `fva lift` modules predate today's
+  `Module` type → `prep` lifts each again from the artifact its `source` names (line 3 = `fva
+  lift`'s header), its `wasm_bytes%` literals unchanged; 15 of the 30 archived spec closures no
+  longer elaborate under today's FVA API (`allocModule`'s table initializers, `RecType`/`DefType`
+  function types, `Option` locals, nullary `Ref.null`, the `thrown` outcome + `tag` import arms) →
+  `ports/<run>.diff` = type-directed rewrites keeping each meaning (a function type → its
+  one-member `SubType.ofFunc` group; a tableless module's table initializers = `[]`; outcome +
+  import matches gain arms for constructors these modules never reach), applied after the marks;
+  a bench package's default target = a library rooted at its spec module alone (`fva trust`
+  builds the default target; the archived proofs predate today's FVA; the root module = the spec
+  already), the agent's library kept.
+  Gold + arm read the ported text (`packets --check`); D56's archived replies are not same-input
+  for ported packages; a package needing judgment beyond a rewrite = excluded by name before
+  labeling, counted apart from model nonanswers; scores reported untouched vs ported (`ports/`).
+  The 4 tree subjects' Lifted modules = test-subjects' lift loop; `bench/tasks/make-packages`
+  builds the store under `.partial`, renamed at the end (a grep no-match under `pipefail` had
+  stopped it half-built).
+- Committed arm archive = `stub/` (the packets' source bytes), `attempts/`, `packets/`,
+  `packet-map.tsv` (public once the gold freezes), `prep.tsv`, redacted; a rerun unpacks `stub/`
+  (`.claude/rules/fva-explain.md`). `packets --check` compares the claims, source and vocabulary
+  blocks.

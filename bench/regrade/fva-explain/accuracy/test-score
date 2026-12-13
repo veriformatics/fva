@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# D102: score's own controls over synthetic decks (no model, no Lean): scientist-7 Q1's worked
+# bounds (13/13, one row per package → recall ≥ .753; at most 3 per package → .427; 13 TP + 108
+# negatives, at most 3 per package → precision ≥ .428), nonanswer causes (an empty cli.json →
+# error, a requirement the reply omits → absent, a failed prep → prep, `injection` → its own),
+# agree's kappa (.5 on a known 4-row pair) + its dispute list, audit's 2 rows per class, and the
+# join over D56's 30 archived replies (75 rows: weaker 39, different 21, missing 15).
+# FVA_ACC_SCORE = another scorer (test-checks: a neutered one must fail here).
+# rc 0 pass, 1 a case failed, 2 setup.
+set -uo pipefail
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+score=${FVA_ACC_SCORE:-$here/score}
+t=$(mktemp -d) || exit 2
+trap 'rm -rf "$t"' EXIT
+fail=0
+check() {
+	if [[ $3 == *"$2"* ]]; then
+		echo "test-score: PASS $1"
+	else
+		echo "test-score: FAIL $1: no '$2' in its output"
+		fail=1
+	fi
+}
+# OUT + packages + gold from rows "id req gold pred" (pred EMPTY = an empty cli.json, PREP = a
+# failed prep, OMIT = left out of the package's reply)
+mk() {
+	local d=$1 id
+	mkdir -p "$d/attempts"
+	printf 'id\tstratum\tsource\tspec\trequirements\n' >"$d/packages.tsv"
+	: >"$d/packet-map.tsv"
+	awk -v OFS='\t' '{print "P" $1, $2, $3, "yes", ""}' "$2" >"$d/gold.tsv"
+	while read -r id; do
+		printf '%s\tplant\ttree\tFVATest.Examples.%s.Spec\tx.md\n' "$id" "$id" >>"$d/packages.tsv"
+		printf 'P%s\t%s\tpacket\n' "$id" "$id" >>"$d/packet-map.tsv"
+		mkdir -p "$d/attempts/$id"
+		echo '{}' >"$d/attempts/$id/meta.json"
+		awk -v i="$id" -v OFS='\t' '$1 == i && $4 !~ /^(OMIT|EMPTY|PREP)$/ {print $2, $4}' "$2" |
+			jq -R -s '{requirements: (split("\n") | map(select(length > 0) | split("\t") |
+				{id: .[0], verdict: .[1]}))}' >"$d/attempts/$id/cli.json"
+	done < <(awk '{print $1}' "$2" | sort -u)
+	awk '$4 == "EMPTY" {print $1}' "$2" | while read -r id; do : >"$d/attempts/$id/cli.json"; done
+	awk '$4 == "PREP" {print $1}' "$2" | while read -r id; do
+		echo '{"failure": "prep"}' >"$d/attempts/$id/meta.json"
+	done
+}
+report() { FVA_ACC_PACKAGES=$1/packages.tsv "$score" report "$1" "$1/gold.tsv" 2>&1; }
+for i in $(seq -w 1 13); do echo "a$i R1 matches matches"; done >"$t/r1"
+mk "$t/one" "$t/r1"
+check recall-one-per-package '13/13 = 1.000 [0.753, 1.000]' "$(report "$t/one")"
+for p in b1 b2 b3 b4; do for r in R1 R2 R3; do echo "$p $r matches matches"; done; done >"$t/r2"
+echo 'b5 R1 matches matches' >>"$t/r2"
+mk "$t/three" "$t/r2"
+check recall-three-per-package '13/13 = 1.000 [0.427, 1.000]' "$(report "$t/three")"
+{
+	for i in $(seq -w 1 13); do echo "c$i R1 matches matches"; done
+	for i in $(seq -w 1 36); do for r in R1 R2 R3; do echo "d$i $r weaker weaker"; done; done
+} >"$t/r3"
+mk "$t/prec" "$t/r3"
+check precision-bound '| matches | 13 | 13 | 13 | 13/13 = 1.000 [0.428, 1.000] |' "$(report "$t/prec")"
+printf '%s\n' 'e1 R1 matches EMPTY' 'e2 R1 matches matches' 'e2 R2 weaker OMIT' \
+	'e3 R1 vacuous PREP' 'e4 R1 different injection' >"$t/r4"
+mk "$t/non" "$t/r4"
+out=$(report "$t/non")
+for c in 'error: 1' 'absent: 1' 'prep: 1' 'injection: 1' '| all | 5 | 1 |'; do check "nonanswer $c" "$c" "$out"; done
+printf 'K1\tR1\tmatches\tyes\t\nK1\tR2\tweaker\tyes\t\nK2\tR1\tmatches\tyes\t\nK2\tR2\tweaker\tyes\t\n' >"$t/A.tsv"
+printf 'K1\tR1\tmatches\tyes\t\nK1\tR2\tweaker\tyes\t\nK2\tR1\tweaker\tyes\t\nK2\tR2\tweaker\tyes\t\n' >"$t/B.tsv"
+out=$("$score" agree "$t/A.tsv" "$t/B.tsv" 2>&1)
+check agree-kappa 'raw agreement 3/4 = 0.750, kappa 0.500' "$out"
+check agree-dispute "$(printf 'K2\tR1\tmatches\tweaker')" "$out"
+check audit-two-per-class 4 "$("$score" audit "$t/A.tsv" 2>&1 | grep -c .)"
+# D56's archived replies through the real package table
+d=$t/d56
+mkdir -p "$d/x" "$d/attempts"
+tar -xJf "$here/../outputs.tar.xz" -C "$d/x" --wildcards --no-wildcards-match-slash 'fva-*-?.json' || exit 2
+: >"$d/packet-map.tsv"
+: >"$d/gold.tsv"
+for f in "$d"/x/fva-*.json; do
+	id=$(basename "$f" .json)
+	id=${id#fva-}
+	mkdir -p "$d/attempts/$id"
+	cp "$f" "$d/attempts/$id/cli.json"
+	echo '{}' >"$d/attempts/$id/meta.json"
+	printf 'P%s\t%s\tpacket\n' "$id" "$id" >>"$d/packet-map.tsv"
+	jq -r --arg p "P$id" '.requirements[] | [$p, .id, "weaker", "yes", ""] | @tsv' "$f" >>"$d/gold.tsv"
+done
+out=$("$score" report "$d" "$d/gold.tsv" 2>&1)
+check d56-join '| weaker | 0 | 39 | 0 | 21 | 0 | 15 | 0 | 75 |' "$out"
+check d56-coverage '| bench | 75 | 75 | none |' "$out"
+exit "$fail"

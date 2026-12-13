@@ -1,0 +1,34 @@
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -8,7 +8,7 @@
+ 
+ /-- Allocate the artifact's code and its actual initial global. -/
+ noncomputable def allocation : Store × ModuleInst :=
+-  allocModule {} Lifted.module [] [.i32 65536] []
++  allocModule {} Lifted.module [] [.i32 65536] [] []
+ 
+ /-- The artifact's runtime, with arbitrary memory bytes and its data segment dropped.
+ The existence claim below establishes that a genuine fresh instance has this form. -/
+@@ -42,7 +42,7 @@
+   | .plain (.iconst .w64 n) => if n < 2^64 then some (.i64 (BitVec.ofNat 64 n)) else none
+   | .plain (.fconst .w32 n) => if n < 2^32 then some (.f32 (BitVec.ofNat 32 n)) else none
+   | .plain (.fconst .w64 n) => if n < 2^64 then some (.f64 (BitVec.ofNat 64 n)) else none
+-  | .plain (.refNull t) => some (.ref (.null t))
++  | .refNullAddr => some (.ref .null)
+   | .refFuncAddr a => some (.ref (.func a))
+   | .refExternAddr a => some (.ref (.extern a))
+   | _ => none
+@@ -102,9 +102,10 @@
+ capacity, store and host, provided function 7 contains the artifact's decoder code. -/
+ @[fva_claim] def zero_input : Prop :=
+   ∀ (s : Store) (inst : ModuleInst) (src dst cap : BitVec 32) (H : HostSem),
+-    s.funcs[7]? = some (.wasm (Lifted.module.types[4]?.getD ⟨[], []⟩) inst Lifted.func7) →
++    s.funcs[7]? = some (.wasm (Lifted.module.defTypes[4]?.getD ⟨[], 0⟩) inst Lifted.func7) →
+     Must H (fun | .returned s' vs => s' = s ∧ vs = [.i32 4294967295]
+-                | .trapped _ => False)
++                | .trapped _ => False
++                | .thrown _ _ => False)
+       (invokeConfig s 7 [.i32 src, .i32 dst, .i32 0, .i32 cap])
+ 
+ /-- Valid encoding of the empty content. -/

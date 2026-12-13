@@ -1,0 +1,12 @@
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -7,7 +7,7 @@
+ 
+ /-- Fresh allocation of the exact decoded artifact. -/
+ noncomputable def allocation : Store × ModuleInst :=
+-  allocModule {} Lifted.module [] [] []
++  allocModule {} Lifted.module [] [] [] []
+ 
+ def memory0 (s : Store) : MemInst :=
+   s.mems[0]?.getD { pages := 0, max := none, byte := fun _ => 0 }

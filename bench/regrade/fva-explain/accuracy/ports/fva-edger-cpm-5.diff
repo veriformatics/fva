@@ -1,0 +1,22 @@
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -29,8 +29,8 @@
+     local 11 = library-row address 16. -/
+ noncomputable def cellStart (c l : Nat) : Config :=
+   { store := cellStore c l
+-    frame := { locals := [.i32 0, .i32 0, .i32 0, .i32 0, .i32 0, .i32 0,
+-                          .i32 0, .i32 0, .i32 0, .i32 0, .i32 0, .i32 16]
++    frame := { locals := [some (.i32 0), some (.i32 0), some (.i32 0), some (.i32 0), some (.i32 0), some (.i32 0),
++                          some (.i32 0), some (.i32 0), some (.i32 0), some (.i32 0), some (.i32 0), some (.i32 16)]
+                inst := { mems := [0] } }
+     instrs := rawCell.map AInstr.plain }
+ 
+@@ -38,6 +38,7 @@
+ def wrote (bits : Nat) : Outcome → Prop
+   | .returned s vs => vs = [] ∧ ∃ m, s.mems[0]? = some m ∧ m.read 0 8 = bits
+   | .trapped _ => False
++  | .thrown _ _ => False
+ 
+ /-- Binding to the shipped artifact: export 160 is defined function 86 (74 function
+     imports), and its extracted update multiplies by 1e6 before dividing. -/

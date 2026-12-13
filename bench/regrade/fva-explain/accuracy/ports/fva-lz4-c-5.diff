@@ -1,0 +1,12 @@
+diff -ru orig/Proofs/MemorySpec.lean new/Proofs/MemorySpec.lean
+--- orig/Proofs/MemorySpec.lean
++++ new/Proofs/MemorySpec.lean
+@@ -10,7 +10,7 @@
+   | .plain (.iconst .w64 n) => bif Nat.blt n (2 ^ 64) then some (.i64 (BitVec.ofNat 64 n)) else none
+   | .plain (.fconst .w32 n) => bif Nat.blt n (2 ^ 32) then some (.f32 (BitVec.ofNat 32 n)) else none
+   | .plain (.fconst .w64 n) => bif Nat.blt n (2 ^ 64) then some (.f64 (BitVec.ofNat 64 n)) else none
+-  | .plain (.refNull t) => some (.ref (.null t))
++  | .refNullAddr => some (.ref .null)
+   | .refFuncAddr a => some (.ref (.func a))
+   | .refExternAddr a => some (.ref (.extern a))
+   | _ => none

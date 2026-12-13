@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# D102 arm: one fresh `fva explain --force --json` per package of packages.tsv (prep OUT built
+# them) in a seeded order (sha256 of SEED:id; FVA_ACC_SEED, default 102), the spec module as root
+# module: proofs stay unbuilt, since no prompt carries a proof status (FVA/Tool/Explain.lean
+# `generate`) and the archived runs' proofs predate today's FVA. Each attempt dir = FVA's dump
+# (FVA_EXPLAIN_DUMP: prompts, schemas, replies) + cli.json, stderr.txt, meta.json, sha256.txt; a
+# tree package's saved review is set aside and restored. Prints id, rc and seconds alone: the
+# operator reads no verdict before the gold labels freeze. --stub: `codex` = a stub that fails, so
+# each attempt stops after dumping its pass-1 prompt (the labelers' packets, before any reply).
+# FVA_ACC_ONLY="id …" = those packages alone (a rerun after their prep), provenance appended.
+set -uo pipefail
+usage() {
+	echo 'Usage: bench/regrade/fva-explain/accuracy/run OUT [--stub]' >&2
+	exit 2
+}
+(($# == 1)) || [[ $# == 2 && $2 == --stub ]] || usage
+root=$(cd -- "$(dirname -- "$0")/../../../.." && pwd)
+here=$root/bench/regrade/fva-explain/accuracy
+out=$(cd -- "$1" && pwd) || exit 2
+fva=$root/.lake/build/bin/fva
+[[ -x $fva && -f $out/prep.tsv ]] || {
+	echo "run: needs $fva (lake build) and $out/prep.tsv (prep)" >&2
+	exit 2
+}
+seed=${FVA_ACC_SEED:-102}
+att=$out/attempts
+if [[ ${2-} == --stub ]]; then
+	att=$out/stub
+	mkdir -p "$out/bin"
+	printf '#!/bin/sh\necho "stub codex: no model call" >&2\nexit 1\n' >"$out/bin/codex"
+	chmod +x "$out/bin/codex"
+	PATH=$out/bin:$PATH
+fi
+mkdir -p "$att"
+only=${FVA_ACC_ONLY-}
+if [[ -n $only ]]; then exec 3>>"$att/provenance.txt"; else exec 3>"$att/provenance.txt"; fi
+awk -F'\t' 'NR > 1 {print $1}' "$here/packages.tsv" | while read -r id; do
+	printf '%s\t%s\n' "$(printf '%s:%s' "$seed" "$id" | sha256sum | cut -c1-16)" "$id"
+done | sort | cut -f2 >"$att/order.txt"
+{
+	echo "head $(git -C "$root" rev-parse HEAD)"
+	git -C "$root" status --porcelain | sed 's/^/dirty /'
+	echo "fva $(sha256sum <"$fva" | cut -d' ' -f1)"
+	echo "codex $(codex --version 2>&1 | head -1)"
+	echo "seed $seed"
+	[[ -z $only ]] || echo "only $only"
+	echo "start $(date -u +%FT%TZ)"
+} >&3
+while read -r id; do
+	[[ -z $only || " $only " == *" $id "* ]] || continue
+	IFS=$'\t' read -r _ stratum source spec req < <(awk -F'\t' -v i="$id" '$1 == i' "$here/packages.tsv")
+	a=$att/$id
+	rm -rf "$a"
+	mkdir -p "$a"
+	if [[ $(awk -F'\t' -v i="$id" '$1 == i {print $2}' "$out/prep.tsv") != 0 ]]; then
+		jq -n --arg id "$id" --arg s "$stratum" '{id: $id, stratum: $s, failure: "prep"}' >"$a/meta.json"
+		echo "D102| $id rc=prep"
+		continue
+	fi
+	dir=$root
+	[[ $source == tree ]] || dir=$out/pkgs/$id
+	rel=${spec//.//}
+	saved=$dir/$(dirname -- "$rel")/fva-explain.json
+	[[ ! -e $saved ]] || mv "$saved" "$a/.saved"
+	start=$(date -u +%FT%TZ)
+	t0=$(date +%s)
+	FVA_EXPLAIN_DUMP=$a "$fva" explain "$dir" --spec-module "$spec" --root-module "$spec" \
+		--requirements "$root/$req" --force --json >"$a/cli.json" 2>"$a/stderr.txt"
+	rc=$?
+	secs=$(($(date +%s) - t0))
+	[[ ! -e $saved ]] || mv "$saved" "$a/review.json"
+	[[ ! -e $a/.saved ]] || mv "$a/.saved" "$saved"
+	jq -n --arg id "$id" --arg s "$stratum" --arg start "$start" --argjson secs "$secs" \
+		--argjson rc "$rc" --arg dir "${dir#"$root"}" --arg spec "$spec" --arg req "$req" \
+		'{id: $id, stratum: $s, start: $start, seconds: $secs, rc: $rc, project: $dir,
+		  specModule: $spec, requirements: $req}' >"$a/meta.json"
+	h=$(cd "$a" && find . -maxdepth 1 -type f -printf '%P\n' | sort | xargs -r sha256sum)
+	printf '%s\n' "$h" >"$a/sha256.txt"
+	echo "D102| $id rc=$rc ${secs}s"
+done <"$att/order.txt"
+echo "end $(date -u +%FT%TZ)" >&3

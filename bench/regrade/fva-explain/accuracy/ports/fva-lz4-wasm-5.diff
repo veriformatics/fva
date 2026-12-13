@@ -1,0 +1,12 @@
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -7,7 +7,7 @@
+ open FVA.Wasm FVA.Wasm.Exec
+ 
+ /-- The fresh allocation of the shipped module; callers modify only its memory. -/
+-noncomputable def allocation : Store × ModuleInst := allocModule {} Lifted.module [] [] []
++noncomputable def allocation : Store × ModuleInst := allocModule {} Lifted.module [] [] [] []
+ 
+ /-- Observe exactly n bytes of memory 0, without changing it. -/
+ def bytesAt (s : Store) (p n : Nat) : Option (List UInt8) :=

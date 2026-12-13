@@ -1,0 +1,12 @@
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -7,7 +7,7 @@
+ open FVA.Wasm FVA.Wasm.Exec
+ 
+ /-- Allocation of the actual decoded module, without imports. -/
+-noncomputable def fresh : Store × ModuleInst := allocModule {} Lifted.module [] [] []
++noncomputable def fresh : Store × ModuleInst := allocModule {} Lifted.module [] [] [] []
+ 
+ /-- Thirteen input bytes: ASCII `abcdXabcd1234`. -/
+ def encoderInput : List UInt8 := [97, 98, 99, 100, 88, 97, 98, 99, 100, 49, 50, 51, 52]

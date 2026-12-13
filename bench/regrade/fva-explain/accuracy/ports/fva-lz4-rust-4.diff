@@ -1,0 +1,30 @@
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -13,7 +13,7 @@
+   Lifted.module.exports[2]? = some ⟨"lz4_decompress", .func 7⟩ ∧
+   Lifted.module.funcs[7]? = some Lifted.func7 ∧ Lifted.func7.type = 4 ∧
+   Lifted.module.types[4]? = some
+-    ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩
++    [.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩]
+ 
+ /-- The artifact has a successfully initialized fresh instance under every host semantics. -/
+ @[fva_claim] def artifactInitializes : Prop := Instantiable Lifted.module
+@@ -24,7 +24,7 @@
+ @[fva_claim] def zeroLengthRejected : Prop :=
+   ∀ (H : HostSem) (s : Store) (inst : ModuleInst) (src dst cap : BitVec 32),
+     s.funcs[7]? = some (.wasm
+-      ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩ inst Lifted.func7) →
++      ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩ inst Lifted.func7) →
+     Must H (fun o => o = .returned s [.i32 4294967295])
+       (invokeConfig s 7 [.i32 src, .i32 dst, .i32 0, .i32 cap])
+ 
+@@ -34,7 +34,7 @@
+ @[fva_claim] def emptyBlockDecoded : Prop :=
+   ∀ (H : HostSem) (s : Store) (inst : ModuleInst) (src dst : BitVec 32) (mem : MemInst),
+     s.funcs[7]? = some (.wasm
+-      ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩ inst Lifted.func7) →
++      ⟨[.ofFunc ⟨[.num .i32, .num .i32, .num .i32, .num .i32], [.num .i32]⟩], 0⟩ inst Lifted.func7) →
+     inst.mems = [0] → s.mems[0]? = some mem →
+     src.toNat + 1 ≤ mem.size → mem.byte src.toNat = 0 →
+     Must H (fun o => o = .returned s [.i32 0])

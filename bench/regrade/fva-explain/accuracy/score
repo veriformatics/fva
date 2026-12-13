@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# D102 scorer (protocol.md). Subcommands:
+#   agree A.tsv B.tsv      two label decks (packet, requirement, label, determinate, admissible, …):
+#                          raw agreement, Cohen's kappa + confusion over rows both call determinate
+#   audit GOLD.tsv         the user's audit core: 2 rows per gold class, uniform without replacement
+#                          (order = sha256 of 2102:packet:requirement)
+#   report OUT GOLD.tsv    the arm (OUT/attempts) against the frozen gold → markdown on stdout:
+#                          coverage, confusion, per-class precision + recall + intervals, binary
+#                          matches rates, leave-one-family-out ranges, indeterminate rows
+# GOLD = packet, requirement, label, determinate (yes|no), admissible (|-joined; no rows); packets
+# map to packages by OUT/packet-map.tsv; FVA_ACC_PACKAGES overrides packages.tsv (test-score).
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+pk=${FVA_ACC_PACKAGES:-$here/packages.tsv}
+classes='matches weaker stronger different vacuous missing'
+usage() {
+	echo 'Usage: score agree A.tsv B.tsv | audit GOLD.tsv | report OUT GOLD.tsv' >&2
+	exit 2
+}
+# label decks without header or comment lines, fields 1-5
+deck() { awk -F'\t' -v OFS='\t' '!/^#/ && $1 != "packet" && NF >= 3 {print $1, $2, $3, $4, $5}' "$1"; }
+case ${1-} in
+agree)
+	[[ $# == 3 ]] || usage
+	awk -F'\t' -v cls="$classes" '
+		FNR == NR {a[$1 SUBSEP $2] = $3; da[$1 SUBSEP $2] = $4; next}
+		($1 SUBSEP $2) in a {
+			k = $1 SUBSEP $2; n++
+			if (da[k] != "yes" || $4 != "yes") {ind++; dl[++dis] = $1 "\t" $2 "\t" a[k] "/" da[k] "\t" $3 "/" $4; next}
+			d++; if (a[k] == $3) same++; else dl[++dis] = $1 "\t" $2 "\t" a[k] "\t" $3
+			ma[a[k]]++; mb[$3]++; cm[a[k] SUBSEP $3]++
+		}
+		END {
+			split(cls, c, " ")
+			pe = 0; for (i = 1; i <= 6; i++) pe += (ma[c[i]] / d) * (mb[c[i]] / d)
+			po = same / d
+			printf "rows %d, both determinate %d, raw agreement %d/%d = %.3f, kappa %s, label disputes + indeterminate %d (indeterminate %d)\n", n, d, same, d, po, (pe < 1 ? sprintf("%.3f", (po - pe) / (1 - pe)) : "undefined"), dis, ind
+			printf "| A \\ B |"; for (j = 1; j <= 6; j++) printf " %s |", c[j]; printf "\n|---|"; for (j = 1; j <= 6; j++) printf "---|"; printf "\n"
+			for (i = 1; i <= 6; i++) {printf "| %s |", c[i]; for (j = 1; j <= 6; j++) printf " %d |", cm[c[i] SUBSEP c[j]]; printf "\n"}
+			print "disputes (packet, requirement, A, B; label/determinate where either is indeterminate):"
+			for (i = 1; i <= dis; i++) print dl[i]
+		}' <(deck "$2") <(deck "$3")
+	;;
+audit)
+	[[ $# == 2 ]] || usage
+	deck "$2" | awk -F'\t' '$4 == "yes"' | while IFS=$'\t' read -r p r l _; do
+		printf '%s\t%s\t%s\t%s\n' "$l" "$(printf '2102:%s:%s' "$p" "$r" | sha256sum | cut -c1-16)" "$p" "$r"
+	done | sort -k1,1 -k2,2 | awk -F'\t' -v OFS='\t' '{if (++n[$1] <= 2) print $3, $4, $1}'
+	;;
+report)
+	[[ $# == 3 ]] || usage
+	out=$(cd -- "$2" && pwd)
+	rows=$(mktemp)
+	trap 'rm -f "$rows"' EXIT
+	# id, stratum, family, requirement, gold, determinate, admissible, prediction (a class or a
+	# nonanswer cause)
+	deck "$3" | while IFS=$'\t' read -r p r l det adm; do
+		id=$(awk -F'\t' -v k="$p" '$1 == k {print $2}' "$out/packet-map.tsv")
+		IFS=$'\t' read -r _ stratum _ spec req < <(awk -F'\t' -v i="$id" '$1 == i' "$pk")
+		case $stratum in
+		bench | subject) fam=$(basename "$req" .md) ;;
+		*) fam=$(cut -d. -f3 <<<"$spec") ;;
+		esac
+		[[ $spec == FVATest.Cheats.* ]] && fam=Cheats
+		a=$out/attempts/$id
+		pred=$(jq -r --arg r "$r" 'if (.requirements | type) == "array" then
+			([.requirements[] | select(.id == $r) | .verdict] | first // "absent")
+			elif ((.trustIssues // []) | any(.tag == "build")) then "build" else "error" end' \
+			"$a/cli.json" 2>/dev/null) || pred=error
+		[[ -n $pred ]] || pred=error
+		[[ -z $(jq -r '.failure // empty' "$a/meta.json" 2>/dev/null) ]] || pred=prep
+		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$stratum" "$fam" "$r" "$l" "$det" "${adm:--}" "$pred"
+	done >"$rows"
+	awk -F'\t' -v cls="$classes" -f "$here/report.awk" "$rows"
+	;;
+*) usage ;;
+esac

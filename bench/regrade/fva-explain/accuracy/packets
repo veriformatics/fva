@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# D102: the labelers' blind packets from the stub run (OUT/stub/<id>/pass1.prompt.txt = the claims
+# + comment-stripped source exactly as the model reads them, names neutral) + each package's
+# requirements file whole. Packet ids K01… in sha256(SEED:id) order (FVA_ACC_PACKET_SEED, default
+# 1102); the id map = OUT/packet-map.tsv, outside OUT/packets/ (the labelers' sole input with the
+# rubric). The FVA claim vocabulary (the same in every prompt) = OUT/packets/vocabulary.txt.
+# OUT/packets/rows.tsv = packet, requirement id: the rows to label.
+# --check: every package's claims, source + vocabulary blocks in the arm's pass-1 prompt
+# (OUT/attempts) = the stub's (the packet's) byte for byte; rc 1 names each mismatch (that packet's gold = void) or a
+# packet without an arm prompt.
+set -euo pipefail
+[[ $# == 1 || ($# == 2 && $2 == --check) ]] || {
+	echo 'Usage: bench/regrade/fva-explain/accuracy/packets OUT [--check]' >&2
+	exit 2
+}
+root=$(cd -- "$(dirname -- "$0")/../../../.." && pwd)
+here=$root/bench/regrade/fva-explain/accuracy
+out=$(cd -- "$1" && pwd)
+seed=${FVA_ACC_PACKET_SEED:-1102}
+block() {
+	awk -v l="$1" '$0 ~ "^<<FVA-DATA-[0-9a-f]+ END " l ">>$" {on = 0}
+		on {print} $0 ~ "^<<FVA-DATA-[0-9a-f]+ BEGIN " l ">>$" {on = 1}' "$2"
+}
+vocab() { sed -n '/^=== FVA claim vocabulary (trusted definitions the claims use) ===$/,$p' "$1"; }
+if [[ ${2-} == --check ]]; then
+	bad=0
+	while IFS=$'\t' read -r _ id has; do
+		[[ $has == packet ]] || continue
+		s=$out/stub/$id/pass1.prompt.txt a=$out/attempts/$id/pass1.prompt.txt
+		if [[ ! -f $a ]]; then
+			echo "packets: $id: no arm pass-1 prompt"
+			bad=1
+			continue
+		fi
+		for l in claims source; do
+			cmp -s <(block "$l" "$s") <(block "$l" "$a") || {
+				echo "packets: $id: $l block differs between stub and arm"
+				bad=1
+			}
+		done
+		cmp -s <(vocab "$s") <(vocab "$a") || {
+			echo "packets: $id: vocabulary differs between stub and arm"
+			bad=1
+		}
+	done <"$out/packet-map.tsv"
+	exit "$bad"
+fi
+p=$out/packets
+rm -rf "$p"
+mkdir -p "$p"
+: >"$out/packet-map.tsv"
+printf 'packet\trequirement\n' >"$p/rows.tsv"
+k=0
+while read -r id; do
+	k=$((k + 1))
+	pid=$(printf 'K%02d' "$k")
+	req=$(awk -F'\t' -v i="$id" '$1 == i {print $5}' "$here/packages.tsv")
+	f=$out/stub/$id/pass1.prompt.txt
+	if [[ ! -f $f ]]; then
+		printf '%s\t%s\tnone\n' "$pid" "$id" >>"$out/packet-map.tsv"
+		continue
+	fi
+	printf '%s\t%s\tpacket\n' "$pid" "$id" >>"$out/packet-map.tsv"
+	{
+		printf '# Packet %s\n\n## Requirements file\n\n%s\n' "$pid" '````text'
+		cat "$root/$req"
+		printf '%s\n\n## Claims (elaborated statements)\n\n%s\n' '````' '````lean'
+		block claims "$f"
+		printf '%s\n\n## Specification source (comments removed)\n\n%s\n' '````' '````lean'
+		block source "$f"
+		printf '%s\n' '````'
+	} >"$p/$pid.md"
+	grep '^## ' "$root/$req" | cut -c4- | sed 's/[[:space:]]*$//' |
+		while read -r r; do printf '%s\t%s\n' "$pid" "$r"; done >>"$p/rows.tsv"
+	[[ -f $p/vocabulary.txt ]] ||
+		vocab "$f" >"$p/vocabulary.txt"
+done < <(awk -F'\t' 'NR > 1 {print $1}' "$here/packages.tsv" | while read -r id; do
+	printf '%s\t%s\n' "$(printf '%s:%s' "$seed" "$id" | sha256sum | cut -c1-16)" "$id"
+done | sort | cut -f2)
+echo "packets: $(($(grep -c . "$p/rows.tsv") - 1)) rows, $(grep -c 'packet$' "$out/packet-map.tsv") packets, $(grep -c 'none$' "$out/packet-map.tsv") without one"

@@ -1,0 +1,17 @@
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -8,11 +8,11 @@
+ 
+ /-- The allocation's module instance, including the artifact's exported function addresses. -/
+ noncomputable def initialInst : ModuleInst :=
+-  (allocModule {} Lifted.module [] [.i32 65536] []).2
++  (allocModule {} Lifted.module [] [.i32 65536] [] []).2
+ 
+ /-- The initialized store: the artifact's active data segment is copied to 65536 and dropped. -/
+ noncomputable def initialStore : Store :=
+-  let a := (allocModule {} Lifted.module [] [.i32 65536] []).1
++  let a := (allocModule {} Lifted.module [] [.i32 65536] [] []).1
+   let data := ((Lifted.module.datas[0]?).getD (⟨[], .passive⟩ : Data)).init
+   let emptyMem : MemInst := { pages := 0, max := none, byte := fun _ => 0 }
+   let mem := data.zipIdx.foldl (fun (m : MemInst) (b, i) =>

@@ -1,0 +1,12 @@
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -14,7 +14,7 @@
+ 
+ /-- The artifact's allocation, with its stack-pointer global initialized. -/
+ noncomputable def allocation : Store × ModuleInst :=
+-  allocModule {} Lifted.module [] [.i32 65536] []
++  allocModule {} Lifted.module [] [.i32 65536] [] []
+ 
+ /-- The initialized artifact's code and dropped data segment, with caller-selected memory. -/
+ noncomputable def codeStore (mem : MemInst) : Store :=

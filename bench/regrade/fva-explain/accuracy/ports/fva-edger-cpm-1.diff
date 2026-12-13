@@ -1,0 +1,54 @@
+diff -ru orig/Proofs/Context.lean new/Proofs/Context.lean
+--- orig/Proofs/Context.lean
++++ new/Proofs/Context.lean
+@@ -17,9 +17,9 @@
+ def deallocator : Func := { type := 3, locals := [], body := [] }
+ 
+ /-- Imported function types, in their artifact order. -/
+-noncomputable def importedTypes : List FuncType :=
++noncomputable def importedTypes : List DefType :=
+   Lifted.module.imports.filterMap fun im => match im.desc with
+-    | .func k => Lifted.module.types[k]?
++    | .func k => Lifted.module.defTypes[k]?
+     | _ => none
+ 
+ /-- Imported functions: allocator/free are Wasm shims; all unused functions are hosts. -/
+@@ -29,7 +29,7 @@
+       else if k = 13 then .wasm ft {} deallocator
+       else .host ft k,
+     mems := [{ pages := 4, max := none, byte := fun _ => 0 }],
+-    tables := [{ type := ⟨⟨9, none⟩, .funcref⟩, elem := List.replicate 9 (.null .funcref) }],
++    tables := [{ type := ⟨⟨9, none⟩, .funcref⟩, elem := List.replicate 9 .null }],
+     globals := (List.range 75).map fun k =>
+       { type := ⟨if k = 1 ∨ k = 2 then .const else .var, .num .i32⟩,
+         value := .i32 (if k = 0 then 65536 else 0) } }
+@@ -41,14 +41,15 @@
+     | .func _ => (acc.1 ++ [.func acc.2.1], acc.2.1 + 1, acc.2.2)
+     | .global _ => (acc.1 ++ [.global acc.2.2], acc.2.1, acc.2.2 + 1)
+     | .mem _ => (acc.1 ++ [.mem 0], acc.2.1, acc.2.2)
+-    | .table _ => (acc.1 ++ [.table 0], acc.2.1, acc.2.2)) ([], 0, 0)).1
++    | .table _ => (acc.1 ++ [.table 0], acc.2.1, acc.2.2)
++    | .tag _ => acc) ([], 0, 0)).1
+ 
+ /-- Allocate every defined function of the original module using FVA's allocator.
+ The relevant function uses no module globals/data/tables; this is an allocated calling context,
+ not a claim that instantiation, relocations and constructors were formally verified. -/
+ noncomputable def linked : Store × ModuleInst :=
+   allocModule importsStore Lifted.module importAddresses
+-    (Lifted.module.globals.map fun _ => .i32 0) []
++    (Lifted.module.globals.map fun _ => .i32 0) [] []
+ 
+ /-- Finite positive binary64 value 2^1023. -/
+ def huge : BitVec 64 := 0x7fe0000000000000
+diff -ru orig/Proofs/Spec.lean new/Proofs/Spec.lean
+--- orig/Proofs/Spec.lean
++++ new/Proofs/Spec.lean
+@@ -57,7 +57,7 @@
+     (fun s vs => vs = [] ∧ ∃ mem, s.mems[0]? = some mem ∧
+       mem.read 32840 8 = 0x4120f4471c71c71c) ∧
+   Must (fun _ _ _ _ => False)
+-    (fun | .returned _ vs => vs = [.i32 0] | .trapped _ => False) cutoffComparison ∧
++    (fun | .returned _ vs => vs = [.i32 0] | .trapped _ => False | .thrown _ _ => False) cutoffComparison ∧
+   filterDecision 0 2 20 15 = false
+ 
+ end Proofs
