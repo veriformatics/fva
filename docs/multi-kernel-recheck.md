@@ -53,4 +53,4 @@ User ruling 2026-12-08 (Decisions → Roles): owner = fva, form (a) — a Lean-c
 
 - Package `fvaRecheck/` (Lean core alone; contract `docs/contracts/U38-recheck.md`), released as tag `fvaRecheck-v0.1.0` (record `release/fvaRecheck/release.json`). `fva trust` re-checks through it: its kernels now run sandboxed, at pinned sha256, under address-space caps (the fva column above = the state before it).
 - A3: fvdep's `semver.compare@1.0.0` e2 + fvapi's `policy-exact` export re-checked through the released package under each tool's settings → each tool's own verdict (`release/fvaRecheck/<tool>.actual.json` vs `<tool>.oracle.json`).
-- fvdep + fvapi production migration = their own scopes (`.agent/deferred.md` D130 fvdep, D131 fvapi).
+- fvdep + fvapi production migration = their own scopes (fvdep: `.agent/deferred.md` D130; fvapi: delivered, fvapi 714d10f5).
