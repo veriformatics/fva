@@ -64,6 +64,19 @@ Design = scientist-7 (Q1–Q8), MAIN rulings below.
   The 4 tree subjects' Lifted modules = test-subjects' lift loop; `bench/tasks/make-packages`
   builds the store under `.partial`, renamed at the end (a grep no-match under `pipefail` had
   stopped it half-built).
+- Labeling record (before any arm reply): round 1 (classifier-5–8, both passes at once) voided —
+  the harness's file-change reminders carried each deck's edits into other labelers' contexts
+  (deck files written by MAIN's tools were tracked by every teammate; 3 labelers reported rows of
+  other decks, none read outside its dir). Rerun: decks seeded by shell alone, two waves per half
+  (classifier-9 K01–K25 + 10 K26–K50; decks moved out; then 11 + 12), each calibrated 7/7 first;
+  transcript scan: 0 paths outside each deck, 0 file-change notices. Agreement on rows both passes
+  called determinate: 35/35 + 37/37, κ 1.000 each (one model lane ⇒ correlated passes: a ceiling,
+  no validation); referee consultant-40 on the 52 rows either pass left indeterminate or split
+  (one primary-label split, K07 R1–R2): 10 determinate, 42 indeterminate (40 external
+  specification, 2 unbound function addresses). Gold (`gold.tsv`, decks `labels/`) = 124 rows,
+  42 indeterminate: different 42, weaker 26, missing 21, stronger 18, matches 10, vacuous 7.
+  Labelers flagged `FVA.Cert.Accepted` absent from the vocabulary the model + packets show
+  (certificate claims) and the bare-`True` boundary (K50 R1: missing vs vacuous).
 - Committed arm archive = `stub/` (the packets' source bytes), `attempts/`, `packets/`,
   `packet-map.tsv` (public once the gold freezes), `prep.tsv`, redacted; a rerun unpacks `stub/`
   (`.claude/rules/fva-explain.md`). `packets --check` compares the claims, source and vocabulary
