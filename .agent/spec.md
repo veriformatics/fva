@@ -114,13 +114,14 @@ FVA also uses fvapi, our formal verification API, when the private fvapi library
 
 ## Tasks
 
-- [ ] standup: spec + .gitignore for the prototype scope
-- [ ] agent: fva-doctor + MCP server + skill + demo client (D6)
-- [ ] fixtures: real `fva trust --json` + `fva-explain.json` per example (Toy, Mem, a cheat) from vflab → `prototype/review/fixtures/`
-- [ ] review: ledger + attest (D25), catalog (D26), controlled-language rendering (D24) in `fva-review`
-- [ ] desk: variant fan-out (≥10 conventional + ≥5 unconventional) + operator contact sheet → finalists (D27)
-- [ ] D24 Lean probe: controlled-language claims elaborating to the Toy claims (`Iff.rfl`) on vflab
-- [ ] close: navigator + review lenses, deferred rows, `Phase: ITERATE`
+- [x] 46c5e53a standup: spec + .gitignore for the prototype scope
+- [x] f9fa33f8 agent: fva-doctor + MCP server + skill + demo client (D6)
+- [x] eab92a02 fixtures: real `fva trust --json` (7 examples, 4 cheats) + `fva-explain.json` → `prototype/review/fixtures/`
+- [x] 8644e966 review: ledger + attest (D25), catalog (D26), controlled-language rendering (D24) in `fva-review`
+- [x] 61e62459 desk: 15 variants + contact sheets (D27); finalists v02, v07, v08, v12, v13, v14
+- [x] eab92a02 D24 Lean probe: CL sentences elaborate to the Toy claims (`Iff.rfl`) on vflab
+- [ ] e2e: MCP-only agent session verifies abs_diff (`prototype/agent/e2e/run`, D147)
+- [ ] close: fast gate on vflab, CL probe rerun after wrap, janitor pass, `Phase: ITERATE`
 - See `.agent/deferred.md` for the deferral queue.
 
 ## Phase
