@@ -61,3 +61,8 @@ release/fvaRecheck/*.export
 # U31: the Java subject r1.wasm (fetched; built by FVATest/Subjects/JavaReverse/build at S6) + its lift
 FVATest/Subjects/JavaReverse/r1.wasm
 FVATest/Subjects/JavaReverse/Lifted.lean
+
+# PROTOTYPE — Agent packaging + review: uv envs, generated pages, copied fva binary
+prototype/**/.venv/
+prototype/**/out/
+prototype/**/.bin/
