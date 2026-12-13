@@ -1,0 +1,79 @@
+:root{color-scheme:light;--paper:#f5f7f8;--graphite:#1e2d38;--slate:#435968;--steel:#748a99;--blue:#16466c;--oxide:#862f26}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--graphite);font:15px/1.55 "DejaVu Sans Mono","Courier New","Liberation Mono",monospace}
+main{max-width:1120px;margin:auto;padding:32px clamp(16px,4vw,46px) 42px}
+p,h1,h2,h3,pre{margin:0;overflow-wrap:anywhere}
+p{max-width:68ch}
+h1{font-size:clamp(21px,3vw,26px);line-height:1.23;margin-block:9px 13px}
+h2{font-size:22px;line-height:1.25;margin-bottom:6px}
+h3{font-size:15px;margin-bottom:4px}
+.brand,.muted,.kernels,.recorded,.queue p{color:var(--slate)}
+.brand,.state,.facts,.kernels,button,summary,.queue{font-size:14px}
+.state{font-weight:bold;color:var(--blue)}
+.state-reason{margin-bottom:11px}
+.separator{color:var(--slate);padding-inline:4px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 24px}
+.kernels{margin-top:4px;max-width:76ch}
+.warnings{color:var(--oxide)}
+.project details{margin-top:10px}
+.commands{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:4px 10px;padding:9px;margin-top:18px;background:var(--graphite);color:var(--paper)}
+button,textarea{font-family:inherit;color:inherit}
+button{background:transparent;border:1px solid var(--steel);padding:6px 10px;line-height:1.35;min-height:36px;cursor:pointer}
+button:disabled{cursor:not-allowed;color:var(--slate);border-style:dashed}
+.commands button{border-color:transparent;text-align:left}
+.commands button:disabled{color:var(--paper);opacity:.65}
+kbd{display:inline-block;border:1px solid currentColor;padding:0 5px;margin-right:2px;font-size:13px}
+button[aria-pressed=true]{background:var(--blue);color:var(--paper);border-color:var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.commands :focus-visible{outline-color:var(--paper);outline-offset:0}
+.workspace{display:grid;grid-template-columns:minmax(195px,1fr) minmax(0,3.3fr);border-bottom:1px solid var(--steel)}
+.queue{border-right:1px solid var(--steel);padding:21px 15px 18px 0}
+.queue h2{font-size:16px;margin:0}
+.queue ol{list-style:none;margin:10px 0 13px;padding:0;border-top:1px solid var(--steel)}
+.queue li{border-bottom:1px solid var(--steel)}
+.queue button{display:grid;width:100%;grid-template-columns:1ch auto;align-items:baseline;gap:0 8px;text-align:left;padding:7px 4px;border:0;overflow-wrap:anywhere}
+.queue button[aria-current=true]{background:var(--blue);color:var(--paper)}
+.cursor{grid-row:span 2}
+.cursor::before{content:' '}
+[aria-current=true] .cursor::before{content:'›'}
+.marker{grid-column:2;font-size:12px}
+.key-toggle{display:flex;align-items:center;gap:4px;margin-top:8px}
+.key-toggle input{accent-color:var(--blue)}
+.worksheet{min-width:0;padding:20px 0 22px clamp(16px,3vw,34px)}
+.claim-header{margin-bottom:18px}
+.claim-header h2{scroll-margin-top:65px}
+.identity,.recorded{font-size:13px}
+.meaning{font-size:16px;margin-bottom:14px}
+.explanation{margin-block:12px 0}
+.evidence{margin-block:14px}
+.evidence details{border-top:1px solid var(--steel)}
+summary{cursor:pointer;color:var(--blue);width:fit-content;max-width:100%;padding:5px 0}
+.detail{padding:4px 0 10px}
+.detail p + p{margin-top:6px}
+pre{white-space:pre-wrap;background:var(--graphite);color:var(--paper);padding:10px}
+.table{max-width:100%;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--steel);overflow-wrap:anywhere}
+td{vertical-align:top}
+.decide{border-top:1px solid var(--steel);padding-top:13px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-block:7px 9px}
+textarea{display:block;width:100%;min-width:0;margin-top:4px;resize:vertical;padding:7px;border:1px solid var(--steel);background:var(--paper);font-size:14px}
+textarea::placeholder{color:var(--slate);opacity:1}
+dialog{width:min(650px,calc(100% - 32px));max-height:calc(100% - 32px);padding:18px;background:var(--paper);color:var(--graphite);border:2px solid var(--blue)}
+dialog::backdrop{background:rgb(30 45 56 / 72%)}
+#receipt-count{margin-block:8px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:680px){
+ main{padding-top:16px}
+ .commands{position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:5px}
+ .commands button{padding:4px 2px;font-size:13px;white-space:nowrap}
+ .workspace{display:block}
+ .queue{border-right:0;padding:13px 0 0}
+ .queue ol{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--steel);margin:8px 0}
+ .queue li{min-width:33%;flex:1;border:0}
+ .queue button{min-height:44px}
+ .key-help,.key-toggle{font-size:12px}
+ .worksheet{padding:18px 0 16px}
+ .claim-header h2{scroll-margin-top:12px}
+}

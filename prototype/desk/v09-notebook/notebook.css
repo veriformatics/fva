@@ -1,0 +1,56 @@
+/* Flat leaves on a ruled workbench. The cover is the sole filled blue block. */
+:root{--blue:#193f60;--paper:#fff;--bench:#e8f0f5;--ink:#142d40;--muted:#436179;--red:#862d43;color:var(--ink);background:var(--bench);font:16px/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:60rem;margin:2rem auto 4rem;padding:0 1rem;overflow-wrap:anywhere}
+p,h1,h2,dl,dd{margin:0}
+p{max-width:66ch}
+.cover{background:var(--blue);color:var(--paper);padding:1.65rem 2rem 1.8rem;border-inline-start:.65rem double var(--bench)}
+.cover p:first-child{font-size:.875rem}
+h1{font-size:clamp(2rem,5vw,2.75rem);font-weight:720;line-height:1.15;margin:.25rem 0 .55rem}
+h2{font-size:1.5rem;line-height:1.2}
+.overview,.entry,.export{background:var(--paper);border:1px solid var(--muted);border-top:0}
+.overview,.export{padding:1.2rem 2rem}
+.overview{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1.8rem}
+.overview>p,.overview>ul{grid-column:1/-1}
+.stamp{border:2px solid currentColor;display:inline-block;padding:.14rem .5rem;margin-bottom:.45rem;font-weight:750;font-size:.9rem}
+.fail,.warning,.rejected,.stale{color:var(--red)}
+.overview dl{font-size:.875rem}
+.overview dl>div{display:grid;grid-template-columns:7.4rem minmax(0,1fr);gap:.4rem}
+dt,.secondary{color:var(--muted)}
+.secondary{font-size:.875rem}
+#pending{font-size:.875rem;font-weight:680}
+.entry{margin-top:1rem;border-top:1px solid var(--muted)}
+.entry-head{display:grid;grid-template-columns:2.55rem minmax(0,1fr) auto;gap:.6rem;align-items:start;padding:1rem 2rem .85rem 1rem;background:var(--bench);border-bottom:1px solid var(--muted)}
+.index{font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums;border-right:1px solid var(--muted);padding:.15rem .5rem .15rem 0;text-align:center}
+.review{font-size:.875rem;font-weight:650;border-bottom:1px solid currentColor}
+.entry-body{padding:.9rem 2rem 1.25rem 4.15rem;display:grid;gap:.85rem}
+.sentence p{font-weight:640}
+.interpretation{padding-left:.75rem;border-left:2px solid var(--muted)}
+table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}
+th:first-child{width:30%}
+th:nth-child(2),th:nth-child(3){width:23%}
+.value{display:inline-block;max-width:100%;vertical-align:top}
+caption{text-align:left;font-weight:670;margin-bottom:.2rem}
+th,td{text-align:left;padding:.26rem .45rem;vertical-align:top;border-bottom:1px solid var(--muted)}
+th{background:var(--bench)}
+summary{cursor:pointer;width:fit-content;font-weight:650}
+pre{margin:.35rem 0 0;padding:.65rem;background:var(--bench);white-space:pre-wrap;overflow-wrap:anywhere}
+.prior{border-inline-start:2px solid var(--muted);padding-left:.7rem}
+.prior p+p{margin-top:.2rem}
+fieldset{margin:0;padding:.55rem .65rem .65rem;min-inline-size:0;border:1px solid var(--muted)}
+legend{font-weight:680;padding:0 .3rem}
+.decide{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.35rem}
+.decide label{display:flex;gap:.35rem;align-items:center;border:1px solid var(--muted);padding:.36rem .55rem;cursor:pointer}
+.decide label:has(:disabled){cursor:not-allowed;background:var(--bench)}
+input{margin:0;accent-color:var(--blue)}
+.note{font-size:.875rem}
+textarea{display:block;width:100%;padding:.45rem;color:var(--ink);background:var(--paper);border:1px solid var(--muted);font:inherit;resize:vertical}
+button{font:inherit;font-weight:690;color:var(--blue);background:var(--paper);border:1px solid var(--blue);padding:.4rem .7rem;cursor:pointer}
+button:disabled{color:var(--muted);background:var(--bench);cursor:not-allowed}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.export{margin-top:1rem;border-top:1px solid var(--muted)}
+.export>*+*{margin-top:.5rem}
+#receipt-box button{margin-top:.5rem}
+#export-message:empty{margin:0}
+@media(max-width:38rem){main{margin:.5rem auto 2rem;padding:0 .5rem}.cover,.overview,.export{padding:1rem}.overview{grid-template-columns:minmax(0,1fr);gap:.55rem}.entry-head{grid-template-columns:2rem minmax(0,1fr) auto;padding:.75rem .75rem .65rem .5rem}.entry-body{padding:.75rem;gap:.75rem}table{font-size:.75rem}th,td{padding:.25rem .2rem}}

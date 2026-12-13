@@ -1,0 +1,60 @@
+* { box-sizing:border-box }
+:root { color-scheme:light; --bond:#f4f7fc; --sheet:#fff; --ink:#192741; --carbon:#435471; --rule:#7e8fab; --pen:#254eb4 }
+body { margin:0; background:var(--bond); color:var(--ink); font:1rem/1.55 system-ui,sans-serif; overflow-wrap:anywhere }
+main { max-width:61rem; margin:2rem auto; background:var(--sheet); border:1px solid var(--rule) }
+.cover { background:var(--ink); color:var(--sheet); padding:1.65rem clamp(1.05rem,5vw,3.5rem) 2.35rem }
+.cover-id { display:flex; align-items:center; gap:.8rem; font-size:.88rem }
+.cover-id span:first-child { border:1px solid var(--sheet); padding:.14rem .44rem; font-weight:750 }
+h1,h2,h3 { font-family:Georgia,serif; line-height:1.08; font-weight:normal; margin:0 }
+h1 { font-size:clamp(2rem,5vw,3rem); margin-top:1rem; max-width:24ch }
+h2 { font-size:1.85rem }
+h3 { font-size:1.55rem }
+p { margin:.5rem 0; max-width:68ch }
+section { margin:0 clamp(1.05rem,5vw,3.5rem) }
+.docket { padding:1.3rem 0 1.9rem }
+.facts { display:grid; grid-template-columns:.7fr 1.45fr 1fr; gap:.7rem 1rem; margin:0 0 .75rem }
+dt,.meta,.proof,.role,.prior,fieldset,.tally { color:var(--carbon); font-size:.9rem }
+dd { margin:0; font-weight:730 }
+.notice { border-inline-start:3px solid var(--rule); padding-inline-start:.65rem }
+details { margin:.45rem 0 }
+summary { color:var(--pen); cursor:pointer; padding:.23rem 0; font-size:.92rem; width:fit-content; max-width:100% }
+.detail { border-inline-start:2px solid var(--rule); padding-inline-start:.85rem; margin:.35rem 0 .6rem }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.875rem; background:var(--bond); padding:.65rem }
+.instructions { margin-bottom:1.15rem }
+.clause { display:grid; grid-template-columns:auto minmax(0,1fr); gap:1.1rem; padding:1.25rem 0 1.45rem; border-top:1px solid var(--rule) }
+.folio { font:1rem/1.55 Georgia,serif; color:var(--pen); font-variant-numeric:lining-nums tabular-nums }
+.clause-head { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem 1rem; flex-wrap:wrap }
+.role { margin:.8rem 0 .12rem }
+.wording { margin-top:0; font-size:1.05rem }
+.tablewrap { overflow:auto; max-width:100% }
+table { border-collapse:collapse; font-size:.88rem; width:100%; overflow-wrap:normal }
+th,td { text-align:left; border-bottom:1px solid var(--rule); padding:.32rem .5rem; vertical-align:top }
+fieldset { min-width:0; border:0; padding:0; margin:1rem 0 0; border-top:1px solid var(--rule) }
+legend { padding:0 .45rem 0 0; font-weight:650 }
+.mark { display:grid; grid-template-columns:minmax(0,.75fr) minmax(0,1fr); gap:1rem; padding-top:.42rem }
+.prior { margin:0; white-space:pre-line }
+.signing label { display:block }
+textarea { display:block; font:inherit; color:var(--ink); padding:.45rem .5rem; width:100%; min-height:2.5rem; resize:vertical; border:1px solid var(--rule); border-radius:0; background:var(--sheet) }
+.stamps,.execution-line { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap }
+.stamps { margin-top:.6rem }
+button { font:inherit; font-weight:650; color:var(--pen); background:var(--sheet); border:1px solid currentColor; padding:.5rem .85rem; cursor:pointer; min-height:2.75rem }
+button:disabled { color:var(--carbon); background:var(--bond); cursor:default }
+button[aria-pressed=true] { color:var(--sheet); background:var(--pen); border-color:var(--pen) }
+[data-mark=reject] h3 { text-decoration:line-through; text-decoration-color:var(--pen) }
+.mark-state { color:var(--ink); font-weight:650 }
+.execution { border-top:3px double var(--rule); padding:1.25rem 0 2rem }
+.execution-line { justify-content:space-between; margin-top:.8rem }
+.export:enabled { background:var(--pen); border-color:var(--pen); color:var(--sheet) }
+#receipt { margin-top:.8rem }
+#copy { margin:.5rem .65rem 0 0 }
+:focus-visible { outline:3px solid var(--pen); outline-offset:3px }
+.sr { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+@media (max-width:44rem) { main { margin:.75rem; } }
+@media (max-width:33rem) {
+  main { margin:0; border:0 }
+  .cover { padding-top:1.15rem; padding-bottom:1.5rem }
+  .facts { grid-template-columns:auto 1fr }
+  .facts div:last-child { grid-column:1/-1 }
+  .clause { row-gap:.15rem; grid-template-columns:minmax(0,1fr) }
+  .mark { grid-template-columns:minmax(0,1fr); gap:.5rem }
+}
