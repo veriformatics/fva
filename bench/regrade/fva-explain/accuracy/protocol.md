@@ -77,7 +77,13 @@ Design = scientist-7 (Q1–Q8), MAIN rulings below.
   42 indeterminate: different 42, weaker 26, missing 21, stronger 18, matches 10, vacuous 7.
   Labelers flagged `FVA.Cert.Accepted` absent from the vocabulary the model + packets show
   (certificate claims) and the bare-`True` boundary (K50 R1: missing vs vacuous).
-- Committed arm archive = `stub/` (the packets' source bytes), `attempts/`, `packets/`,
-  `packet-map.tsv` (public once the gold freezes), `prep.tsv`, redacted; a rerun unpacks `stub/`
-  (`.claude/rules/fva-explain.md`). `packets --check` compares the claims, source and vocabulary
-  blocks.
+- Committed arm archive = `arm-<n>.tar.xz` (run 1: `arm-1.tar.xz`) = `stub/` (the packets' source
+  bytes), `attempts/`, `packets/`, `packet-map.tsv` (public once the gold freezes), `prep.tsv`,
+  redacted (each `sha256.txt` over the redacted bytes, the run's own = `sha256.orig.txt`); a rerun
+  unpacks `stub/` (`.claude/rules/fva-explain.md`). `packets --check` compares the claims, source
+  and vocabulary blocks.
+- Post-run note (2026-12-13, after the arm): the Arm bullet counts an `incomplete` reply as a
+  nonanswer, but the frozen scorer counted the pass-2 verdicts of the 3 packages whose pass 1 left
+  every claim `incomplete` (9 rows). The report keeps the scorer's reading as primary, with the
+  protocol's rule (those rows nonanswers, denominators kept) + an intact-only line beside it
+  (`accuracy.md` run 1, finding 1).

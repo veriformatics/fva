@@ -6,7 +6,9 @@
 #                          (order = sha256 of 2102:packet:requirement)
 #   report OUT GOLD.tsv    the arm (OUT/attempts) against the frozen gold → markdown on stdout:
 #                          coverage, confusion, per-class precision + recall + intervals, binary
-#                          matches rates, leave-one-family-out ranges, indeterminate rows
+#                          matches rates, per-family counts, bench packages untouched vs
+#                          ported (ports/), degraded reviews (pass 1 left claims incomplete) +
+#                          intact-only sensitivity, leave-one-family-out ranges, indeterminate rows
 # GOLD = packet, requirement, label, determinate (yes|no), admissible (|-joined; no rows); packets
 # map to packages by OUT/packet-map.tsv; FVA_ACC_PACKAGES overrides packages.tsv (test-score).
 set -euo pipefail
@@ -53,7 +55,8 @@ report)
 	rows=$(mktemp)
 	trap 'rm -f "$rows"' EXIT
 	# id, stratum, family, requirement, gold, determinate, admissible, prediction (a class or a
-	# nonanswer cause)
+	# nonanswer cause), port (bench: untouched | ported; else -), review (intact | degraded: pass 1
+	# left a claim incomplete, the requirement verdict still issued)
 	deck "$3" | while IFS=$'\t' read -r p r l det adm; do
 		id=$(awk -F'\t' -v k="$p" '$1 == k {print $2}' "$out/packet-map.tsv")
 		IFS=$'\t' read -r _ stratum _ spec req < <(awk -F'\t' -v i="$id" '$1 == i' "$pk")
@@ -69,7 +72,14 @@ report)
 			"$a/cli.json" 2>/dev/null) || pred=error
 		[[ -n $pred ]] || pred=error
 		[[ -z $(jq -r '.failure // empty' "$a/meta.json" 2>/dev/null) ]] || pred=prep
-		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$stratum" "$fam" "$r" "$l" "$det" "${adm:--}" "$pred"
+		port=-
+		if [[ $stratum == bench ]]; then
+			port=untouched
+			[[ ! -e $here/ports/fva-$id.diff ]] || port=ported
+		fi
+		review=intact
+		[[ $(jq '[.claims[]? | select(.verdict == "incomplete")] | length' "$a/cli.json" 2>/dev/null) == [1-9]* ]] && review=degraded
+		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$stratum" "$fam" "$r" "$l" "$det" "${adm:--}" "$pred" "$port" "$review"
 	done >"$rows"
 	awk -F'\t' -v cls="$classes" -f "$here/report.awk" "$rows"
 	;;

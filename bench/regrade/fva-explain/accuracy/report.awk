@@ -1,5 +1,5 @@
 # D102 report over score's joined rows (id, stratum, family, requirement, gold, determinate,
-# admissible, prediction). Intervals = protocol.md (scientist-7 Q2): block = package.
+# admissible, prediction, port, review). Intervals = protocol.md (scientist-7 Q2): block = package.
 function kl(x, u, r) {
 	r = 0
 	if (x > 0) r += x * log(x / u)
@@ -34,7 +34,7 @@ function point(c, skip, i, t, g, q) {
 }
 BEGIN { split(cls, C, " "); for (k = 1; k <= 6; k++) isclass[C[k]] = 1 }
 {
-	n++; id[n] = $1; str[n] = $2; fam[n] = $3; req[n] = $4; gold[n] = $5; det[n] = $6; adm[n] = $7; pred[n] = $8
+	n++; id[n] = $1; str[n] = $2; fam[n] = $3; req[n] = $4; gold[n] = $5; det[n] = $6; adm[n] = $7; pred[n] = $8; prt[n] = $9; rv[n] = $10
 	fams[$3] = 1; strata[$2] = 1
 }
 END {
@@ -49,6 +49,11 @@ END {
 		for (k in cz) cs = cs (cs ? ", " : "") k ": " cz[k]
 		printf "| %s | %d | %d | %s |\n", S[s], r, a, (cs ? cs : "none")
 	}
+	dr = 0; delete dpk
+	for (i = 1; i <= n; i++) if (rv[i] == "degraded") { dr++; dpk[id[i]] = 1 }
+	dp = 0; for (j in dpk) dp++
+	print ""
+	printf "Degraded reviews (pass 1 left claims incomplete; requirement verdicts issued + scored): %d packages, %d rows\n", dp, dr
 	print ""
 	print "## Confusion (determinate gold rows; columns = delivered label or nonanswer)"
 	print ""
@@ -103,6 +108,56 @@ END {
 	for (s = 1; s <= 4; s++) {
 		printf "| %s |", S[s]
 		for (k = 1; k <= 6; k++) { t = q = g = 0; for (i = 1; i <= n; i++) if (det[i] == "yes" && str[i] == S[s]) { if (gold[i] == C[k]) { g++; if (pred[i] == C[k]) t++ } if (pred[i] == C[k]) q++ } printf " %d/%d/%d |", t, q, g }
+		print ""
+	}
+	print ""
+	print "## Per family (bench + subject: requirement file; others: example; cheats pooled)"
+	print ""
+	print "| family | rows | determinate | exact | admissible (indeterminate) |"
+	print "|---|---|---|---|---|"
+	nf = 0; for (f in fams) FL[++nf] = f
+	for (a = 1; a <= nf; a++) for (b = a + 1; b <= nf; b++) if (FL[b] < FL[a]) { x = FL[a]; FL[a] = FL[b]; FL[b] = x }
+	for (a = 1; a <= nf; a++) {
+		r = d = e = ia = ii = 0
+		for (i = 1; i <= n; i++) if (fam[i] == FL[a]) {
+			r++
+			if (det[i] == "yes") { d++; if (pred[i] == gold[i]) e++ }
+			else { ii++; if (index("|" adm[i] "|", "|" pred[i] "|") > 0) ia++ }
+		}
+		printf "| %s | %d | %d | %d | %d/%d |\n", FL[a], r, d, e, ia, ii
+	}
+	print ""
+	print "## Degraded reviews (sensitivity; the tables above count their issued verdicts)"
+	print ""
+	d = e = ia = ii = d2 = e2 = ia2 = ii2 = 0
+	for (i = 1; i <= n; i++) {
+		lit = (rv[i] == "degraded") ? "nonanswer" : pred[i]
+		if (det[i] == "yes") {
+			d++; if (lit == gold[i]) e++
+			if (rv[i] != "degraded") { d2++; if (pred[i] == gold[i]) e2++ }
+		} else {
+			ii++; if (index("|" adm[i] "|", "|" lit "|") > 0) ia++
+			if (rv[i] != "degraded") { ii2++; if (index("|" adm[i] "|", "|" pred[i] "|") > 0) ia2++ }
+		}
+	}
+	printf "- the protocol's rule (degraded rows = nonanswers, denominators kept): exact on determinate rows %d/%d; admissible on indeterminate rows %d/%d\n", e, d, ia, ii
+	printf "- intact packages only (degraded packages dropped): exact on determinate rows %d/%d; admissible on indeterminate rows %d/%d\n", e2, d2, ia2, ii2
+	print ""
+	printf "| degraded rows as nonanswers |"; for (k = 1; k <= 6; k++) printf " %s TP/predicted/gold |", C[k]; print ""
+	printf "|---|"; for (k = 1; k <= 6; k++) printf "---|"; print ""
+	printf "| all strata |"
+	for (k = 1; k <= 6; k++) { t = q = g = 0; for (i = 1; i <= n; i++) if (det[i] == "yes") { lit = (rv[i] == "degraded") ? "nonanswer" : pred[i]; if (gold[i] == C[k]) { g++; if (lit == C[k]) t++ } if (lit == C[k]) q++ } printf " %d/%d/%d |", t, q, g }
+	print ""
+	print ""
+	print "## Bench packages untouched vs ported (`ports/`): rows, nonanswers, TP / predicted / gold per class (determinate gold)"
+	print ""
+	printf "| bench packages | rows | nonanswers |"; for (k = 1; k <= 6; k++) printf " %s |", C[k]; print ""
+	printf "|---|---|---|"; for (k = 1; k <= 6; k++) printf "---|"; print ""
+	split("untouched ported", PT, " ")
+	for (s = 1; s <= 2; s++) {
+		r = na = 0; for (i = 1; i <= n; i++) if (prt[i] == PT[s]) { r++; if (!isc(pred[i])) na++ }
+		printf "| %s | %d | %d |", PT[s], r, na
+		for (k = 1; k <= 6; k++) { t = q = g = 0; for (i = 1; i <= n; i++) if (det[i] == "yes" && prt[i] == PT[s]) { if (gold[i] == C[k]) { g++; if (pred[i] == C[k]) t++ } if (pred[i] == C[k]) q++ } printf " %d/%d/%d |", t, q, g }
 		print ""
 	}
 	print ""
