@@ -91,9 +91,10 @@ jobs:
     strategy:
       fail-fast: false
       # D98: the account runs 20 jobs at once; shards taking all 20 queued a gate run behind them for
-      # hours (gate-fix-2: ≈ 30 min). 12 leaves 8 = gate.yml's build job, then 8 of its 14 groups at
-      # once, the rest in the slots short groups free (critical path unchanged: accept ≈ 23 min)
-      max-parallel: 12
+      # hours (gate-fix-2: ≈ 30 min). 12 left a gate run beside a sweep waiting up to 20 min per job
+      # (ci/d87: wall 1,940 s vs ≈ 1,500 s); 8 leaves 12 = gate.yml's build job, then 12 of its 14
+      # groups at once (user ruling: sweeps ≈ 1.5× longer)
+      max-parallel: 8
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.indices) }}
     steps:
