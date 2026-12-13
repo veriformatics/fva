@@ -19,14 +19,14 @@ out=$(rv attest verify "$t/att.json" --allowed-signers "$t/allowed" --identity r
 row "verify, verifier's signer list" $rc "$(jq -r 'if .valid then "VALID (\(.signer))" else .error end' <<<"$out")"
 cp "$t/att.json" "$t/tampered.json"; cp "$t/att.json.sig" "$t/tampered.json.sig"
 sed -i 's/"accept"/"reject"/' "$t/tampered.json"
-out=$(rv attest verify "$t/tampered.json" --allowed-signers "$t/allowed" --identity reviewer@example.org); rc=$?
+out=$(rv attest verify "$t/tampered.json" --allowed-signers "$t/allowed" --identity reviewer@example.org --bundle $fx/toy-verified.json); rc=$?
 row "tampered statement" $rc "$(jq -r .error <<<"$out" | cut -c1-70)"
 rv attest sign $fx/toy-verified.json --key "$t/other" --out "$t/foreign.json" >/dev/null
-out=$(rv attest verify "$t/foreign.json" --allowed-signers "$t/allowed" --identity reviewer@example.org); rc=$?
+out=$(rv attest verify "$t/foreign.json" --allowed-signers "$t/allowed" --identity reviewer@example.org --bundle $fx/toy-verified.json); rc=$?
 row "foreign key" $rc "$(jq -r .error <<<"$out" | cut -c1-70)"
 out=$(rv attest verify "$t/att.json" --allowed-signers "$t/allowed" --identity reviewer@example.org --bundle $fx/toy-edited.json); rc=$?
 row "edited spec since signing (stale snapshot)" $rc "$(jq -r .error <<<"$out" | cut -c1-70)"
 cp "$t/allowed" FVATest/Examples/Toy/allowed_signers
-out=$(rv attest verify "$t/att.json" --allowed-signers FVATest/Examples/Toy/allowed_signers --identity reviewer@example.org --project FVATest/Examples/Toy); rc=$?
+out=$(rv attest verify "$t/att.json" --allowed-signers FVATest/Examples/Toy/allowed_signers --identity reviewer@example.org --bundle $fx/toy-verified.json --project FVATest/Examples/Toy); rc=$?
 rm -f FVATest/Examples/Toy/allowed_signers
 row "project-supplied signer list" $rc "$(jq -r .error <<<"$out" | cut -c1-70)"

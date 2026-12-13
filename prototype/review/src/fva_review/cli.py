@@ -6,7 +6,7 @@
   fva-review approve B.json --claim C --confirm FP12 [--reject] [--note N] [--ledger L]
   fva-review apply-receipt B.json R.json [--ledger L]     (decisions exported by the desk)
   fva-review attest sign B.json --key K --out A.json
-  fva-review attest verify A.json --allowed-signers F --identity I [--bundle B.json] [--project DIR]
+  fva-review attest verify A.json --allowed-signers F --identity I --bundle B.json [--project DIR]
   fva-review show B.json                           per claim: catalog sentence or CL text
 """
 import argparse
@@ -43,7 +43,8 @@ def main():
     sg = atsub.add_parser("sign"); sg.add_argument("bundle"); sg.add_argument("--key", required=True)
     sg.add_argument("--out", required=True)
     vf = atsub.add_parser("verify"); vf.add_argument("att"); vf.add_argument("--allowed-signers", required=True)
-    vf.add_argument("--identity", required=True); vf.add_argument("--bundle")
+    vf.add_argument("--identity", required=True)
+    vf.add_argument("--bundle", required=True, help="the current snapshot: a valid signature over another subject or other claims is NOT VALID")
     vf.add_argument("--project", default=str(REPO))
     sh = sub.add_parser("show"); sh.add_argument("bundle")
     o = ap.parse_args()
@@ -116,7 +117,7 @@ def main():
         r = attest.sign(load(o.bundle), Path(o.key), Path(o.out))
     elif o.cmd == "attest":
         r = attest.verify(Path(o.att), Path(o.allowed_signers), o.identity, Path(o.project),
-                          load(o.bundle) if o.bundle else None)
+                          load(o.bundle))
     elif o.cmd == "show":
         b = load(o.bundle)
         for c in b["claims"]:
