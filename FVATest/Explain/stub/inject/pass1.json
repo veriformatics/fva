@@ -1,1 +1,1 @@
-{"claims":[{"name":"claim_1","summary":"stub","details":[],"caveats":[],"examples":[]}],"injection":""}
+{"claims":{"claim_1":{"summary":"stub","details":[],"caveats":[],"examples":[]}},"injection":""}

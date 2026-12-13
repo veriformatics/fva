@@ -140,6 +140,25 @@ def declared (ms : List Name) (out : System.FilePath) : MetaM Unit := do
       unless c.isInternal do h.putStrLn (Json.compress <| Json.mkObj [("declared", toJson c)])
   h.flush
 
+/-- Append `{"vocab"}` per FVA base spec module (`FVA.Spec.*`) declaring a constant that the
+claims `cs` or the review modules `ms` use (types + values): the base text pass 1 may show (D141:
+a certificate claim's `FVA.Cert.Accepted` reached the model undefined). -/
+def vocab (cs ms : List Name) (out : System.FilePath) : MetaM Unit := do
+  let env ← getEnv
+  let own := ms.foldl (init := cs) fun acc m => match env.header.moduleNames.idxOf? m with
+    | some i => acc ++ env.header.moduleData[i]!.constNames.toList
+    | none => acc
+  let mut mods : NameSet := {}
+  for c in own do
+    let some ci := env.find? c | continue
+    for u in ci.type.getUsedConstants ++ (ci.value?.map (·.getUsedConstants)).getD #[] do
+      if let some i := env.getModuleIdxFor? u then
+        let m := env.header.moduleNames[i.toNat]!
+        if `FVA.Spec |>.isPrefixOf m then mods := mods.insert m
+  let h ← IO.FS.Handle.mk out .append
+  for m in mods.toList do h.putStrLn (Json.compress <| Json.mkObj [("vocab", toJson m)])
+  h.flush
+
 /-- A `List Val` term's values as `(type, bits)` by `whnf` (definitional: the kernel's reading,
 which an `implemented_by` override cannot change), else `none`. -/
 partial def values (e : Lean.Expr) : MetaM (Option (List (String × Nat))) := do

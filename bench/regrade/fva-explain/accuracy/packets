@@ -3,7 +3,8 @@
 # + comment-stripped source exactly as the model reads them, names neutral) + each package's
 # requirements file whole. Packet ids K01… in sha256(SEED:id) order (FVA_ACC_PACKET_SEED, default
 # 1102); the id map = OUT/packet-map.tsv, outside OUT/packets/ (the labelers' sole input with the
-# rubric). The FVA claim vocabulary (the same in every prompt) = OUT/packets/vocabulary.txt.
+# rubric). The FVA claim vocabulary most prompts share = OUT/packets/vocabulary.txt; a packet whose
+# prompt shows another (D141: the certificate vocabulary) carries its own in a closing section.
 # OUT/packets/rows.tsv = packet, requirement id: the rows to label.
 # --check: every package's claims, source + vocabulary blocks in the arm's pass-1 prompt
 # (OUT/attempts) = the stub's (the packet's) byte for byte; rc 1 names each mismatch (that packet's gold = void) or a
@@ -72,9 +73,25 @@ while read -r id; do
 	} >"$p/$pid.md"
 	grep '^## ' "$root/$req" | cut -c4- | sed 's/[[:space:]]*$//' |
 		while read -r r; do printf '%s\t%s\n' "$pid" "$r"; done >>"$p/rows.tsv"
-	[[ -f $p/vocabulary.txt ]] ||
-		vocab "$f" >"$p/vocabulary.txt"
 done < <(awk -F'\t' 'NR > 1 {print $1}' "$here/packages.tsv" | while read -r id; do
 	printf '%s\t%s\n' "$(printf '%s:%s' "$seed" "$id" | sha256sum | cut -c1-16)" "$id"
 done | sort | cut -f2)
+# the shared vocabulary = the most common one; a packet with another carries its own
+awk -F'\t' '$3 == "packet" {print $2}' "$out/packet-map.tsv" | while read -r id; do
+	vocab "$out/stub/$id/pass1.prompt.txt" | sha256sum | cut -c1-64
+done | sort | uniq -c | sort -k1,1nr -k2 | awk 'NR == 1 {print $2}' >"$p/.shared"
+while IFS=$'\t' read -r pid id has; do
+	[[ $has == packet ]] || continue
+	f=$out/stub/$id/pass1.prompt.txt
+	if [[ $(vocab "$f" | sha256sum | cut -c1-64) == "$(cat "$p/.shared")" ]]; then
+		[[ -f $p/vocabulary.txt ]] || vocab "$f" >"$p/vocabulary.txt"
+	else
+		{
+			printf '\n## FVA vocabulary for this packet (in place of vocabulary.txt)\n\n%s\n' '````text'
+			vocab "$f"
+			printf '%s\n' '````'
+		} >>"$p/$pid.md"
+	fi
+done <"$out/packet-map.tsv"
+rm -f "$p/.shared"
 echo "packets: $(($(grep -c . "$p/rows.tsv") - 1)) rows, $(grep -c 'packet$' "$out/packet-map.tsv") packets, $(grep -c 'none$' "$out/packet-map.tsv") without one"

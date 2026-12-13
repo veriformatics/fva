@@ -1,5 +1,6 @@
 import FVA.Tool.Explain
 import FVA.Explain
+import FVA.Spec.Cert
 
 /-! # `fva explain` pure parts (U10; built with `fvatest`, so `lake test` runs them) -/
 
@@ -129,6 +130,29 @@ open Lean Meta FVA.Explain in
   let (a, b) := (← nonce, ← nonce)
   unless a != b && a.length == 24 && a.toList.all ("0123456789abcdef".toList.contains ·) do
     throw <| .userError s!"nonce {a} {b}"
+
+-- D143: pass 1's reply = one required entry per neutral claim name, no other key
+#guard (((explainSchema ["claim_1", "claim_2"]).getObjValD "properties").getObjValD "claims"
+  |>.getObjValD "required") == Lean.toJson ["claim_1", "claim_2"]
+#guard (((explainSchema ["claim_1"]).getObjValD "properties").getObjValD "claims"
+  |>.getObjValD "additionalProperties") == Lean.Json.bool false
+
+-- D141: the certificate vocabulary follows CAbi + Claims (sorted, once); other base specs stay out
+#guard vocabFiles ["FVA.Spec.Syntax", "FVA.Spec.Rel.Sort", "FVA.Spec.Cert", "FVA.Spec.Cert"] ==
+  ["FVA/Spec/CAbi.lean", "FVA/Spec/Claims.lean", "FVA/Spec/Cert.lean", "FVA/Spec/Rel/Sort.lean"]
+#guard vocabFiles [] == ["FVA/Spec/CAbi.lean", "FVA/Spec/Claims.lean"]
+-- a certificate claim uses `FVA.Spec.Cert` (its `Accepted` + `Blob`); a relation alone does not
+def certRel (_ _ : List UInt8) : Prop := True
+def certClaim : Prop := FVA.Cert.Accepted certRel ⟨0, 0⟩ ⟨0, 0⟩
+
+open Lean Meta FVA.Explain in
+#eval show MetaM Unit from do
+  let used (c : Name) : MetaM (List String) := IO.FS.withTempDir fun d => do
+    vocab [c] [] (d / "o")
+    return ((← IO.FS.readFile (d / "o")).splitOn "\n").filterMap fun l =>
+      (Json.parse l |>.toOption).bind fun j => (j.getObjValAs? String "vocab").toOption
+  unless (← used ``certClaim) == ["FVA.Spec.Cert"] && (← used ``certRel) == [] do
+    throwError "vocab: {← used ``certClaim} {← used ``certRel}"
 
 -- the explain thread has no shell, image viewer or MCP tool (closing review SEC-4)
 #guard ["shell_tool", "unified_exec", "view_image"].all fun f =>

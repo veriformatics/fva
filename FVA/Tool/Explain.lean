@@ -90,14 +90,25 @@ private def strict (req : List String) (props : List (String × Json)) : Json :=
   obj [("type", "object"), ("additionalProperties", false),
     ("required", Json.arr (req.map toJson).toArray), ("properties", obj props)]
 
-/-- Pass 1 reply schema. -/
-def explainSchema : Json :=
-  strict ["claims", "injection"] [("claims", obj [("type", "array"), ("items",
-    strict ["name", "summary", "details", "caveats", "examples"]
-      [("name", str), ("summary", str), ("details", strs), ("caveats", strs),
-       ("examples", obj [("type", "array"), ("items",
-         obj [("type", "array"), ("items", obj [("type", "integer")])])])])]),
-    ("injection", str)]
+/-- Pass 1 reply schema: one entry per claim under its neutral name `keys`, each required (D143: a
+list of named entries let replies rename the claims or list none). -/
+def explainSchema (keys : List String) : Json :=
+  let row := strict ["summary", "details", "caveats", "examples"]
+    [("summary", str), ("details", strs), ("caveats", strs),
+     ("examples", obj [("type", "array"), ("items",
+       obj [("type", "array"), ("items", obj [("type", "integer")])])])]
+  strict ["claims", "injection"] [("claims", strict keys (keys.map (·, row))), ("injection", str)]
+
+/-- What both pass-2 prompts say about a cited input (D140: 3 of 4 cohort-4 objections to Rust
+`clamp` misread the stated rule on their own counterexample) and about a memory-access
+requirement (D142: D102's rubric; a result or final-memory claim states no read/write limit);
+`what` = `intent` or `requirement`. -/
+def checkRule (what : String) : String :=
+  s!"Before an objection that cites an input, evaluate both the {what}'s rule and the claims on
+that input, with the signedness and the order of cases the {what} states; object only when they
+disagree on it. A {what} that limits which memory a function reads or writes is stated only by a
+claim about those reads and writes; a claim about results or the final memory contents does not
+state it."
 
 /-- Pass 2 reply schema (reason before verdict: the reply is generated in this order). -/
 def compareSchema : Json :=
@@ -117,7 +128,8 @@ fresh instance and under every host behavior, terminates without a trap and retu
 wrote bytes at address p of the instance's memory, whenever they fit. Lean core names (BitVec,
 Nat.gcd, List.sum, …) have their standard Lean 4 meaning.
 
-For each claim in the list, return:
+For each claim in the list, return its entry under the last part of its name (claim_1, claim_2,
+…):
 - summary: one sentence in plain English, no Lean notation, that states what the claim guarantees.
 - details: short sentences. Name the inputs the claim covers, bit widths, whether a value is read
   as signed or unsigned, wraparound, and what `Returns` adds (termination, no trap).
@@ -156,11 +168,13 @@ hold makes the claim vacuous). A compiled override on a definition (`implemented
 never changes what a claim means: the statement uses the definition as written. Compare the
 guarantee, not the wording. Every `Returns` claim
 includes termination without a trap; that alone never makes a claim stronger than its intent.
+" ++ checkRule "intent" ++ "
 Verdict:
-- matches: the claim guarantees what the intent says.
+- matches: the claim guarantees what the intent says, and no more.
 - weaker: the claim guarantees part of what the intent says and nothing contrary to it
   (narrower inputs, missing cases, a looser result).
-- stronger: the claim guarantees more than the intent says.
+- stronger: the claim guarantees all of what the intent says, and more (for example an exact
+  result where the intent allows several, or inputs the intent leaves out).
 - different: for some input the claim guarantees a result the intent rules out, or it
   guarantees something else.
 - vacuous: the claim is trivially true or says nothing about the function.
@@ -193,13 +207,15 @@ override on a definition (`implemented_by`, `extern`) never changes what a claim
 statement uses the definition as written. Every `Returns`
 claim includes termination without a trap; that alone never makes a claim stronger than a
 requirement.
+" ++ checkRule "requirement" ++ "
 
 For each requirement, list the claims that state it (often one), then judge what those claims
 guarantee together:
-- matches: they guarantee what the requirement says.
+- matches: they guarantee what the requirement says, and no more.
 - weaker: they guarantee part of what the requirement says and nothing contrary to it
   (narrower inputs, missing cases, a looser result).
-- stronger: they guarantee more than the requirement says.
+- stronger: they guarantee all of what the requirement says, and more (for example an exact
+  result where the requirement allows several, or inputs the requirement leaves out).
 - different: for some input they guarantee a result the requirement rules out, or they
   guarantee something else.
 - vacuous: they are trivially true or say nothing about the function.
@@ -398,17 +414,20 @@ structure Shape where
   /-- Literals the premises compare an input with (`FVA.Explain.premiseLiterals`, D88). -/
   literals : List Nat := []
 
-/-- Read every claim's `Shape`, and the names the review modules `mods` declare. -/
+/-- Read every claim's `Shape`, the names the review modules `mods` declare, and the base spec
+modules the claims + review modules use (`FVA.Explain.vocab`). -/
 def shapes (root : System.FilePath) (spec : String) (claims : Array String)
-    (mods : List String) : IO (Std.HashMap String Shape × List Name) := do
+    (mods : List String) : IO (Std.HashMap String Shape × List Name × List String) := do
   let names := ", ".intercalate (claims.toList.map ("`" ++ ·))
   let ms := ", ".intercalate (mods.map ("`" ++ ·))
   let (rows, done) ← evalLean root spec
     (fun out => s!"#eval FVA.Explain.shapes [{names}] {repr out.toString}\n" ++
-      s!"#eval FVA.Explain.declared [{ms}] {repr out.toString}") 300
+      s!"#eval FVA.Explain.declared [{ms}] {repr out.toString}\n" ++
+      s!"#eval FVA.Explain.vocab [{names}] [{ms}] {repr out.toString}") 300
   unless done do throw <| .userError "fva explain: reading the claims' statements failed"
   let declared := rows.toList.filterMap fun r =>
     (r.getObjValAs? String "declared").toOption.map String.toName
+  let vocab := rows.toList.filterMap fun r => (r.getObjValAs? String "vocab").toOption
   let mut m := {}
   for r in rows do
     let some c := (r.getObjValAs? String "claim").toOption | continue
@@ -423,7 +442,7 @@ def shapes (root : System.FilePath) (spec : String) (claims : Array String)
                       fn := (sh.getObjValAs? String "fn").toOption, params := binders "params",
                       outputs := binders "outputs",
                       literals := (sh.getObjValAs? (List Nat) "literals").toOption.getD [] }
-  return (m, declared)
+  return (m, declared, vocab)
 
 /-- Spec value + kernel status per case (`FVA.Explain.run`: `confirmed`, `refused`, `cost`,
 `stuck`; a killed or crashed evaluation = `cost`, no value). -/
@@ -612,6 +631,8 @@ structure Trust where
   issues : List (String × String)
   claims : List Claim
   reviewModules : List String
+  /-- The reviewed-once base modules in the spec module's import closure (`reviewedOnce`). -/
+  reviewedOnce : List String := []
 
 /-- Parse `fva trust --json` output. -/
 def Trust.ofJson (j : Json) : Except String Trust := do
@@ -625,12 +646,22 @@ def Trust.ofJson (j : Json) : Except String Trust := do
     return { name := ← c.getObjValAs? String "name", proofs,
              subjects := ← c.getObjValAs? (List String) "subjects" }
   let mods ← (← r.getObjValAs? (List Json) "reviewModules").mapM (·.getObjValAs? String "module")
-  return { verdict, issues, claims, reviewModules := mods }
+  let ms := ((j.getObjValD "reviewedOnce").getObjValD "modules").getArr?.toOption.getD #[]
+  let once := ms.toList.filterMap fun m => (m.getObjValAs? String "module").toOption
+  return { verdict, issues, claims, reviewModules := mods, reviewedOnce := once }
 
-/-- The FVA files (paths inside the FVA package) whose text the prompt carries (claim
+/-- The FVA files (paths inside the FVA package) whose text every prompt carries (claim
 vocabulary) or the examples rest on. -/
 def fvaFiles : List System.FilePath :=
   ["FVA/Spec/CAbi.lean", "FVA/Spec/Claims.lean", "FVA/Explain.lean"]
+
+/-- The certificate vocabulary (D141): base spec modules pass 1 shows when the claims or review
+modules use them, after `CAbi` + `Claims` (every prompt's, unchanged). -/
+def certVocab (m : String) : Bool := m == "FVA.Spec.Cert" || m.startsWith "FVA.Spec.Rel."
+
+/-- The vocabulary files pass 1 shows for the base modules `used`, in order. -/
+def vocabFiles (used : List String) : List System.FilePath :=
+  fvaFiles.take 2 ++ ((used.filter certVocab).eraseDups.mergeSort (· ≤ ·)).map modPath
 
 /-- sha256 of every input the saved text derives from: model, effort, prompts, schemas, the
 requirements file, the review-surface files, the lifted modules (their numerals are the `.wasm`
@@ -642,9 +673,12 @@ def inputsSha (o : Opts) (root fva : System.FilePath) (t : Trust) (reqs : Option
     let own := (t.reviewModules.map modPath ++
       (t.claims.flatMap (·.subjects)).eraseDups.map modPath).mergeSort
       (·.toString ≤ ·.toString)
-    let files := own.map (root, ·) ++ fvaFiles.map (fva, ·)
+    -- the certificate vocabulary the spec's closure holds: a superset of what pass 1 shows
+    let fvaOwn := (fvaFiles ++ vocabFiles t.reviewedOnce).eraseDups
+    let files := own.map (root, ·) ++ fvaOwn.map (fva, ·)
     let mut payload := toString (toJson [o.model, o.effort, explainPrompt "" "" "" "",
-      comparePrompt "" "", reqPrompt "" "" "" "", explainSchema.compress, compareSchema.compress,
+      comparePrompt "" "", reqPrompt "" "" "" "", (explainSchema ["claim_1"]).compress,
+      compareSchema.compress,
       reqSchema.compress, toString ((List.range 65).map fixedInputs), toString maxExamples])
     payload := payload ++ "\x00requirements\x00" ++ reqs.getD "(none)"
     for (dir, f) in files do
@@ -675,7 +709,7 @@ def generate (o : Opts) (root fva : System.FilePath) (t : Trust)
     (reqs : Option (String × List Req)) : IO (List Row × List ReqRow × List String) := do
   let spec := o.spec.getD ""
   let names := t.claims.map (·.name)
-  let (sh, declared) ← shapes root spec names.toArray t.reviewModules
+  let (sh, declared, used) ← shapes root spec names.toArray t.reviewModules
   let env ← mkEmptyEnvironment
   let srcs ← t.reviewModules.mapM fun m => do
     let src ← try IO.FS.readFile (modFile root m) catch _ => pure ""
@@ -685,7 +719,7 @@ def generate (o : Opts) (root fva : System.FilePath) (t : Trust)
   let rn := Renamer.of (names.map String.toName) declared avoid
   let specText := srcs.foldl (init := "") fun acc (m, src) =>
     acc ++ s!"--- {m}\n{rn.apply src}\n"
-  let vocab ← fvaFiles.take 2 |>.foldlM (init := "") fun acc f => do
+  let vocab ← vocabFiles used |>.foldlM (init := "") fun acc f => do
     return acc ++ s!"--- {f.fileName.getD ""}\n{← IO.FS.readFile (fva / f)}\n"
   let statements := "\n".intercalate (names.filterMap fun n =>
     (sh.get? n).map fun s => s!"{rn.apply n} : Prop := {rn.apply s.statement}")
@@ -693,8 +727,11 @@ def generate (o : Opts) (root fva : System.FilePath) (t : Trust)
     | some s => forged s.statement ++ (s.doc.map (forged · false)).getD []
     | none => []).eraseDups
   let n ← nonce
-  let p1 ← ask "pass1" (explainPrompt n statements specText vocab) explainSchema o
-  let p1rows := (p1.getObjValD "claims").getArr?.toOption.getD #[]
+  -- pass 1's key per claim = its neutral last component (D143)
+  let key (c : String) := ((rn.apply c).splitOn ".").getLastD c
+  let p1 ← ask "pass1" (explainPrompt n statements specText vocab)
+    (explainSchema (names.map key).eraseDups) o
+  let p1claims := p1.getObjValD "claims"
   -- a reply names a claim by its full or its last component (neutral in pass 1)
   let named (x n : String) := x == n || x == (n.splitOn ".").getLastD n
   let find (rows : Array Json) (key : String) (n : String) : Json :=
@@ -706,7 +743,7 @@ def generate (o : Opts) (root fva : System.FilePath) (t : Trust)
   let mut rows := #[]
   let mut missing1 : Array String := #[]
   for c in t.claims do
-    let e := find p1rows "name" (rn.apply c.name)
+    let e := p1claims.getObjValD (key c.name)
     if e == .null then missing1 := missing1.push c.name
     let strsOf (k : String) := (e.getObjValAs? (List String) k).toOption.getD []
     let s := sh.get? c.name

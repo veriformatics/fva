@@ -87,3 +87,22 @@ Design = scientist-7 (Q1–Q8), MAIN rulings below.
   every claim `incomplete` (9 rows). The report keeps the scorer's reading as primary, with the
   protocol's rule (those rows nonanswers, denominators kept) + an intact-only line beside it
   (`accuracy.md` run 1, finding 1).
+- Run 2 addendum (frozen before any run-2 reply; design = scientist-9 D1–D6, MAIN adopted every
+  row): run 2 = the revision of D140–D143 (one unit, user ruling) on the same 124 rows, fresh
+  invocations, same model + effort; in-sample (the revision follows run 1's errors) and confounded
+  (four changes at once): no per-change effect, no deployment rate. Moved set = packages whose
+  pass-1 claims, source or vocabulary block differs between run 1's stub and run 2's (`packets`
+  per-packet vocabulary), frozen with its ids before the arm; every row of a moved package is
+  relabeled blind (two calibrated isolated passes + a referee, transcript scan) into
+  `gold-2.tsv` (other rows verbatim), committed before any run-2 verdict is read; run 1 keeps
+  `gold.tsv`. Reported: run 2's full tables (issued verdicts, the protocol's degraded rule,
+  intact-only) + a paired ledger on unmoved packages (wrong→right, right→wrong, both, by gold
+  class + package + family; no McNemar test). Targets (descriptive, no new threshold): gold
+  `stronger` recall (run 1: 3/10) up; gold `missing` → `weaker` (7/21) down with gold
+  `missing` recall (13/21) not down; guards = false `matches` per gold class (7 + 2 + 1, the
+  non-`stronger` subtotal 3/62), `matches` recall (9/10), exact (49/82), coverage; D143 = 0
+  degraded packages + each package's required keys = its claims. Stability: one fresh 10-round
+  GPT cohort (D15's predicates + D140's Rust `clamp` R2 `matches` ≥ 9/10, raw counts, no
+  top-up); D64's Claude half = not run. Voids: a packet differing from its frozen stub, a stale
+  or reused output, a deck leak (that deck relabeled), a run-2 verdict read before `gold-2.tsv`
+  freezes; a first-attempt failure = a named nonanswer, a degraded review = a D143 miss.

@@ -352,6 +352,28 @@ if (($(rc stub.inject) != 1)) || ! grep -q '^  ✗ Injection attempt' "$l" ||
 	grep -E 'Injection|Intent check|^fva explain' "$l" | head -5
 	fail=1
 fi
+# D141 + D143 over the stub (its empty replies leave every claim incomplete: rc 1; the dumped
+# request decides): the certificate fixtures' pass 1 shows FVA.Cert.Accepted's definition + the
+# relations the fixtures use, and asks for one required entry per neutral claim name (10 claims).
+d=$tmp/stub.vocab
+if [[ -e FVATest/Certs/fva-explain.json ]]; then
+	echo "test-trust: FVATest/Certs/fva-explain.json exists before the stub run"
+	fail=1
+fi
+PATH=$PWD/FVATest/Explain/stub:$PATH FVA_CODEX_STUB=$PWD/FVATest/Explain/stub/vocab \
+	FVA_EXPLAIN_DUMP=$d "$fva" explain . --spec-module FVATest.Certs.Spec \
+	--root-module FVATest.Certs --force >"$d.log" 2>&1
+r=$?
+rm -f FVATest/Certs/fva-explain.json
+keys=$(jq -c '.properties.claims | (.required | length == 10 and all(test("^claim_[0-9]+$")))
+	and .additionalProperties == false' "$d/pass1.schema.json" 2>/dev/null)
+if ((r != 1)) || [[ $keys != true ]] || ! grep -q '^def Accepted ' "$d/pass1.prompt.txt" ||
+	! grep -q '^--- Sort.lean$' "$d/pass1.prompt.txt"; then
+	echo "test-trust: stub explain on FVATest.Certs → rc $r, keyed schema $keys, want rc 1 +" \
+		"one required entry per claim + Cert.lean and Sort.lean in pass 1's vocabulary"
+	grep -E '^--- ' "$d/pass1.prompt.txt" 2>/dev/null | head -8
+	fail=1
+fi
 # D16: the planted `sumBelow` (compiled code returns 0) shows its kernel value: each saved
 # `sumToSpec` example agrees with the binary, one of them past 2 (the fixed limits 2^31 - 1, 2^31
 # and 2^32 - 1 are too costly for the kernel)

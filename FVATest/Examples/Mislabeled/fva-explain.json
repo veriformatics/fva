@@ -4,19 +4,19 @@
    "text":
    "clamp(x, lo, hi) returns lo when x < lo, hi when x > hi, and x otherwise (for lo <= hi).",
    "reason":
-   "The claim says clamp always returns x, including when x is outside the bounds. For example, it specifies 2 for clamp(2, 0, 1), while the requirement says to return hi (1).",
+   "The claim always returns x, but R1 requires lo when x < lo and hi when x > hi. For example, with x=1, lo=0, hi=2 the results agree, but with x=0, lo=1, hi=2 the claim returns 0 instead of 1.",
    "id": "R1",
    "claims": ["Examples.Mislabeled.clamp"]}],
  "model": "gpt-6-luna",
  "inputsSha":
- "7338212ee3c3bc8066fca771bc6604ad4cde29e2b235512f2c19e1cd4a568bdd",
+ "fd76436b1105fc7bac783dc4cb9ebd93d52345d8717870ad2cf49a25079b4bd9",
  "injection": [],
- "generated": "2026-12-12 22:32 UTC",
+ "generated": "2026-12-13 08:05 UTC",
  "effort": "medium",
  "claims":
  [{"verdict": "",
    "summary":
-   "For every 32-bit input triple, the exported clamp function returns the first input unchanged.",
+   "For every choice of three 32-bit inputs, the exported function named clamp returns its first input unchanged and does so without trapping.",
    "statement":
    "∀ (x lo hi : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Mislabeled.Lifted.module \"clamp\"\n    [FVA.Wasm.Exec.Val.i32 x, FVA.Wasm.Exec.Val.i32 lo, FVA.Wasm.Exec.Val.i32 hi] [FVA.Wasm.Exec.Val.i32 x]",
    "serves": ["R1"],
@@ -71,22 +71,17 @@
      "spec": [2],
      "holds": null,
      "binary": [2],
-     "args": [2, 0, 1]},
+     "args": [2, 3, 1]},
     {"status": "confirmed",
      "spec": [4294967295],
      "holds": null,
      "binary": [4294967295],
-     "args": [4294967295, 4294967294, 0]},
-    {"status": "confirmed",
-     "spec": [2147483647],
-     "holds": null,
-     "binary": [2147483647],
-     "args": [2147483647, 0, 1]}],
+     "args": [4294967295, 0, 4294967295]}],
    "details":
-   ["The claim covers every combination of three 32-bit bit-vector inputs: the value, lower bound, and upper bound.",
-    "The inputs and returned value are interpreted as Wasm 32-bit integer values; the claim specifies no signed comparison or signed interpretation.",
-    "The returned bits must equal the first input exactly. Any arithmetic or wraparound performed internally is not specified by the claim.",
-    "Returns adds that the module can be instantiated and, in every fresh instance under every host behavior, the call terminates without trapping and returns exactly the stated result."],
+   ["The inputs are three 32-bit bit patterns: the value and two bounds. They are passed as WebAssembly i32 values; the claim does not interpret them as signed or unsigned integers.",
+    "The result must be the first input bit pattern, unchanged, with no arithmetic wraparound involved.",
+    "Returns also requires the module to be instantiable and every call from every fresh instance, under every host behavior, to terminate without a trap and return exactly that result.",
+    "The elaborated claim matches the source statement; the imported notation expands the arguments and result to i32 values."],
    "caveats":
-   ["Despite the source name and apparent intent, the elaborated statement makes no assertion that the function clamps its input; it asserts that the function returns the first argument unchanged.",
-    "The module must be instantiable under every host behavior, in addition to the call guarantee."]}]}
+   ["Despite the export name, this does not guarantee clamping or any relationship between the bounds and the returned value; it guarantees the result is the first argument.",
+    "The claim is universal over all 32-bit inputs, but it says nothing about memory effects."]}]}
