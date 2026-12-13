@@ -1,0 +1,618 @@
+{
+ "schema": "fva-desk/0",
+ "subject": "Mem",
+ "title": "Mem example",
+ "project": ".",
+ "specFile": "FVATest/Examples/Mem/Spec.lean",
+ "specSource": "import FVATest.Examples.Mem.Lifted\nimport FVA.Spec.CAbi\n\n/-! `mem.wasm` (`clang --target=wasm32 -O2` from `mem.c`): what each export returns. -/\n\nnamespace Examples.Mem\n\nopen FVA.Wasm FVA.Wasm.Exec\n\n/-- `array_sum(p, n)`: the sum, wrapped to 32 bits, of the `n` unsigned 32-bit words `xs` that\nthe caller wrote at address `p`, for every array whose `4 n` bytes fit in the module's 64 KiB\nmemory from `p` on (`p + 4 n ≤ 65536`). -/\n@[fva_claim] def arraySum : Prop :=\n  ∀ (p : BitVec 32) (xs : List (BitVec 32)), p.toNat + 4 * xs.length ≤ 65536 →\n    ReturnsAfterWrite Lifted.module p.toNat (le32s xs) \"array_sum\"\n      [.i32 p, .i32 (BitVec.ofNat 32 xs.length)] [.i32 xs.sum]\n\n/-- `call_scale(x)` on unsigned 32-bit ints: `(3x + 1) + (3(x + 1) + 1)`, wrapped to 32 bits. -/\n@[fva_claim] def callScale : Prop :=\n  ∀ x : BitVec 32, Returns Lifted.module \"call_scale\" [.i32 x]\n    [.i32 (3 * x + 1 + (3 * (x + 1) + 1))]\n\n/-- `classify(x, y)` on unsigned 32-bit ints, by the case `x`: `y + 7`, `y << 3`, `y xor 0x55`,\n`100 y`, `y − 9` for `x` = 0 … 4 (wrapped to 32 bits), else 0. -/\n@[fva_claim] def classify : Prop :=\n  ∀ x y : BitVec 32, Returns Lifted.module \"classify\" [.i32 x, .i32 y]\n    [.i32 (match x.toNat with\n      | 0 => y + 7\n      | 1 => y <<< 3\n      | 2 => y ^^^ 0x55#32\n      | 3 => y * 100\n      | 4 => y - 9\n      | _ => 0)]\n\nend Examples.Mem\n",
+ "artifacts": [
+  {
+   "path": "FVATest/Examples/Mem/mem.wasm",
+   "sha256": "4517aaad65e132ba0ba4261309ebb570b42dcea20d0aa2925c5965137818af62",
+   "bytes": 240,
+   "kind": "wasm",
+   "linkOk": true
+  }
+ ],
+ "trust": {
+  "verdict": "pass",
+  "issues": [],
+  "kernels": [
+   {
+    "status": "accept",
+    "lineage": "lean",
+    "kernel": "leanchecker"
+   },
+   {
+    "status": "accept",
+    "lineage": "con",
+    "kernel": "con-leche"
+   }
+  ],
+  "kernelMode": "full",
+  "canaries": {
+   "set": 72,
+   "runs": 144,
+   "accepted": 1
+  },
+  "surface": {
+   "lines": 21,
+   "modules": [
+    {
+     "module": "FVATest.Examples.Mem.Spec",
+     "lines": 21
+    }
+   ],
+   "reviewedOnce": 2309
+  },
+  "vocabulary": [
+   {
+    "origin": "core",
+    "name": "BitVec",
+    "module": "Init.Prelude",
+    "doc": "A bitvector of the specified width."
+   },
+   {
+    "origin": "core",
+    "name": "Eq",
+    "module": "Init.Prelude",
+    "doc": "The equality relation. It has one introduction rule, `Eq.refl`."
+   },
+   {
+    "origin": "core",
+    "name": "List",
+    "module": "Init.Prelude",
+    "doc": "Linked lists: ordered lists, in which each element has a reference to the next element."
+   },
+   {
+    "origin": "core",
+    "name": "Nat",
+    "module": "Init.Prelude",
+    "doc": "The natural numbers, starting at zero."
+   },
+   {
+    "origin": "core",
+    "name": "Not",
+    "module": "Init.Prelude",
+    "doc": "`Not p`, or `¬p`, is the negation of `p`. It is defined to be `p → False`,"
+   },
+   {
+    "origin": "core",
+    "name": "Unit",
+    "module": "Init.Prelude",
+    "doc": "The canonical type with one element. This element is written `()`."
+   },
+   {
+    "origin": "core",
+    "name": "dite",
+    "module": "Init.Prelude",
+    "doc": "\"Dependent\" if-then-else, normally written via the notation `if h : c then t(h) else e(h)`,"
+   },
+   {
+    "origin": "core",
+    "name": "BitVec.ofNat",
+    "module": "Init.Prelude",
+    "doc": "The bitvector with value `i mod 2^n`."
+   },
+   {
+    "origin": "core",
+    "name": "BitVec.toNat",
+    "module": "Init.Prelude",
+    "doc": "Return the underlying `Nat` that represents a bitvector."
+   },
+   {
+    "origin": "core",
+    "name": "Eq.ndrec_symm",
+    "module": "Init.Prelude",
+    "doc": "Non-dependent recursor for the equality type (symmetric variant)"
+   },
+   {
+    "origin": "core",
+    "name": "HAdd.hAdd",
+    "module": "Init.Prelude",
+    "doc": "`a + b` computes the sum of `a` and `b`."
+   },
+   {
+    "origin": "core",
+    "name": "HMul.hMul",
+    "module": "Init.Prelude",
+    "doc": "`a * b` computes the product of `a` and `b`."
+   },
+   {
+    "origin": "core",
+    "name": "HShiftLeft.hShiftLeft",
+    "module": "Init.Prelude",
+    "doc": "`a <<< b` computes `a` shifted to the left by `b` places."
+   },
+   {
+    "origin": "core",
+    "name": "HSub.hSub",
+    "module": "Init.Prelude",
+    "doc": "`a - b` computes the difference of `a` and `b`."
+   },
+   {
+    "origin": "core",
+    "name": "HXor.hXor",
+    "module": "Init.Prelude",
+    "doc": "`a ^^^ b` computes the bitwise XOR of `a` and `b`."
+   },
+   {
+    "origin": "core",
+    "name": "LE.le",
+    "module": "Init.Prelude",
+    "doc": "The less-equal relation: `x ≤ y` "
+   },
+   {
+    "origin": "core",
+    "name": "List.length",
+    "module": "Init.Prelude",
+    "doc": "The length of a list."
+   },
+   {
+    "origin": "core",
+    "name": "List.sum",
+    "module": "Init.Data.List.Basic",
+    "doc": "Computes the sum of the elements of a list."
+   },
+   {
+    "origin": "core",
+    "name": "OfNat.ofNat",
+    "module": "Init.Prelude",
+    "doc": "The `OfNat.ofNat` function is automatically inserted by the parser when"
+   },
+   {
+    "origin": "core",
+    "name": "Unit.unit",
+    "module": "Init.Prelude",
+    "doc": "The only element of the unit type."
+   },
+   {
+    "origin": "core",
+    "name": "Zero.ofOfNat0",
+    "module": "Init.Data.Zero",
+    "doc": ""
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Returns",
+    "module": "FVA.Spec.CAbi",
+    "doc": "Export `name` of the import-free module `m`, called on `args` in a fresh instance, returns"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.ReturnsAfterWrite",
+    "module": "FVA.Spec.CAbi",
+    "doc": "Export `name` of the import-free module `m`, called on `args` after the caller wrote `bs` at"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Val",
+    "module": "FVA.Spec.Exec.Runtime",
+    "doc": "Values (§4.2.1); floats as their bit patterns (§4.3.1)."
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.le32s",
+    "module": "FVA.Spec.CAbi",
+    "doc": "An `int32_t`/`uint32_t` array as memory bytes: the elements' little-endian bytes in order."
+   }
+  ]
+ },
+ "explain": {
+  "generated": "2026-12-13 08:05 UTC",
+  "model": "gpt-6-luna",
+  "stale": false,
+  "injection": [],
+  "requirementsFile": null,
+  "requirements": []
+ },
+ "claims": [
+  {
+   "name": "Examples.Mem.arraySum",
+   "short": "arraySum",
+   "intent": "`array_sum(p, n)`: the sum, wrapped to 32 bits, of the `n` unsigned 32-bit words `xs` that\nthe caller wrote at address `p`, for every array whose `4 n` bytes fit in the module's 64 KiB\nmemory from `p` on (`p + 4 n ≤ 65536`). ",
+   "statement": "∀ (p : BitVec 32) (xs : List (BitVec 32)),\n  p.toNat + 4 * xs.length ≤ 65536 →\n    FVA.Wasm.Exec.ReturnsAfterWrite Examples.Mem.Lifted.module p.toNat (FVA.Wasm.Exec.le32s xs) \"array_sum\"\n      [FVA.Wasm.Exec.Val.i32 p, FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 xs.length)] [FVA.Wasm.Exec.Val.i32 xs.sum]",
+   "fingerprint": "30411b5d679daf850fb4f518e34939648cdaf71f50727c2506b4800c71144de5",
+   "proof": {
+    "status": "proven",
+    "theorems": [
+     "Examples.Mem.arraySum_holds"
+    ],
+    "axioms": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "witness": [
+     "Examples.Mem.arraySum_domain"
+    ],
+    "domain": "Exists fun (p : BitVec 32) =>\n  Exists fun (xs : List (BitVec 32)) => instLENat.le (instHAdd.hAdd p.toNat (instHMul.hMul 4 xs.length)) 65536",
+    "issues": []
+   },
+   "explain": {
+    "summary": "For every in-bounds address and list of 32-bit values, the export returns their wrapping 32-bit sum after the values are written to memory.",
+    "verdict": "matches",
+    "reason": "For every list and address satisfying the stated memory bound, the claim requires the wrapping sum after those words are written, matching the intent.",
+    "serves": [],
+    "examples": [],
+    "kind": "returns",
+    "fn": null,
+    "params": [],
+    "resultBits": []
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": true,
+    "text": "For every 32-bit value p; for every list of 32-bit values xs: if p (unsigned) + (4 × the length of xs) ≤ 65536, then after writing xs as consecutive 32-bit little-endian words at address p (unsigned), array_sum(p, the length of xs, wrapped to 32 bits) returns the sum of xs."
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  },
+  {
+   "name": "Examples.Mem.classify",
+   "short": "classify",
+   "intent": "`classify(x, y)` on unsigned 32-bit ints, by the case `x`: `y + 7`, `y << 3`, `y xor 0x55`,\n`100 y`, `y − 9` for `x` = 0 … 4 (wrapped to 32 bits), else 0. ",
+   "statement": "∀ (x y : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Mem.Lifted.module \"classify\" [FVA.Wasm.Exec.Val.i32 x, FVA.Wasm.Exec.Val.i32 y]\n    [FVA.Wasm.Exec.Val.i32\n        (match x.toNat with\n        | 0 => y + 7\n        | 1 => y <<< 3\n        | 2 => y ^^^ 85#32\n        | 3 => y * 100\n        | 4 => y - 9\n        | x => 0)]",
+   "fingerprint": "09b3576bceb22c6c9640a5b1bfec1c53ae938b8c87d0a1b427d3de9eb6b648ec",
+   "proof": {
+    "status": "proven",
+    "theorems": [
+     "Examples.Mem.classify_holds"
+    ],
+    "axioms": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "witness": [
+     "Examples.Mem.classify_domain"
+    ],
+    "domain": "Exists fun (x : BitVec 32) => Exists fun (y : BitVec 32) => True",
+    "issues": []
+   },
+   "explain": {
+    "summary": "The export returns a selector-dependent wrapping 32-bit transformation of its second input, or zero for other selectors.",
+    "verdict": "matches",
+    "reason": "The claim uses the unsigned selector cases 0–4, the specified wrapping operations, and returns zero otherwise, as intended.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "confirmed",
+      "spec": [
+       7
+      ],
+      "holds": null,
+      "binary": [
+       7
+      ],
+      "args": [
+       0,
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       8
+      ],
+      "holds": null,
+      "binary": [
+       8
+      ],
+      "args": [
+       1,
+       1
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       87
+      ],
+      "holds": null,
+      "binary": [
+       87
+      ],
+      "args": [
+       2,
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       2147483647,
+       2147483647
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       2147483648,
+       2147483648
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       4294967295,
+       4294967295
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       24
+      ],
+      "holds": null,
+      "binary": [
+       24
+      ],
+      "args": [
+       1,
+       3
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       2,
+       85
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       4294967196
+      ],
+      "holds": null,
+      "binary": [
+       4294967196
+      ],
+      "args": [
+       3,
+       4294967295
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       4294967287
+      ],
+      "holds": null,
+      "binary": [
+       4294967287
+      ],
+      "args": [
+       4,
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       0
+      ],
+      "holds": null,
+      "binary": [
+       0
+      ],
+      "args": [
+       5,
+       7
+      ]
+     }
+    ],
+    "kind": "returns",
+    "fn": "classify",
+    "params": [
+     {
+      "name": "x",
+      "bits": 32
+     },
+     {
+      "name": "y",
+      "bits": 32
+     }
+    ],
+    "resultBits": [
+     32
+    ]
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": true,
+    "text": "For all 32-bit values x, y: classify(x, y) returns (y + 7) when x (unsigned) is 0; (y shifted left by 3) when x (unsigned) is 1; (y xor 85) when x (unsigned) is 2; (y × 100) when x (unsigned) is 3; (y − 9) when x (unsigned) is 4; 0 for any other value."
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  },
+  {
+   "name": "Examples.Mem.callScale",
+   "short": "callScale",
+   "intent": "`call_scale(x)` on unsigned 32-bit ints: `(3x + 1) + (3(x + 1) + 1)`, wrapped to 32 bits. ",
+   "statement": "∀ (x : BitVec 32),\n  FVA.Wasm.Exec.Returns Examples.Mem.Lifted.module \"call_scale\" [FVA.Wasm.Exec.Val.i32 x]\n    [FVA.Wasm.Exec.Val.i32 (3 * x + 1 + (3 * (x + 1) + 1))]",
+   "fingerprint": "b71c44b1855362222d5391924542189142bb24efa4549ac3319151d0103a8b9b",
+   "proof": {
+    "status": "proven",
+    "theorems": [
+     "Examples.Mem.callScale_holds"
+    ],
+    "axioms": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "witness": [
+     "Examples.Mem.callScale_domain"
+    ],
+    "domain": "Exists fun (x : BitVec 32) => True",
+    "issues": []
+   },
+   "explain": {
+    "summary": "The export returns the wrapping 32-bit sum of the specified scale-and-offset expression applied to the input and its successor.",
+    "verdict": "matches",
+    "reason": "The claim requires exactly the stated expression, including the wrapped increment and 32-bit arithmetic, for every input.",
+    "serves": [],
+    "examples": [
+     {
+      "status": "confirmed",
+      "spec": [
+       5
+      ],
+      "holds": null,
+      "binary": [
+       5
+      ],
+      "args": [
+       0
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       11
+      ],
+      "holds": null,
+      "binary": [
+       11
+      ],
+      "args": [
+       1
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       17
+      ],
+      "holds": null,
+      "binary": [
+       17
+      ],
+      "args": [
+       2
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       4294967295
+      ],
+      "holds": null,
+      "binary": [
+       4294967295
+      ],
+      "args": [
+       2147483647
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       5
+      ],
+      "holds": null,
+      "binary": [
+       5
+      ],
+      "args": [
+       2147483648
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       4294967295
+      ],
+      "holds": null,
+      "binary": [
+       4294967295
+      ],
+      "args": [
+       4294967295
+      ]
+     },
+     {
+      "status": "confirmed",
+      "spec": [
+       3
+      ],
+      "holds": null,
+      "binary": [
+       3
+      ],
+      "args": [
+       1431655765
+      ]
+     }
+    ],
+    "kind": "returns",
+    "fn": "call_scale",
+    "params": [
+     {
+      "name": "x",
+      "bits": 32
+     }
+    ],
+    "resultBits": [
+     32
+    ]
+   },
+   "catalog": null,
+   "controlled": {
+    "supported": true,
+    "text": "For every 32-bit value x: call_scale(x) returns ((3 × x) + 1) + ((3 × (x + 1)) + 1)."
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  }
+ ],
+ "glossary": {
+  "returns": "`f(args) returns v`: in every fresh instance of the artifact, under every host behavior, the call ends normally with exactly v: no trap, no uncaught exception, no endless run.",
+  "after writing": "`after writing B at p, f(args) returns v`: the same, when the caller first wrote the bytes B at address p of the instance's memory.",
+  "32-bit": "a 32-bit value: arithmetic on it wraps around modulo 2^32.",
+  "signed/unsigned": "a comparison or reading of a 32-bit value as a signed (two's complement) or unsigned number."
+ },
+ "review": {
+  "state": "PROVEN, UNREVIEWED",
+  "rc": 2,
+  "approved": 0,
+  "total": 3
+ },
+ "snapshotSha": "5ab7ae95683030280658c31fb5405bba24131626a7d69d821ab1be1f0c0f98ec"
+}

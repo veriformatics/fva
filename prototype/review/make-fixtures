@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Desk fixtures (D27 seam): fixtures/<case>.json = fva-review snapshots of real fva trust --json
+# runs (fixtures/trust/, from vflab) + the committed fva-explain.json files. Review ledgers here
+# are QA states (notes say so), never a user's approval.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+fx=prototype/review/fixtures
+rv() { uv run -q --project prototype/review fva-review "$@"; }
+# host paths of the proof host's workspace → <root> (Decisions: Privacy)
+sed -E -i 's#/home/[^/"]+/fvrun/[^/"]+/ws/[^/"]+/#<root>/#g' "$fx"/trust/*.json
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+snap() { # case subject title trust explain spec ledger
+	local args=(snapshot --trust "$fx/trust/$4.json" --spec "$6" --ledger "$7" --subject "$2" --title "$3" --out "$fx/$1.json")
+	[[ -n $5 ]] && args+=(--explain "$5")
+	rv "${args[@]}"
+}
+toy=FVATest/Examples/Toy
+# Toy: no approvals
+snap toy-unreviewed Toy "Toy C library (clamp, gcd, sum_to)" ex.Toy $toy/fva-explain.json $toy/Spec.lean "$tmp/none.json"
+# Toy: one accepted, one rejected (QA)
+fp() { jq -r --arg c "$2" '.claims[] | select(.name == $c) | .fingerprint' "$fx/$1.json"; }
+L=$tmp/partial.json
+rv approve "$fx/toy-unreviewed.json" --claim Examples.Toy.gcd --confirm "$(fp toy-unreviewed Examples.Toy.gcd | cut -c1-12)" --note "QA fixture, not a user approval" --ledger "$L" >/dev/null
+rv approve "$fx/toy-unreviewed.json" --claim Examples.Toy.sumTo --confirm "$(fp toy-unreviewed Examples.Toy.sumTo | cut -c1-12)" --reject --note "QA fixture: wraps at 2^32, the requirement wanted an error on overflow" --ledger "$L" >/dev/null
+snap toy-partial Toy "Toy C library: partly reviewed (QA)" ex.Toy $toy/fva-explain.json $toy/Spec.lean "$L"
+# Toy: all accepted (QA)
+L=$tmp/verified.json
+for c in clamp gcd sumTo; do
+	rv approve "$fx/toy-unreviewed.json" --claim "Examples.Toy.$c" --confirm "$(fp toy-unreviewed "Examples.Toy.$c" | cut -c1-12)" --note "QA fixture, not a user approval" --ledger "$L" >/dev/null
+done
+snap toy-verified Toy "Toy C library: every claim approved (QA)" ex.Toy $toy/fva-explain.json $toy/Spec.lean "$L"
+# Toy: an approval for an older statement (QA: fingerprint of another text) = stale
+jq '.approvals[0].fingerprint = "0000000000000000000000000000000000000000000000000000000000000000"' "$L" >"$tmp/stale.json"
+snap toy-stale Toy "Toy C library: one approval stale (QA)" ex.Toy $toy/fva-explain.json $toy/Spec.lean "$tmp/stale.json"
+for ex in Mem Rust Planted Relational Mislabeled Inject; do
+	[[ -s $fx/trust/ex.$ex.json ]] || continue
+	snap "$(tr '[:upper:]' '[:lower:]' <<<"$ex")" "$ex" "$ex example" "ex.$ex" "FVATest/Examples/$ex/fva-explain.json" "FVATest/Examples/$ex/Spec.lean" "$tmp/none.json"
+done
+for f in "$fx"/trust/cheat.*.json; do
+	[[ -s $f ]] || continue
+	c=${f##*/cheat.}; c=${c%.json}
+	snap "cheat-$(tr '[:upper:]' '[:lower:]' <<<"$c")" "Cheat$c" "Cheat: $c (planted defect)" "cheat.$c" "" "FVATest/Cheats/$c/Spec.lean" "$tmp/none.json"
+done
+ls "$fx"/*.json

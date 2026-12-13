@@ -1,0 +1,17 @@
+[project]
+name = "fva-desk-prototype"
+version = "0.0.0"
+description = "PROTOTYPE (disposable): review-desk variants over fva-review snapshots (D27)"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+desk-build = "desk.build:main"
+desk-shots = "desk.build:shots"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["desk"]
