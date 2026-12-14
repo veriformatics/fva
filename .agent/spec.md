@@ -114,19 +114,12 @@ FVA also uses fvapi, our formal verification API, when the private fvapi library
 
 ## Tasks
 
-- [x] 46c5e53a standup: spec + .gitignore for the prototype scope
-- [x] f9fa33f8 agent: fva-doctor + MCP server + skill + demo client (D6)
-- [x] eab92a02 fixtures: real `fva trust --json` (7 examples, 4 cheats) + `fva-explain.json` → `prototype/review/fixtures/`
-- [x] 8644e966 review: ledger + attest (D25), catalog (D26), controlled-language rendering (D24) in `fva-review`
-- [x] 61e62459 desk: 15 variants + contact sheets (D27); finalists v02, v07, v08, v12, v13, v14
-- [x] eab92a02 D24 Lean probe: CL sentences elaborate to the Toy claims (`Iff.rfl`) on vflab
-- [ ] e2e: MCP-only agent session verifies abs_diff (`prototype/agent/e2e/run`, D147)
-- [ ] close: fast gate on vflab, CL probe rerun after wrap, janitor pass, `Phase: ITERATE`
+- [ ] ITERATE round 1: run the prototype artifacts; the user's rulings on the closing questions (desk finalist, review state in `fva trust`'s rc (D153), what VERIFIED means, MCP workspace scope) → `Decisions` + the artifacts
 - See `.agent/deferred.md` for the deferral queue.
 
 ## Phase
 
-PROTOTYPE — Agent packaging + review
+ITERATE — Agent packaging + review
 > User ruling 2026-12-12 (Queue session ask): "PROTOTYPE: Agent packaging" = MCP server + agent skill + fva doctor (D6) + review flow D24–D27. The routed `.agent/deferred.md` rows:
 > - D6 Agent packaging absent (Intent: REA-style agent use). → MCP server exposing lift/trust/difftest + an agent skill + `fva doctor --json` (each prerequisite with its status: toolchain, bwrap + `--disable-userns`, wasmtime + wasm-tools, kernels + canaries, a signed-in `codex` for explain; no model call; TauCetiWorker `tauceti doctor`); an agent session with only the MCP tools verifies a new C function end to end; `fva doctor --json` on a host without bwrap names it, rc 1.
 > - D24 Plain-English review rests on LLM informalization; a controlled language gives a deterministic one but loses meaning where its grammar cannot carry a statement. → evaluation unit: claims for toy + bench tasks written in a small FVA controlled language that elaborates to the same `Prop`s (`Iff` proven by `rfl`), measured coverage of the bench requirements, compared against `fva explain` on the same claims.
