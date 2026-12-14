@@ -6,6 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 fx=prototype/review/fixtures
 rv() { uv run -q --project prototype/review fva-review "$@"; }
+# fixed QA identity + time ⇒ a rerun reproduces the committed snapshots (no local git identity)
+export FVA_REVIEWER="QA fixture <qa@example.org>" SOURCE_DATE_EPOCH=1765497600
 # host paths of the proof host's workspace → <root> (Decisions: Privacy)
 sed -E -i 's#/home/[^/"]+/fvrun/[^/"]+/ws/[^/"]+/#<root>/#g' "$fx"/trust/*.json
 tmp=$(mktemp -d)

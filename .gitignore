@@ -66,5 +66,10 @@ FVATest/Subjects/JavaReverse/Lifted.lean
 prototype/**/.venv/
 prototype/**/out/
 prototype/**/.bin/
+prototype/**/.pytest_cache/
+prototype/**/.ruff_cache/
+prototype/**/.mypy_cache/
+prototype/**/*.egg-info/
+prototype/**/.env
 # e2e probe transcript (work/ stays unignored: fvrun syncs unignored files alone)
 prototype/agent/e2e/transcript.jsonl

@@ -67,19 +67,30 @@ def shots():
     cases = sys.argv[1:] or ["toy-unreviewed"]
     sd = OUT / "shots"
     sd.mkdir(parents=True, exist_ok=True)
+    bad = 0
     for c in cases:
         tiles = []
         for v in variants():
             page = OUT / v.name / f"{c}.html"
             if not page.exists():
+                print(f"{page}: missing (run desk-build first)", file=sys.stderr)
+                bad += 1
                 continue
             for w in (1280, 390):
                 png = sd / f"{v.name}.{c}.{w}.png"
-                subprocess.run(["webcap", page.as_uri(), "--png", str(png), "--width", str(w),
-                                "--height", "900", "--wait", "300"], check=False,
-                               capture_output=True)
+                r = subprocess.run(["webcap", page.as_uri(), "--png", str(png), "--width", str(w),
+                                    "--height", "900", "--wait", "300"], check=False,
+                                   capture_output=True)
+                if r.returncode or not png.exists():
+                    print(f"{png}: capture failed (webcap rc {r.returncode})", file=sys.stderr)
+                    bad += 1
             tiles.append(sd / f"{v.name}.{c}.1280.png")
         sheet = OUT / f"contact-{c}.png"
-        subprocess.run(["montage", "-label", "%t", *map(str, tiles), "-tile", "4x",
-                        "-geometry", "640x450+8+8", "-title", c, str(sheet)], check=False)
+        if not tiles or subprocess.run(["montage", "-label", "%t", *map(str, tiles), "-tile", "4x",
+                                        "-geometry", "640x450+8+8", "-title", c, str(sheet)],
+                                       check=False).returncode:
+            print(f"{sheet}: not written", file=sys.stderr)
+            bad += 1
+            continue
         print(sheet)
+    sys.exit(1 if bad else 0)

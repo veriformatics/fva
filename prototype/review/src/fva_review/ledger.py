@@ -7,6 +7,7 @@ statement or artifact makes it stale, never silently current.
 import hashlib
 import json
 import subprocess
+import os
 import time
 from pathlib import Path
 
@@ -56,6 +57,8 @@ def state(trust_verdict: str, claims: list[dict], explain: dict | None = None) -
 
 
 def reviewer() -> str:
+    if env := os.environ.get("FVA_REVIEWER"):  # make-fixtures: a fixed QA identity
+        return env
     try:
         name = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True).stdout.strip()
         mail = subprocess.run(["git", "config", "user.email"], capture_output=True, text=True).stdout.strip()
@@ -67,7 +70,9 @@ def reviewer() -> str:
 def record(path: Path, claim: str, fp: str, decision: str, note: str, who: str | None = None) -> dict:
     led = load(path)
     a = {"claim": claim, "fingerprint": fp, "decision": decision, "note": note,
-         "reviewer": who or reviewer(), "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+         "reviewer": who or reviewer(),
+         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                             time.gmtime(int(os.environ.get("SOURCE_DATE_EPOCH", time.time()))))}
     led["approvals"].append(a)
     path.write_text(json.dumps(led, indent=1, ensure_ascii=False) + "\n")
     return a

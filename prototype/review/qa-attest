@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # D25 attest QA matrix (the archive/attest tag's, reproduced on the fixtures): prints one line per
-# case with rc + the verdict. Keys + statements live in a temp dir, removed at exit.
+# case with rc + the verdict; rc 1 unless the rc vector = 2 0 0 1 1 1 2. Keys + statements live in a
+# temp dir under /tmp (one inside the checkout counts as project-supplied), removed at exit.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 fx=prototype/review/fixtures
 rv() { uv run -q --project prototype/review fva-review "$@"; }
-t=$(mktemp -d)
+t=$(mktemp -d -p /tmp)
 trap 'rm -rf "$t"' EXIT
 ssh-keygen -q -t ed25519 -N '' -C reviewer@example.org -f "$t/reviewer"
 ssh-keygen -q -t ed25519 -N '' -C other@example.org -f "$t/other"
 echo "reviewer@example.org $(cat "$t/reviewer.pub")" >"$t/allowed"
-row() { printf '%-46s rc %-3s %s\n' "$1" "$2" "$3"; }
+rcs=()
+row() { rcs+=("$2"); printf '%-46s rc %-3s %s\n' "$1" "$2" "$3"; }
 out=$(rv attest sign $fx/toy-unreviewed.json --key "$t/reviewer" --out "$t/early.json" 2>&1); rc=$?
 row "sign before review (0/3 approved)" $rc "$(jq -r .error <<<"$out")"
 rv attest sign $fx/toy-verified.json --key "$t/reviewer" --out "$t/att.json" >/dev/null; rc=$?
@@ -30,3 +32,5 @@ cp "$t/allowed" FVATest/Examples/Toy/allowed_signers
 out=$(rv attest verify "$t/att.json" --allowed-signers FVATest/Examples/Toy/allowed_signers --identity reviewer@example.org --bundle $fx/toy-verified.json --project FVATest/Examples/Toy); rc=$?
 rm -f FVATest/Examples/Toy/allowed_signers
 row "project-supplied signer list" $rc "$(jq -r .error <<<"$out" | cut -c1-70)"
+[[ ${rcs[*]} == "2 0 0 1 1 1 2" ]] || { echo "qa-attest: rc vector ${rcs[*]} ≠ 2 0 0 1 1 1 2"; exit 1; }
+echo "qa-attest: all 7 rows as expected"

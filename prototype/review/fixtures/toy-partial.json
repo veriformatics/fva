@@ -320,8 +320,8 @@
      "fingerprint": "d79da6087c038124da394c0bc2e98933dd9a103681eb7e64bc052231995d2053",
      "decision": "reject",
      "note": "QA fixture: wraps at 2^32, the requirement wanted an error on overflow",
-     "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:24:25Z"
+     "reviewer": "QA fixture <qa@example.org>",
+     "at": "2025-12-12T00:00:00Z"
     }
    }
   },
@@ -700,8 +700,8 @@
      "fingerprint": "2509a314c53479c1fd96ff53540776d05db5fcdae8d243b4edcfa227348cf211",
      "decision": "accept",
      "note": "QA fixture, not a user approval",
-     "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:24:25Z"
+     "reviewer": "QA fixture <qa@example.org>",
+     "at": "2025-12-12T00:00:00Z"
     }
    }
   }
@@ -719,5 +719,5 @@
   "total": 3,
   "why": "2 of 3 claims without a current approval"
  },
- "snapshotSha": "fc4a1d67d78b05c7d6100d509ae7eba8c5ad0bd46e0b91a824ea3ed954846cf0"
+ "snapshotSha": "b6b6c847d3a205f25b228db151c80f073c7ec892607384cf90eedfeb5651b781"
 }

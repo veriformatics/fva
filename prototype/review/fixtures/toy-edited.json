@@ -320,8 +320,8 @@
      "fingerprint": "d79da6087c038124da394c0bc2e98933dd9a103681eb7e64bc052231995d2053",
      "decision": "accept",
      "note": "QA fixture, not a user approval",
-     "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:24:26Z"
+     "reviewer": "QA fixture <qa@example.org>",
+     "at": "2025-12-12T00:00:00Z"
     }
    }
   },
@@ -523,8 +523,8 @@
      "fingerprint": "2eea3222c2d4762c6a80f0a191f9b905ef76b0090c047f23f5e96098bb00e77d",
      "decision": "accept",
      "note": "QA fixture, not a user approval",
-     "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:24:25Z"
+     "reviewer": "QA fixture <qa@example.org>",
+     "at": "2025-12-12T00:00:00Z"
     }
    }
   },
@@ -703,8 +703,8 @@
      "fingerprint": "2509a314c53479c1fd96ff53540776d05db5fcdae8d243b4edcfa227348cf211",
      "decision": "accept",
      "note": "QA fixture, not a user approval",
-     "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:24:26Z"
+     "reviewer": "QA fixture <qa@example.org>",
+     "at": "2025-12-12T00:00:00Z"
     }
    }
   }
@@ -722,5 +722,5 @@
   "total": 3,
   "why": "1 of 3 claims without a current approval"
  },
- "snapshotSha": "87b5eb5c32c6f798f5eff864346153984e156d1ecc51a33efba3f20f6c4be318"
+ "snapshotSha": "e07845b72523928e14812a3512e1db0e6b87455ad487c38de98c6548fc180398"
 }

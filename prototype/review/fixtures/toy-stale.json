@@ -320,8 +320,8 @@
      "fingerprint": "d79da6087c038124da394c0bc2e98933dd9a103681eb7e64bc052231995d2053",
      "decision": "accept",
      "note": "QA fixture, not a user approval",
-     "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:24:26Z"
+     "reviewer": "QA fixture <qa@example.org>",
+     "at": "2025-12-12T00:00:00Z"
     }
    }
   },
@@ -527,8 +527,8 @@
      "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
      "decision": "accept",
      "note": "QA fixture, not a user approval",
-     "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:24:25Z"
+     "reviewer": "QA fixture <qa@example.org>",
+     "at": "2025-12-12T00:00:00Z"
     }
    }
   },
@@ -707,8 +707,8 @@
      "fingerprint": "2509a314c53479c1fd96ff53540776d05db5fcdae8d243b4edcfa227348cf211",
      "decision": "accept",
      "note": "QA fixture, not a user approval",
-     "reviewer": "veriformatics-dev <hello@veriformatics.ai>",
-     "at": "2026-12-13T23:24:26Z"
+     "reviewer": "QA fixture <qa@example.org>",
+     "at": "2025-12-12T00:00:00Z"
     }
    }
   }
@@ -726,5 +726,5 @@
   "total": 3,
   "why": "1 of 3 claims without a current approval"
  },
- "snapshotSha": "8ae4fd03822b58c9417c354522b713110f5ae602498fa2ab1796027743496b81"
+ "snapshotSha": "143ea9bb4194ef003570b99a01959189ca2b02d7c50ddc463ca30bbbe6a82a5d"
 }
