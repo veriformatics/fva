@@ -31,7 +31,7 @@ paths:
   `world/` (`fixtures`) + `fromtext.out` (`preflight`: wasmtime's stdout, sha256-pinned), all
   gitignored; `Proof` (per commit) proves `wasiImports` + `run_start`, `ProofRun` (schedule) proves
   `fromtext` from the checkpointed run.
-- `fva trust` on this subject ≈ 25 min per mode (10 of them exporting `bytes`, D107) ⇒ the schedule
+- `fva trust` on this subject ~25 min per mode (10 of them exporting `bytes`, D107) → the schedule
   runs it (Decisions D28 gate placement; U29d's workflow): `FVA_SUBJECT_SCHEDULED=1
   scripts/test-subjects --shard K/N` adds its row (root `ProofRun`, surface 34); per commit `Proof`
   + `Neg/Start` build.

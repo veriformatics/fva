@@ -26,7 +26,7 @@ paths:
   `x`) + F2 seams (`Seams`, `Links`: symbolic steps between segments) + F3 composition (`Core` over
   abstract cut states, `Proof`). `Twin` = the kernel facts at each cut (20 `kernel_rfl`
   declarations: 10 `trun` certificates (6 odd, 4 even), `instF` + 9 cut bundles, each re-running
-  its twin prefix from launch; ≈ 450 s, 4.8 GB): the cut indices = the twins' (x = 1 odd, x = 0
+  its twin prefix from launch; ~450 s, 4.8 GB): the cut indices = the twins' (x = 1 odd, x = 0
   even) transition counts at the seams, so a change to `eh.wasm`'s decoded module fails `Twin` at
   the kernel (custom-section contents never reach it: byte identity = the placed file's sha256
   pin + the rebuild `cmp`); re-derive the cuts from a step-by-step `Machine` trace of both twins

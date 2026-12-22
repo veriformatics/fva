@@ -59,8 +59,9 @@ d=$(fresh fixture) && echo 'leanprover/lean4:v4.0.0' >"$d/FVATest/Mutate/fixture
 d=$(fresh init-rev) && sed -i 's/rev = \\"v/rev = \\"v9/' "$d/FVA/Tool/Init.lean" &&
 	expect_fail "fva init's Mathlib rev drift" "$d" scripts/check-pins
 # D91: spec-lint (gate step spec-lint) over throwaway copies of .agent/spec.md — a malformed Tasks
-# row, alone and between two indented lines that open with inline code (not fences) → rc 1, the copy
-# unchanged → rc 0, a missing file → rc 2
+# row, alone and between two indented lines that open with inline code (not fences) → rc 1, the queue
+# pointer (Tasks' last line) turned into a task row or indented → rc 1, the copy unchanged → rc 0, a
+# missing file → rc 2
 spec_lint() { # label want-rc file
 	.agent/spec-lint "$3" >/dev/null 2>&1
 	local rc=$?
@@ -77,6 +78,14 @@ spec_lint 'a malformed Tasks row' 1 "$d/row.md"
 awk '{ print } /^## Tasks$/ { print "  ```x``` a"; print "- a malformed Tasks row"; print "  ```y``` b" }' \
 	.agent/spec.md >"$d/inline.md"
 spec_lint 'a malformed Tasks row between inline-code lines' 1 "$d/inline.md"
+pointer() { # prefix → the spec with Tasks' queue pointer under that prefix
+	awk -v p="$1" '/^## / { t = $0 == "## Tasks" }
+		t && /^- [^[].*\.agent\/deferred\.md/ { sub(/^- /, p) } { print }' .agent/spec.md
+}
+pointer '- [ ] ' >"$d/pointer-task.md"
+spec_lint 'the queue pointer as a task row' 1 "$d/pointer-task.md"
+pointer '  - ' >"$d/pointer-sub.md"
+spec_lint 'the queue pointer indented' 1 "$d/pointer-sub.md"
 spec_lint 'a missing file' 2 "$d/absent.md"
 # D114: lean-preflight before any lake call — the pinned lean → rc 0, another or none → rc 2 naming
 # it; the gate (fast) + test-mutation stop there (rc 2) under a planted lean of another version, their

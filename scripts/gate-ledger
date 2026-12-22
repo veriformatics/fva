@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gate step ledger (template `Execution`: the record of which steps buy signal). One TSV per host,
+# Gate step ledger (`.agent/law/late.md` `Gate`: the record of which steps buy signal). One TSV per host,
 # $FVA_GATE_LEDGER/<host>.tsv (default .cache/gate-ledger, gitignored): per-host files let a pool
 # run's file come back by `offload run --get .cache/gate-ledger` without clobbering this host's.
 # Row = run (UTC start) host tree mode step seconds verdict note. tree = the gated working tree's

@@ -26,10 +26,10 @@ paths:
   departures-list entry + its `basis: contract` vectors.
 - `scripts/wasi-vectors.lean` + `scripts/wasi-imports.lean` live outside `FVATest/`: every `.lean`
   under `FVATest/` enters the mutation module graph (`.claude/rules/fva-mutation.md`), whose
-  modules need oleans; the scripts run interpreted (`lake env lean --run`, ≈ 40 s for 164 vectors).
+  modules need oleans; the scripts run interpreted (`lake env lean --run`, ~40 s for 164 vectors).
 - Gate step `wasi` (`scripts/test-wasi`: the vectors, the model's numbering vs the WITX table
   `FVATest/Wasi/oracle/abi.tsv` + the import link check on wasmtime; full gate `--oracle` adds the
-  ≈ 75 s wasmtime replay) = mutation stage `test:wasi` (helpers): a model defect must exit 1 (a
+  ~75 s wasmtime replay) = mutation stage `test:wasi` (helpers): a model defect must exit 1 (a
   call name the model lacks included), never 2 (fvamut records no row for a stage's rc 2).
   Corpus rows 183+ = MAIN's kills of the mutants rows 1–182 leave alive (README `Rows 183+`): a
   survivor of `test:wasi` → a row in that range (wasmtime basis wherever the pinned wasmtime
@@ -48,7 +48,7 @@ paths:
   call name the model lacks, a WITX table value changed → rc 1, a malformed vector → rc 2; a
   neutered harness returns 0 on the changed one).
 - A model bug that lets a write near 2^63 succeed builds a huge file: its vector or example never
-  ends instead of going red ⇒ run red checks of such cases under `systemd-run --user --scope -p
+  ends instead of going red → run red checks of such cases under `systemd-run --user --scope -p
   MemoryMax=8G`; size examples take a symbolic length (`simp` expands a literal
   `List.replicate (2 ^ 63) …`).
 - `fva run` (U29b2, `FVA/Tool/Run.lean` = glue graded by `scripts/test-wasi-run`): machine segments
