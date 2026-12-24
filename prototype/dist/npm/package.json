@@ -1,0 +1,33 @@
+{
+  "name": "fva-mcp",
+  "version": "0.1.0-alpha.1",
+  "description": "MCP server for FVA (Formally Verify Anything): AI agents prove properties of the compiled program",
+  "license": "Apache-2.0",
+  "homepage": "https://veriformatics.ai",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/veriformatics/fva.git",
+    "directory": "prototype/dist/npm"
+  },
+  "bin": {
+    "fva-mcp": "fva-mcp.js"
+  },
+  "files": [
+    "fva-mcp.js"
+  ],
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "mcp",
+    "formal-verification",
+    "lean4",
+    "webassembly"
+  ]
+}

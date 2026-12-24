@@ -33,6 +33,8 @@ ok lift-content grep -q decode_eq L.lean
 ok init fva init myproof --lib MyProof --wasm toy.wasm
 ok init-vendored test -f myproof/fva/FVA/Spec/CAbi.lean -a -f myproof/fva/trust/kernel-pins.tsv
 ok tools bash "$(echo "$FVA_HOME"/*/scripts/fetch-tools)"
+mkdir "$w/plain" && ok archive tar -xzf "$(echo "$dist"/fva-*-x86_64-linux.tar.gz)" -C "$w/plain"
+ok archive-help "$w/plain/fva/.lake/build/bin/fva" help
 ok difftest fva difftest toy.wasm --cases 2
 ok mcp python "$here/mcp-probe.py" "$w/projects"
 if [[ ${2:-} == --full ]]; then

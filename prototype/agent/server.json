@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.veriformatics/fva",
+  "title": "FVA: Formally Verify Anything",
+  "description": "Prove properties of a compiled program in Lean, checked by independent kernels (preview)",
+  "version": "0.1.0a1",
+  "websiteUrl": "https://veriformatics.ai",
+  "repository": {
+    "url": "https://github.com/veriformatics/fva",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "fva-mcp",
+      "version": "0.1.0a1",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--root",
+          "description": "A directory whose projects the tools may read, write and build",
+          "isRequired": true,
+          "isRepeated": true,
+          "format": "filepath"
+        }
+      ]
+    }
+  ]
+}

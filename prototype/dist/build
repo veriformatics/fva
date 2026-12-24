@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The preview wheels (PROTOTYPE): fva = the built binary + the files `fva init` vendors (the list read
+# The preview wheels + release archive (PROTOTYPE): fva = the built binary + the files `fva init` vendors (the list read
 # from FVA/Tool/Init.lean, so the two cannot drift); fva-mcp = prototype/agent. Needs a built tree
 # (lake build fva), its Lean toolchain (license texts) + uv. Usage: prototype/dist/build OUTDIR
 set -euo pipefail
@@ -43,6 +43,9 @@ cp -R prototype/agent "$work/agent"
 sed -i "s/^dependencies = \[/dependencies = [\"fva==$version\", /; /^fva-mcp-demo = /d" "$work/agent/pyproject.toml"
 rm "$work/agent/src/fva_agent/demo.py"
 mkdir -p "$out"
+# the same root as a plain archive: the GitHub release asset the Rust launcher downloads
+tar -C "$root/.." --sort=name --owner=0 --group=0 --numeric-owner --transform 's/^_root/fva/' \
+	-czf "$out/fva-$version-x86_64-linux.tar.gz" _root
 uv build -q --wheel --out-dir "$out" "$work/fva"
 uv build -q --wheel --out-dir "$out" "$work/agent"
-ls -l "$out"/*.whl
+ls -l "$out"/*.whl "$out"/*.tar.gz
