@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# The preview wheels as a stranger gets them (PROTOTYPE): a new environment + home, no file of this
+# checkout on any path but the Toy example's inputs. Usage: prototype/dist/test-install DISTDIR [--full]
+# --full (a fresh machine: elan, bwrap, ~7 GB of Mathlib downloads) also builds a project, wants
+# PASS from fva trust, and FAIL after one changed byte of the .wasm.
+# rc 0 pass / 1 a check failed / 2 setup.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+dist=$(realpath "${1:?usage: test-install DISTDIR [--full]}")
+w=$(mktemp -d)
+trap 'rm -rf "$w"' EXIT
+uv venv -q "$w/env" && uv pip install -q --python "$w/env" --prerelease allow "$dist"/*.whl || exit 2
+export FVA_HOME=$w/fva-home PATH=$w/env/bin:$PATH
+unset FVA_BIN FVA_REMOTE PYTHONPATH
+bad=0
+ok() { # name, command…
+	local n=$1 rc
+	shift
+	"$@" >"$w/log" 2>&1
+	rc=$?
+	if [[ $rc == 0 ]]; then echo "ok    $n"; else
+		echo "WRONG $n (rc $rc)"
+		tail -30 "$w/log"
+		bad=1
+	fi
+}
+mkdir -p "$w/projects" && cd "$w/projects" || exit 2
+cp "$repo/FVATest/Examples/Toy/toy.wasm" .
+ok help fva help
+ok lift fva lift toy.wasm L.lean --ns L
+ok lift-content grep -q decode_eq L.lean
+ok init fva init myproof --lib MyProof --wasm toy.wasm
+ok init-vendored test -f myproof/fva/FVA/Spec/CAbi.lean -a -f myproof/fva/trust/kernel-pins.tsv
+ok tools bash "$(echo "$FVA_HOME"/*/scripts/fetch-tools)"
+ok difftest fva difftest toy.wasm --cases 2
+ok mcp python "$here/mcp-probe.py" "$w/projects"
+if [[ ${2:-} == --full ]]; then
+	for f in Spec Proof; do
+		sed 's/FVATest\.Examples\.Toy\./MyProof./g; s/Examples\.Toy/MyProof/g' "$repo/FVATest/Examples/Toy/$f.lean" >"myproof/MyProof/$f.lean"
+	done
+	cd myproof || exit 2
+	ok cache lake exe cache get
+	ok build lake build
+	trust=(fva trust . --spec-module MyProof.Spec --root-module MyProof)
+	ok trust-pass "${trust[@]}"
+	tail -25 "$w/log"
+	ok mcp-test-claims python "$here/mcp-probe.py" "$w/projects" --claims
+	printf '\x01' | dd of=MyProof/toy.wasm bs=1 seek=172 conv=notrunc status=none
+	"${trust[@]}" >"$w/log" 2>&1
+	rc=$?
+	if [[ $rc == 1 ]] && grep -q '\[link\]' "$w/log"; then echo "ok    trust-fail-changed-byte"; else
+		echo "WRONG trust-fail-changed-byte (rc $rc, want 1 + [link])"
+		tail -30 "$w/log"
+		bad=1
+	fi
+fi
+exit $bad

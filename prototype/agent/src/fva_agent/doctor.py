@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .runner import REPO, fva_bin
+from .runner import CHECKOUT, REPO, fva_bin
 
 
 def sh(argv, timeout=20):
@@ -101,13 +101,13 @@ def c_bwrap(ctx):
 @check("wasmtime", ["difftest", "explain examples", "run comparisons"])
 def c_wasmtime(ctx):
     rc, out = sh(["wasmtime", "--version"])
-    return ("ok", out, None) if rc == 0 else ("missing", out[:200], "scripts/fetch-tools (.tools/bin)")
+    return ("ok", out, None) if rc == 0 else ("missing", out[:200], f"bash {REPO}/scripts/fetch-tools")
 
 
 @check("wasm-tools", ["spec suite", "profile classifier"], required=False)
 def c_wasmtools(ctx):
     rc, out = sh(["wasm-tools", "--version"])
-    return ("ok", out, None) if rc == 0 else ("missing", out[:200], "scripts/fetch-tools (.tools/bin)")
+    return ("ok", out, None) if rc == 0 else ("missing", out[:200], f"bash {REPO}/scripts/fetch-tools")
 
 
 @check("kernels", ["trust"])
@@ -144,7 +144,7 @@ def c_canaries(ctx):
     have = [n for n in names if (root / n).exists() or any(root.glob(n + "*"))]
     if len(have) < len(names):
         return ("missing", f"{len(have)}/{len(names)} pinned canaries under {root}",
-                "scripts/fetch-canaries (a missing canary = [checker] FAIL)")
+                f"bash {REPO}/scripts/fetch-canaries (a missing canary = [checker] FAIL)")
     return "ok", f"{len(names)} pinned canaries present", None
 
 
@@ -186,7 +186,7 @@ def doctor(project: Path) -> dict:
 def main():
     ap = argparse.ArgumentParser(prog="fva-doctor", description=__doc__.splitlines()[0])
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--project", default=str(REPO), help="the Lake project (default: the fva repo)")
+    ap.add_argument("--project", default=str(CHECKOUT or Path.cwd()), help="the Lake project (default: the fva checkout, else here)")
     a = ap.parse_args()
     r = doctor(Path(a.project).resolve())
     if a.json:

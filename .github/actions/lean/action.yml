@@ -4,6 +4,10 @@
 # uploading 404'd every job that started in that window (CI run 46394521141).
 name: Lean setup
 description: Pinned elan, the lean-toolchain release and Mathlib's cache
+inputs:
+  mathlib-cache:
+    description: also fetch Mathlib's cache into the checkout (false = elan alone)
+    default: "true"
 runs:
   using: composite
   steps:
@@ -27,5 +31,6 @@ runs:
         "$HOME/.elan/bin/lean" --version
         "$HOME/.elan/bin/lake" --version
     - name: Mathlib cache
+      if: inputs.mathlib-cache == 'true'
       shell: bash
       run: lake exe cache get

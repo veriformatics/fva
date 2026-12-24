@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# The preview wheels (PROTOTYPE): fva = the built binary + the files `fva init` vendors (the list read
+# from FVA/Tool/Init.lean, so the two cannot drift); fva-mcp = prototype/agent. Needs a built tree
+# (lake build fva), its Lean toolchain (license texts) + uv. Usage: prototype/dist/build OUTDIR
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+out=$(realpath -m "${1:?usage: prototype/dist/build OUTDIR}")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp -R prototype/dist/fva "$work/fva"
+root=$work/fva/src/fva/_root
+rm -rf "$root"
+mkdir -p "$root/.lake/build/bin"
+mapfile -t vendored < <(sed -n '/^def vendored/,/\]/p' FVA/Tool/Init.lean | grep -o '"[^"]*"' | tr -d '"')
+[[ ${#vendored[@]} -gt 15 ]] || {
+	echo "build: vendored list not found" >&2
+	exit 2
+}
+git archive HEAD -- "${vendored[@]}" | tar -x -C "$root"
+# users need the two wasm tools alone, none of the repository's scanners
+sed -i -E '/^\t"(gitleaks|osv-scanner|actionlint|zizmor|shfmt|shellcheck) /d' "$root/scripts/fetch-tools"
+strip -o "$root/.lake/build/bin/fva" "${FVA_BIN:-.lake/build/bin/fva}"
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' prototype/dist/fva/pyproject.toml)
+[[ $version == "$(sed -n 's/^version = "\(.*\)"/\1/p' prototype/agent/pyproject.toml)" ]] || {
+	echo "build: the two packages' versions differ" >&2
+	exit 2
+}
+echo "$version-$(cd "$root" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)" >"$root/BUILD"
+cp LICENSE "$work/fva/"
+sysroot=$(lean --print-prefix)
+{
+	echo "The fva program is linked statically against the Lean 4 runtime + standard library and the"
+	echo "libraries below (GMP under the LGPL: relink from the public sources with \`lake build fva\`),"
+	echo "and contains compiled code of Mathlib and its dependencies (Apache-2.0, text in LICENSE;"
+	echo "copyright their authors, https://github.com/leanprover-community/mathlib4)."
+	for f in LICENSE LICENSES; do
+		printf '\n===== Lean 4: %s =====\n\n' "$f"
+		cat "$sysroot/$f"
+	done
+} >"$work/fva/THIRD-PARTY-NOTICES"
+cp -R prototype/agent "$work/agent"
+# the demo drives the checkout's own examples
+sed -i "s/^dependencies = \[/dependencies = [\"fva==$version\", /; /^fva-mcp-demo = /d" "$work/agent/pyproject.toml"
+rm "$work/agent/src/fva_agent/demo.py"
+mkdir -p "$out"
+uv build -q --wheel --out-dir "$out" "$work/fva"
+uv build -q --wheel --out-dir "$out" "$work/agent"
+ls -l "$out"/*.whl

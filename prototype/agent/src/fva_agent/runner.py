@@ -1,7 +1,7 @@
 """How the prototype reaches `fva` (PROTOTYPE shortcut: IMPLEMENT puts these tools inside `fva`).
 
 Light commands (help, lift, difftest, call) run a local `fva` binary: FVA_BIN, else
-prototype/agent/.bin/fva (a copy of the proof host's build), else `fva` on PATH.
+prototype/agent/.bin/fva (a copy of the proof host's build), else the `fva` wheel's, else PATH.
 Heavy commands (build, trust) run where FVA_REMOTE says: unset = locally; `vflab` = through
 `offload fvrun` from the fva checkout (the project must lie inside it; CLAUDE.local.md Runs).
 """
@@ -11,7 +11,20 @@ import shutil
 import subprocess
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[4]
+try:
+    import fva as wheel  # the published pair of packages; absent in a checkout
+except ImportError:
+    wheel = None
+
+_up = Path(__file__).resolve().parents
+CHECKOUT = _up[4] if len(_up) > 4 and (_up[4] / "FVA/Spec").is_dir() else None
+if CHECKOUT is None and wheel is None:
+    raise SystemExit("fva-mcp: neither an FVA checkout nor the fva package is present")
+# FVA's own files: AGENT.md, trust/, scripts/, .cache/canaries
+REPO = CHECKOUT or wheel.root()
+DATA = CHECKOUT / "prototype/agent" if CHECKOUT else Path(__file__).with_name("_data")
+if CHECKOUT is None:
+    os.environ["PATH"] = f"{os.environ.get('PATH', '')}:{REPO / '.tools/bin'}"
 
 
 def fva_bin() -> str | None:
@@ -20,6 +33,8 @@ def fva_bin() -> str | None:
     local = REPO / "prototype/agent/.bin/fva"
     if local.exists():
         return str(local)
+    if CHECKOUT is None:
+        return str(wheel.binary())
     return shutil.which("fva")
 
 

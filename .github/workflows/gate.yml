@@ -4,12 +4,13 @@
 # Mathlib oleans come from its cache, never a rebuild. `ci/**` pushes = an agent's full gate, except
 # `ci/fuzz-*` (a fuzz campaign, fuzz.yml), `ci/mut-*` (mutation shards, mutation.yml) and
 # `ci/bustools-*` (the scheduled bustools replay on demand, bustools.yml) and `ci/j2wasm-*` (the
-# scheduled r1.wasm rebuild on demand, j2wasm.yml).
+# scheduled r1.wasm rebuild on demand, j2wasm.yml) and `ci/preview-*` (the preview wheels,
+# preview.yml).
 name: gate
 
 on:
   push:
-    branches: [main, "ci/**", "!ci/fuzz-**", "!ci/mut-**", "!ci/bustools-**", "!ci/j2wasm-**"]
+    branches: [main, "ci/**", "!ci/fuzz-**", "!ci/mut-**", "!ci/bustools-**", "!ci/j2wasm-**", "!ci/preview-**"]
   pull_request:
 
 permissions:

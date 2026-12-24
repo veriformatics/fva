@@ -1,9 +1,17 @@
 [project]
-name = "fva-agent-prototype"
-version = "0.0.0"
-description = "PROTOTYPE (disposable): MCP server + doctor + skill around the fva CLI"
+name = "fva-mcp"
+version = "0.1.0a1"
+description = "MCP server for FVA (Formally Verify Anything): AI agents prove properties of the compiled program"
+readme = "README.md"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+# the checkout runs its own fva build (.bin/fva, FVA_BIN); the published wheel brings one: build adds
+# the `fva` wheel of the same version (prototype/dist/build)
 dependencies = ["mcp>=1.20,<2"]
+
+[project.urls]
+Homepage = "https://veriformatics.ai"
+Repository = "https://github.com/veriformatics/fva"
 
 [project.scripts]
 fva-mcp = "fva_agent.server:main"
@@ -16,3 +24,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fva_agent"]
+[tool.hatch.build.targets.wheel.force-include]
+"test_claims.py" = "fva_agent/_data/test_claims.py"
+"lean/Claims.lean" = "fva_agent/_data/lean/Claims.lean"
+"skill/fva/SKILL.md" = "fva_agent/_data/skill/fva/SKILL.md"

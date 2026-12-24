@@ -215,8 +215,8 @@ wheels = [
 ]
 
 [[package]]
-name = "fva-agent-prototype"
-version = "0.0.0"
+name = "fva-mcp"
+version = "0.1.0a1"
 source = { editable = "." }
 dependencies = [
     { name = "mcp" },
