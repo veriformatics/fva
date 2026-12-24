@@ -14,6 +14,7 @@ Top level:
   catalog {pattern, sentence} | null (reviewed-once pattern: show the sentence in place of bespoke review),
   controlled {supported: true, text} | {supported: false, reason} (deterministic controlled-language sentence; D24),
   review {status unreviewed|approved|rejected|stale, approval {claim, fingerprint, decision accept|reject, note, reviewer, at} | null}}
+- `tests` (absent = never run; `prototype/agent/test_claims.py`: testing, never proof, no part of `review`): `claims{name}` {status NONE FOUND|COUNTEREXAMPLE|NOT TESTABLE|NO INPUT, tested, export, why, counterexample {args, wasmReturns, claimSays}, holdsForAnyArtifact true|false|null (ill-typed generalization), redefines[] (what the spec defines anew, e.g. `LT (BitVec 32)`), says (the claim's docstring)}, `exportsWithoutTestedClaim[]`, `planted` {tried, places, caught, sameAnswers, unnoticed[] {change, function, export, args, original, changed}} | null
 - `glossary` {term: definition} = the controlled language's words, reviewed once
 - `review` {state "FAIL" | "PROVEN, UNREVIEWED" | "VERIFIED", rc 1|2|0, approved, total}
 - `snapshotSha` = identity of this snapshot (a receipt binds to it)

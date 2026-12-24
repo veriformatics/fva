@@ -18,7 +18,8 @@ function choose(article, choice) {
   article.querySelector('.local').textContent = choice
     ? (choice === 'accept' ? 'Accept' : 'Reject') + ' selected for this receipt.'
     : 'No new decision.';
-  document.querySelector('#pending').textContent = (articles.length - choices.size) + ' claims with no new decision.';
+  const left = articles.length - choices.size;
+  document.querySelector('#pending').textContent = `${left} ${left === 1 ? 'claim' : 'claims'} with no new decision.`;
   exportButton.disabled = !choices.size;
 }
 

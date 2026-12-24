@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# test_claims.py against planted claims (proof host: `offload fvrun -- prototype/agent/qa-claims`): each
+# row = the finding it must report. The probes are placed under FVATest/Cheats for the run (fva
+# trust takes modules of a Lake library) and removed after it. --trust: also shows that today's
+# fva trust PASSes all three (the gap D155 + D156 close), ~8 min. OUT=<dir> keeps the JSON.
+set -uo pipefail
+cd "$(dirname "$0")/../.." || exit 2
+export PATH=$PWD/.tools/bin:$PATH
+out=${OUT:-$(mktemp -d)}
+mkdir -p "$out"
+probes=(ProbeAny ProbeLT ProbeWeak)
+clean() { for p in "${probes[@]}"; do rm -rf "FVATest/Cheats/$p" "FVATest/Cheats/$p.lean"; done; }
+trap clean EXIT
+for p in "${probes[@]}"; do
+	cp -r "prototype/agent/probes/$p" FVATest/Cheats/
+	echo "import FVATest.Cheats.$p.Proof" >"FVATest/Cheats/$p.lean"
+done
+lake build fva "${probes[@]/#/FVATest.Cheats.}" FVATest.Examples.{Toy,Relational,Planted,Rust}.Spec >"$out/build.log" 2>&1 || {
+	tail -20 "$out/build.log"
+	exit 2
+}
+bad=0
+row() { # name spec wasm want-rc jq-condition
+	python3 prototype/agent/test_claims.py --spec-module "FVATest.$2.Spec" --wasm "FVATest/Examples/$3" --planted 40 --json >"$out/$1.json"
+	local rc=$?
+	if [[ $rc == "$4" ]] && jq -e "$5" "$out/$1.json" >/dev/null; then echo "ok    $1 (rc $rc)"; else
+		echo "WRONG $1 (rc $rc, want $4): $(head -c 600 "$out/$1.json")"
+		bad=1
+	fi
+}
+row probe-any Cheats.ProbeAny Toy/toy.wasm 1 '.claims[0].holdsForAnyArtifact and .claims[0].redefines == []'
+row probe-lt Cheats.ProbeLT Toy/toy.wasm 1 '.claims[0].redefines | length == 1'
+row probe-weak Cheats.ProbeWeak Toy/toy.wasm 1 '(.claims[0] | .status == "NONE FOUND" and .holdsForAnyArtifact == false) and (.planted.unnoticed | length > 0)'
+row toy Examples.Toy Toy/toy.wasm 0 '[.claims[] | .status == "NONE FOUND" and .tested > 20] | all and length == 3'
+row rust Examples.Rust Rust/rust.wasm 0 '.planted.caught == .planted.tried'
+row relational Examples.Relational Toy/toy.wasm 1 '.claims[] | select(.claim | endswith("sumToAtMost")) | .status == "COUNTEREXAMPLE" and .counterexample.args == ["i32:4"]'
+row planted Examples.Planted Toy/toy.wasm 1 '[.claims[] | select(.status == "COUNTEREXAMPLE") | .claim | split(".") | last] | sort == ["clampSpec","sumToSpec","sumToZero"]'
+if [[ ${1:-} == --trust ]]; then
+	for p in ProbeAny ProbeLT ProbeWeak; do
+		.lake/build/bin/fva trust . --spec-module "FVATest.Cheats.$p.Spec" --root-module "FVATest.Cheats.$p" --json >"$out/trust.$p.json"
+		echo "fva trust $p: rc $?"
+	done
+fi
+exit $bad

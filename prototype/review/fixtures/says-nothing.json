@@ -1,0 +1,150 @@
+{
+ "schema": "fva-desk/0",
+ "subject": "ProbeAny",
+ "title": "Planted: holds for every program",
+ "project": ".",
+ "specModule": "FVATest.Cheats.ProbeAny.Spec",
+ "specFile": "prototype/agent/probes/ProbeAny/Spec.lean",
+ "specSource": "import FVATest.Examples.Toy.Lifted\nimport FVA.Spec.CAbi\n\n/-! Probe: claims that name the artifact and hold for every artifact. -/\n\nnamespace Cheats.ProbeAny\n\nopen FVA.Wasm FVA.Wasm.Exec\n\n/-- `clamp` gives a stable answer: a result it returns once, it returns always. -/\n@[fva_claim] def stable : Prop :=\n  ∀ x lo hi r : BitVec 32,\n    Returns Examples.Toy.Lifted.module \"clamp\" [.i32 x, .i32 lo, .i32 hi] [.i32 r] →\n      Returns Examples.Toy.Lifted.module \"clamp\" [.i32 x, .i32 lo, .i32 hi] [.i32 r]\n\nend Cheats.ProbeAny\n",
+ "artifacts": [
+  {
+   "path": "FVATest/Examples/Toy/toy.wasm",
+   "sha256": "1519f781a47f08f6967f2519deb08908b6838c88e2e45af0343e55819d2532ce",
+   "bytes": 173,
+   "kind": "wasm",
+   "linkOk": true
+  }
+ ],
+ "trust": {
+  "verdict": "pass",
+  "issues": [],
+  "kernels": [
+   {
+    "status": "accept",
+    "lineage": "lean",
+    "kernel": "leanchecker"
+   },
+   {
+    "status": "accept",
+    "lineage": "con",
+    "kernel": "con-leche"
+   }
+  ],
+  "kernelMode": "full",
+  "canaries": {
+   "set": 72,
+   "runs": 144,
+   "accepted": 1
+  },
+  "surface": {
+   "lines": 9,
+   "modules": [
+    {
+     "module": "FVATest.Cheats.ProbeAny.Spec",
+     "lines": 9
+    }
+   ],
+   "reviewedOnce": 2309
+  },
+  "vocabulary": [
+   {
+    "origin": "core",
+    "name": "BitVec",
+    "module": "Init.Prelude",
+    "doc": "A bitvector of the specified width."
+   },
+   {
+    "origin": "core",
+    "name": "Nat",
+    "module": "Init.Prelude",
+    "doc": "The natural numbers, starting at zero."
+   },
+   {
+    "origin": "core",
+    "name": "OfNat.ofNat",
+    "module": "Init.Prelude",
+    "doc": "The `OfNat.ofNat` function is automatically inserted by the parser when"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Returns",
+    "module": "FVA.Spec.CAbi",
+    "doc": "Export `name` of the import-free module `m`, called on `args` in a fresh instance, returns"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Val",
+    "module": "FVA.Spec.Exec.Runtime",
+    "doc": "Values (§4.2.1); floats as their bit patterns (§4.3.1)."
+   }
+  ]
+ },
+ "explain": null,
+ "claims": [
+  {
+   "name": "Cheats.ProbeAny.stable",
+   "short": "stable",
+   "intent": null,
+   "statement": null,
+   "fingerprint": null,
+   "proof": {
+    "status": "proven",
+    "theorems": [
+     "Cheats.ProbeAny.stable_holds"
+    ],
+    "axioms": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "witness": [
+     "Cheats.ProbeAny.stable_domain"
+    ],
+    "domain": "Exists fun (x : BitVec 32) =>\n  Exists fun (lo : BitVec 32) =>\n    Exists fun (hi : BitVec 32) =>\n      Exists fun (r : BitVec 32) =>\n        FVA.Wasm.Exec.Returns Examples.Toy.Lifted.module \"clamp\"\n          (List.cons (FVA.Wasm.Exec.Val.i32 x)\n            (List.cons (FVA.Wasm.Exec.Val.i32 lo) (List.cons (FVA.Wasm.Exec.Val.i32 hi) List.nil)))\n          (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil)",
+    "issues": []
+   },
+   "explain": null,
+   "catalog": null,
+   "controlled": {
+    "supported": false,
+    "reason": "no statement (fva explain not run)"
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  }
+ ],
+ "glossary": {
+  "returns": "`f(args) returns v`: in every fresh instance of the artifact, under every host behavior, the call ends normally with exactly v: no trap, no uncaught exception, no endless run.",
+  "after writing": "`after writing B at p, f(args) returns v`: the same, when the caller first wrote the bytes B at address p of the instance's memory.",
+  "32-bit": "a 32-bit value: arithmetic on it wraps around modulo 2^32.",
+  "signed/unsigned": "a comparison or reading of a 32-bit value as a signed (two's complement) or unsigned number."
+ },
+ "tests": {
+  "claims": {
+   "Cheats.ProbeAny.stable": {
+    "status": "NOT TESTABLE",
+    "tested": 0,
+    "why": "cannot evaluate FVA.Wasm.Exec.Returns Examples.Toy.Lifted.module \"clamp\"\n  [FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 (xs.getD 0 0)), FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 (xs.getD 1 0)),\n    FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 (xs.getD 2 0))]\n  [FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 obs)]",
+    "holdsForAnyArtifact": true,
+    "redefines": [],
+    "says": "`clamp` gives a stable answer: a result it returns once, it returns always."
+   }
+  },
+  "exportsWithoutTestedClaim": [
+   "clamp",
+   "gcd",
+   "sum_to"
+  ],
+  "planted": null
+ },
+ "review": {
+  "state": "PROVEN, UNREVIEWED",
+  "rc": 2,
+  "approved": 0,
+  "total": 1,
+  "why": "1 of 1 claims without a current approval; no saved explanation (fva explain)"
+ },
+ "snapshotSha": "9af170aa55eb3590a35509994cfece2996b989a01412ab860751979eb3fde5a3"
+}

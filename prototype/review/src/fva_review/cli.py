@@ -1,6 +1,6 @@
 """fva-review: review state, approvals, attestation, catalog + controlled language (PROTOTYPE).
 
-  fva-review snapshot --trust T.json [--explain E.json] --spec Spec.lean [--project DIR]
+  fva-review snapshot --trust T.json [--explain E.json] [--tests C.json] --spec Spec.lean [--project DIR]
                       [--ledger L] --subject S [--title T] --out B.json
   fva-review status B.json [--json]               rc 0 VERIFIED, 2 PROVEN-UNREVIEWED, 1 FAIL
   fva-review approve B.json --claim C --confirm FP12 [--reject] [--note N] [--ledger L]
@@ -29,6 +29,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("snapshot")
     s.add_argument("--trust", required=True); s.add_argument("--explain")
+    s.add_argument("--tests", help="prototype/agent/test_claims.py --json output")
     s.add_argument("--spec", required=True); s.add_argument("--project", default=str(REPO))
     s.add_argument("--ledger"); s.add_argument("--subject", required=True)
     s.add_argument("--title", default=""); s.add_argument("--out", required=True)
@@ -57,7 +58,7 @@ def main():
         spec = Path(o.spec)
         lp = Path(o.ledger) if o.ledger else proj / spec.parent / "fva-review.json"
         b = bnd.bundle(proj, load(o.trust), load(o.explain) if o.explain else None, spec, lp,
-                       o.subject, o.title or o.subject)
+                       o.subject, o.title or o.subject, load(o.tests) if o.tests else None)
         Path(o.out).write_text(json.dumps(b, indent=1, ensure_ascii=False) + "\n")
         print(f"{o.out}: {b['review']['state']} ({b['review']['approved']}/{b['review']['total']} approved)")
         return 0

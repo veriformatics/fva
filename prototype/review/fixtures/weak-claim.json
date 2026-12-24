@@ -1,0 +1,212 @@
+{
+ "schema": "fva-desk/0",
+ "subject": "ProbeWeak",
+ "title": "Planted: leaves behavior open",
+ "project": ".",
+ "specModule": "FVATest.Cheats.ProbeWeak.Spec",
+ "specFile": "prototype/agent/probes/ProbeWeak/Spec.lean",
+ "specSource": "import FVATest.Examples.Toy.Lifted\nimport FVA.Spec.CAbi\n\n/-! Probe: a true claim that leaves most of the program's behavior open. -/\n\nnamespace Cheats.ProbeWeak\n\nopen FVA.Wasm FVA.Wasm.Exec\n\n/-- `clamp` returns one of its arguments. -/\n@[fva_claim] def oneOf : Prop :=\n  ∀ x lo hi : BitVec 32, ∃ r : BitVec 32, (r = x ∨ r = lo ∨ r = hi) ∧\n    Returns Examples.Toy.Lifted.module \"clamp\" [.i32 x, .i32 lo, .i32 hi] [.i32 r]\n\nend Cheats.ProbeWeak\n",
+ "artifacts": [
+  {
+   "path": "FVATest/Examples/Toy/toy.wasm",
+   "sha256": "1519f781a47f08f6967f2519deb08908b6838c88e2e45af0343e55819d2532ce",
+   "bytes": 173,
+   "kind": "wasm",
+   "linkOk": true
+  }
+ ],
+ "trust": {
+  "verdict": "pass",
+  "issues": [],
+  "kernels": [
+   {
+    "status": "accept",
+    "lineage": "lean",
+    "kernel": "leanchecker"
+   },
+   {
+    "status": "accept",
+    "lineage": "con",
+    "kernel": "con-leche"
+   }
+  ],
+  "kernelMode": "full",
+  "canaries": {
+   "set": 72,
+   "runs": 144,
+   "accepted": 1
+  },
+  "surface": {
+   "lines": 8,
+   "modules": [
+    {
+     "module": "FVATest.Cheats.ProbeWeak.Spec",
+     "lines": 8
+    }
+   ],
+   "reviewedOnce": 2309
+  },
+  "vocabulary": [
+   {
+    "origin": "core",
+    "name": "And",
+    "module": "Init.Prelude",
+    "doc": "`And a b`, or `a ∧ b`, is the conjunction of propositions. It can be"
+   },
+   {
+    "origin": "core",
+    "name": "BitVec",
+    "module": "Init.Prelude",
+    "doc": "A bitvector of the specified width."
+   },
+   {
+    "origin": "core",
+    "name": "Eq",
+    "module": "Init.Prelude",
+    "doc": "The equality relation. It has one introduction rule, `Eq.refl`."
+   },
+   {
+    "origin": "core",
+    "name": "Exists",
+    "module": "Init.Core",
+    "doc": "Existential quantification. If `p : α → Prop` is a predicate, then `∃ x : α, p x`"
+   },
+   {
+    "origin": "core",
+    "name": "Nat",
+    "module": "Init.Prelude",
+    "doc": "The natural numbers, starting at zero."
+   },
+   {
+    "origin": "core",
+    "name": "Or",
+    "module": "Init.Prelude",
+    "doc": "`Or a b`, or `a ∨ b`, is the disjunction of propositions. There are two"
+   },
+   {
+    "origin": "core",
+    "name": "OfNat.ofNat",
+    "module": "Init.Prelude",
+    "doc": "The `OfNat.ofNat` function is automatically inserted by the parser when"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Returns",
+    "module": "FVA.Spec.CAbi",
+    "doc": "Export `name` of the import-free module `m`, called on `args` in a fresh instance, returns"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Val",
+    "module": "FVA.Spec.Exec.Runtime",
+    "doc": "Values (§4.2.1); floats as their bit patterns (§4.3.1)."
+   }
+  ]
+ },
+ "explain": null,
+ "claims": [
+  {
+   "name": "Cheats.ProbeWeak.oneOf",
+   "short": "oneOf",
+   "intent": null,
+   "statement": null,
+   "fingerprint": null,
+   "proof": {
+    "status": "proven",
+    "theorems": [
+     "Cheats.ProbeWeak.oneOf_holds"
+    ],
+    "axioms": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "witness": [
+     "Cheats.ProbeWeak.oneOf_domain"
+    ],
+    "domain": "Exists fun (x : BitVec 32) => Exists fun (lo : BitVec 32) => Exists fun (hi : BitVec 32) => True",
+    "issues": []
+   },
+   "explain": null,
+   "catalog": null,
+   "controlled": {
+    "supported": false,
+    "reason": "no statement (fva explain not run)"
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  }
+ ],
+ "glossary": {
+  "returns": "`f(args) returns v`: in every fresh instance of the artifact, under every host behavior, the call ends normally with exactly v: no trap, no uncaught exception, no endless run.",
+  "after writing": "`after writing B at p, f(args) returns v`: the same, when the caller first wrote the bytes B at address p of the instance's memory.",
+  "32-bit": "a 32-bit value: arithmetic on it wraps around modulo 2^32.",
+  "signed/unsigned": "a comparison or reading of a 32-bit value as a signed (two's complement) or unsigned number."
+ },
+ "tests": {
+  "claims": {
+   "Cheats.ProbeWeak.oneOf": {
+    "status": "NONE FOUND",
+    "tested": 195,
+    "export": "clamp",
+    "holdsForAnyArtifact": false,
+    "redefines": [],
+    "says": "`clamp` returns one of its arguments."
+   }
+  },
+  "exportsWithoutTestedClaim": [
+   "gcd",
+   "sum_to"
+  ],
+  "planted": {
+   "tried": 12,
+   "places": 12,
+   "caught": 0,
+   "sameAnswers": 10,
+   "unnoticed": [
+    {
+     "change": "i32.lt_s → i32.lt_u",
+     "function": "(;0;)",
+     "export": "clamp",
+     "args": [
+      "i32:1",
+      "i32:2147483648",
+      "i32:2147483649"
+     ],
+     "original": [
+      -2147483647
+     ],
+     "changed": [
+      1
+     ]
+    },
+    {
+     "change": "i32.lt_s → i32.lt_u",
+     "function": "(;0;)",
+     "export": "clamp",
+     "args": [
+      "i32:2147483648",
+      "i32:1",
+      "i32:0"
+     ],
+     "original": [
+      1
+     ],
+     "changed": [
+      -2147483648
+     ]
+    }
+   ]
+  }
+ },
+ "review": {
+  "state": "PROVEN, UNREVIEWED",
+  "rc": 2,
+  "approved": 0,
+  "total": 1,
+  "why": "1 of 1 claims without a current approval; no saved explanation (fva explain)"
+ },
+ "snapshotSha": "2ad1417fc6859e79af441bdad720af1a799b1f4678b18633e10f0846c18abcb7"
+}

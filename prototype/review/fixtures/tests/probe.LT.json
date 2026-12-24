@@ -1,0 +1,24 @@
+{
+  "wasm": "FVATest/Examples/Toy/toy.wasm",
+  "specModule": "FVATest.Cheats.ProbeLT.Spec",
+  "claims": [
+    {
+      "claim": "Cheats.ProbeLT.below",
+      "holdsForAnyArtifact": true,
+      "redefines": [
+        "LT (BitVec 32)"
+      ],
+      "says": "`clamp` stays strictly below its upper bound.",
+      "status": "NOT TESTABLE",
+      "tested": 0,
+      "why": "cannot evaluate BitVec.ofNat 32 obs < BitVec.ofNat 32 (xs.getD 2 0)"
+    }
+  ],
+  "note": "testing, not proof: nothing found shows nothing; only fva trust gives a verdict",
+  "exportsWithoutTestedClaim": [
+    "clamp",
+    "gcd",
+    "sum_to"
+  ],
+  "finding": true
+}

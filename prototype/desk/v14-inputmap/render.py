@@ -125,14 +125,53 @@ def table(rows, plotted):
     return detail(f'Recorded examples ({len(rows)})', '<div class="scroll" tabindex="0" role="region" aria-label="Example values"><table><thead><tr>' + head + '</tr></thead><tbody>' + ''.join(body) + '</tbody></table></div>')
 
 
-def claim(c, i, fail):
+def shown(args):
+    return ', '.join(a.split(':')[-1] for a in args)
+
+
+def outcome(v):
+    return f'fails ({v})' if isinstance(v, str) else 'returns ' + ', '.join(str(x % 2**32) for x in v)
+
+
+def tests_note(t, planted):
+    """What testing found for one claim: warnings first, then what the claim leaves open."""
+    if not t:
+        return ''
+    out = []
+    if t.get('holdsForAnyArtifact'):
+        out.append('<p class="warning"><strong>This claim says nothing about this program.</strong> It holds for every program.</p>')
+    if t.get('redefines'):
+        out.append('<p class="warning"><strong>The spec changes the meaning of ordinary notation.</strong> '
+                   'An operator in this claim does not mean what it normally means. The review source defines its own '
+                   + ', '.join(f'<code>{h(x)}</code>' for x in t['redefines']) + '.</p>')
+    x = t.get('counterexample')
+    if x:
+        says = f" The claim says {shown(x['claimSays'])}." if 'claimSays' in x else ' That breaks the claim.'
+        out.append(f'<p class="warning"><strong>An input breaks this claim.</strong> '
+                   f"{h(t['export'])}({h(shown(x['args']))}) {h(outcome(x['wasmReturns']))}.{h(says)}</p>")
+    elif t.get('tested'):
+        out.append(f"<p>{t['tested']} generated inputs ran on the program. None breaks this claim.</p>")
+    else:
+        out.append('<p>No generated input could test this claim.</p>')
+    left = [u for u in (planted or {}).get('unnoticed', []) if u['export'] == t.get('export')]
+    if left:
+        items = ''.join(f"<li>{h(u['export'])}({h(shown(u['args']))}) {h(outcome(u['original']))}. "
+                        f"A changed program {h(outcome(u['changed']))}.</li>" for u in left)
+        out.append(f'<p class="warning"><strong>The claims leave behavior open.</strong> '
+                   f'{len(left)} planted {"change" if len(left) == 1 else "changes"} to the program broke no claim.</p>'
+                   + detail('Changes that no claim notices', f'<ul>{items}</ul>'))
+    return '<section class="tests" aria-label="Test results"><strong>Tests</strong>' + ''.join(out) + '</section>'
+
+
+def claim(c, i, fail, tests=None):
     ex = c['explain'] or {}
     rows = ex.get('examples') or []
     scene, plotted = picture(c, ex.get('params') or [], rows)
     rule = c['catalog'] or c['controlled']
     sentence = rule.get('sentence') or rule.get('text')
     name = 'Reviewed catalog pattern' if c['catalog'] else 'Controlled language'
-    prose = para(ex.get('summary') or c['intent'])
+    said = (((tests or {}).get('claims') or {}).get(c['name']) or {}).get('says', '')
+    prose = para(ex.get('summary') or c['intent'] or said.replace('`', ''))
     if sentence:
         prose = f'<div class="rule"><strong>{name}</strong>{para(sentence)}</div>' + prose
     elif rule.get('reason'):
@@ -151,7 +190,7 @@ def claim(c, i, fail):
     return f'''<article id="claim-{i}" data-index="{i}">
       <header class="claim-head"><h2>{h(c['short'])}</h2><span class="proof{warning}">Proof: {h(c['proof']['status'])}</span></header>
       <div class="claim-grid"><div>{scene}{table(rows, plotted)}</div>
-      <div class="margin">{prose}{lean}<fieldset><legend>Record a decision</legend>
+      <div class="margin">{prose}{tests_note(((tests or {}).get('claims') or {}).get(c['name']), (tests or {}).get('planted'))}{lean}<fieldset><legend>Record a decision</legend>
       <p class="saved">Snapshot review: <strong>{h(REVIEW.get(c['review']['status'], c['review']['status']))}</strong></p>{saved}
       <label for="note-{i}">Review note</label><textarea id="note-{i}" rows="2"></textarea>
       <div class="actions"><button type="button" aria-pressed="false" data-choice="accept"{disabled}>Accept</button>
@@ -179,6 +218,9 @@ def render(b):
     payload = json.dumps(data, ensure_ascii=True).translate({ord(c): chr(92) + f'u{ord(c):04x}' for c in '<>&'})
     css = (HERE / 'atlas.css').read_text()
     js = (HERE / 'receipt.js').read_text()
+    open_exports = (b.get('tests') or {}).get('exportsWithoutTestedClaim') or []
+    if open_exports:
+        explain += para('No tested claim covers these functions: ' + ', '.join(open_exports) + '.')
     source = detail('Review source', '<pre>' + h(b['specSource']) + '</pre>')
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>Input atlas | {h(b['title'])}</title>
@@ -190,12 +232,12 @@ def render(b):
     <section class="evidence" aria-label="Proof evidence"><dl><dt>Trust verdict</dt><dd>{h(trust['verdict'].upper())}</dd>
     <dt>Review surface</dt><dd>{h(trust['surface']['lines'])} lines</dd><dt>Replay kernels</dt><dd>{h(kernels)}</dd></dl>{issues}{explain}{source}</section>
     <nav class="claim-index" aria-label="Jump to a claim">{index}</nav>
-    <section class="receipt-bar" aria-label="New review decisions"><p id="pending" role="status">{len(claims)} claims with no new decision.</p>
+    <section class="receipt-bar" aria-label="New review decisions"><p id="pending" role="status">{len(claims)} {'claim' if len(claims) == 1 else 'claims'} with no new decision.</p>
     <button type="button" id="export" disabled>Export receipt</button></section>
     <dialog id="receipt" aria-labelledby="receipt-title"><h2 id="receipt-title">Review receipt</h2>
     <p>Download this receipt or copy the JSON to import it into FVA. The snapshot has not changed.</p>
     <label for="receipt-text">Receipt JSON</label><textarea id="receipt-text" rows="10" readonly></textarea>
     <div class="actions"><button type="button" id="download">Download JSON</button><button type="button" id="copy">Copy JSON</button>
     <form method="dialog"><button>Close</button></form></div><p id="copy-state" role="status"></p></dialog>
-    {''.join(claim(c, i, fail) for i, c in enumerate(claims))}
+    {''.join(claim(c, i, fail, b.get('tests')) for i, c in enumerate(claims))}
     </main><script id="snapshot" type="application/json">{payload}</script><script>{js}</script></body></html>'''

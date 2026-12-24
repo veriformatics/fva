@@ -44,7 +44,10 @@ def light(args: list[str], cwd: Path | None = None) -> dict:
 def unignore(project: Path, rel: Path) -> list[str]:
     """fvrun syncs unignored files alone; the checkout's `*.wasm` rule would drop the verified
     artifact (`[link]` FAIL) ⇒ add each ignored project file outside `.lake` to the project's
-    own .gitignore as an exception (e2e run 2's finding)."""
+    own .gitignore as an exception (e2e run 2's finding). The checkout itself is no such project: its
+    ignore rules keep caches + fetched subjects off the proof host."""
+    if project.resolve() == REPO:
+        return []
     p = subprocess.run(["git", "ls-files", "-o", "-i", "--exclude-standard", "--", str(rel)],
                        cwd=REPO, capture_output=True, text=True)
     files = [f for f in p.stdout.splitlines()

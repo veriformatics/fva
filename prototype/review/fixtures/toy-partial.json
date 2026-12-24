@@ -712,6 +712,42 @@
   "32-bit": "a 32-bit value: arithmetic on it wraps around modulo 2^32.",
   "signed/unsigned": "a comparison or reading of a 32-bit value as a signed (two's complement) or unsigned number."
  },
+ "tests": {
+  "claims": {
+   "Examples.Toy.sumTo": {
+    "status": "NONE FOUND",
+    "tested": 28,
+    "export": "sum_to",
+    "holdsForAnyArtifact": false,
+    "redefines": [],
+    "says": "`sum_to(n)` on unsigned 32-bit ints: `0 + 1 + … + (n − 1)`, wrapped to 32 bits."
+   },
+   "Examples.Toy.clamp": {
+    "status": "NONE FOUND",
+    "tested": 195,
+    "export": "clamp",
+    "holdsForAnyArtifact": false,
+    "redefines": [],
+    "says": "`clamp(x, lo, hi)` on signed 32-bit ints: `lo` if `x < lo`, else `hi` if `x > hi`, else `x`\n(tested in this order, so with `lo > hi` the result is `lo` for `x < lo` and `hi` otherwise)."
+   },
+   "Examples.Toy.gcd": {
+    "status": "NONE FOUND",
+    "tested": 161,
+    "export": "gcd",
+    "holdsForAnyArtifact": false,
+    "redefines": [],
+    "says": "`gcd(a, b)` on unsigned 32-bit ints: their greatest common divisor (`gcd(a, 0) = a`)."
+   }
+  },
+  "exportsWithoutTestedClaim": [],
+  "planted": {
+   "tried": 12,
+   "places": 12,
+   "caught": 11,
+   "sameAnswers": 1,
+   "unnoticed": []
+  }
+ },
  "review": {
   "state": "PROVEN, UNREVIEWED",
   "rc": 2,
@@ -719,5 +755,5 @@
   "total": 3,
   "why": "2 of 3 claims without a current approval"
  },
- "snapshotSha": "b6b6c847d3a205f25b228db151c80f073c7ec892607384cf90eedfeb5651b781"
+ "snapshotSha": "22278dbbe413c79d341790f7943f1dade2df97c1c4388c187c44bf705e2b2475"
 }

@@ -15,6 +15,7 @@ trap 'rm -rf "$tmp"' EXIT
 snap() { # case subject title trust explain spec ledger
 	local args=(snapshot --trust "$fx/trust/$4.json" --spec "$6" --ledger "$7" --subject "$2" --title "$3" --out "$fx/$1.json")
 	[[ -n $5 ]] && args+=(--explain "$5")
+	[[ -s $fx/tests/$4.json ]] && args+=(--tests "$fx/tests/$4.json") # prototype/agent/test_claims.py
 	rv "${args[@]}"
 }
 toy=FVATest/Examples/Toy
@@ -48,5 +49,10 @@ for f in "$fx"/trust/cheat.*.json; do
 	[[ -s $f ]] || continue
 	c=${f##*/cheat.}; c=${c%.json}
 	snap "cheat-$(tr '[:upper:]' '[:lower:]' <<<"$c")" "Cheat$c" "Cheat: $c (planted defect)" "cheat.$c" "" "FVATest/Cheats/$c/Spec.lean" "$tmp/none.json"
+done
+# claims fva trust PASSes today although a reader would refuse them (prototype/agent/probes)
+for p in "Any:says-nothing:holds for every program" "LT:redefined:the spec redefines <" "Weak:weak-claim:leaves behavior open"; do
+	IFS=: read -r m c title <<<"$p"
+	snap "$c" "Probe$m" "Planted: $title" "probe.$m" "" "prototype/agent/probes/Probe$m/Spec.lean" "$tmp/none.json"
 done
 ls "$fx"/*.json

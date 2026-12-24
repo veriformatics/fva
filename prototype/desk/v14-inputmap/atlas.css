@@ -41,6 +41,11 @@ svg text { fill: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums
 figcaption { margin: .45rem 0 .35rem; }
 .no-map { padding: .75rem; }
 .rule { margin: 0 0 .65rem; padding-left: .75rem; border-left: 2px solid var(--slate); }
+.tests { margin: .8rem 0 .4rem; padding-top: .5rem; border-top: 1px solid var(--slate); }
+.tests > strong { font-size: .875rem; }
+code { font: inherit; font-weight: 650; }
+.tests ul { margin: 0; padding-left: 1.1rem; }
+.tests li + li { margin-top: .35rem; }
 .rule strong { font-size: .875rem; color: var(--slate); }
 summary { color: var(--blue); padding: .35rem 0; width: fit-content; cursor: pointer; font-weight: 640; }
 summary:hover { text-decoration: underline; }

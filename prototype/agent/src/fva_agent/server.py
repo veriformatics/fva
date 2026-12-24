@@ -5,6 +5,7 @@ project directory; file tools stay inside it (path checks below = the prototype'
 """
 import json
 import os
+import re
 import shlex
 from pathlib import Path
 
@@ -17,7 +18,7 @@ mcp = FastMCP("fva", instructions=(
     "FVA proves properties of a compiled WebAssembly artifact in Lean. Start with fva_doctor. "
     "Read the resource fva://guide before writing claims. Workflow: fva_compile_c (or your own "
     "build) → fva_init → write <Lib>/Spec.lean claims (project_write) → write <Lib>/Proof.lean → "
-    "fva_build → fva_trust. Only fva_trust's verdict counts; report it with its review surface."))
+    "fva_build → fva_test_claims → fva_trust. Only fva_trust's verdict counts; report it with its review surface."))
 
 
 def project_path(project: str) -> Path:
@@ -144,6 +145,32 @@ def fva_build(project: str, target: str = "") -> dict:
     cmd = "[ -d .lake/packages/mathlib/.lake/build ] || lake exe cache get >/dev/null 2>&1; "
     r = heavy(cmd + (f"lake build {shlex.quote(target)}" if target else "lake build"), project_path(project))
     r["stdout"] = r["stdout"][-12000:]
+    return r
+
+
+@mcp.tool()
+def fva_test_claims(project: str, spec_module: str, wasm: str, cases: int = 200, planted: int = 0) -> dict:
+    """Test the built spec's claims before you prove them. (1) Runs the .wasm on generated inputs and
+    returns the smallest one that breaks a claim. (2) Flags a claim that holds for every artifact
+    (it says nothing) and reviewed text that redefines library notation (`<` on BitVec). (3) planted=N:
+    makes N one-instruction changes to the .wasm and lists each change of behavior that no claim
+    notices, with the input that shows it. Testing, never proof: rc 0 = nothing found, 1 = a finding,
+    2 = could not run. Claim shapes it cannot run are NOT TESTABLE, with the reason."""
+    inside(project, wasm)
+    if not re.fullmatch(r"[\w.]+", spec_module):
+        raise ValueError("spec_module must be a Lean module name")
+    # a remote run starts in the checkout's copy (heavy: cd from it), a local one uses this checkout
+    root = '"$OLDPWD"' if os.environ.get("FVA_REMOTE") else shlex.quote(str(REPO))
+    cmd = (f"lake build {spec_module} >&2 && python3 {root}/prototype/agent/test_claims.py --json "
+           f"--spec-module {spec_module} --wasm {shlex.quote(wasm)} --cases {int(cases)} --planted {int(planted)}")
+    r = heavy(cmd, project_path(project))
+    try:
+        r["report"] = json.loads(next(l for l in reversed(r["stdout"].splitlines()) if l.startswith("{")))
+        r["stdout"] = ""
+        if "error" not in r["report"]:
+            r["stderr"] = ""
+    except (StopIteration, ValueError):
+        r["stdout"] = r["stdout"][-8000:]
     return r
 
 

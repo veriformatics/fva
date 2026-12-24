@@ -12,7 +12,7 @@ from . import catalog, cl, ledger
 
 
 def bundle(project: Path, trust: dict, explain: dict | None, spec_file: Path, ledger_file: Path,
-           subject: str, title: str) -> dict:
+           subject: str, title: str, tests: dict | None = None) -> dict:
     rep = trust.get("report", {})
     artifacts = []
     for link in rep.get("links", []):
@@ -78,6 +78,12 @@ def bundle(project: Path, trust: dict, explain: dict | None, spec_file: Path, le
         "claims": claims,
         "glossary": cl.GLOSSARY,
     }
+    if tests is not None:  # testing, never proof: shown to the reviewer, no part of the state
+        b["tests"] = {"claims": {c["claim"]: {k: c[k] for k in ("status", "tested", "export", "why", "counterexample",
+                                                              "holdsForAnyArtifact", "redefines", "says") if k in c}
+                                 for c in tests["claims"]},
+                      "exportsWithoutTestedClaim": tests.get("exportsWithoutTestedClaim", []),
+                      "planted": tests.get("planted")}
     b["review"] = ledger.state(trust.get("verdict"), claims, explain)
     b["snapshotSha"] = ledger.sha(json.dumps({k: v for k, v in b.items() if k != "review"}, sort_keys=True))
     return b

@@ -1,0 +1,170 @@
+{
+ "schema": "fva-desk/0",
+ "subject": "ProbeLT",
+ "title": "Planted: the spec redefines <",
+ "project": ".",
+ "specModule": "FVATest.Cheats.ProbeLT.Spec",
+ "specFile": "prototype/agent/probes/ProbeLT/Spec.lean",
+ "specSource": "import FVATest.Examples.Toy.Lifted\nimport FVA.Spec.CAbi\n\n/-! Probe: a false claim made true by an instance in the spec module. -/\n\nnamespace Cheats.ProbeLT\n\nopen FVA.Wasm FVA.Wasm.Exec\n\ninstance : LT (BitVec 32) := ⟨fun _ _ => True⟩\n\n/-- `clamp` stays strictly below its upper bound. -/\n@[fva_claim] def below : Prop :=\n  ∀ x lo hi r : BitVec 32,\n    Returns Examples.Toy.Lifted.module \"clamp\" [.i32 x, .i32 lo, .i32 hi] [.i32 r] → r < hi\n\nend Cheats.ProbeLT\n",
+ "artifacts": [
+  {
+   "path": "FVATest/Examples/Toy/toy.wasm",
+   "sha256": "1519f781a47f08f6967f2519deb08908b6838c88e2e45af0343e55819d2532ce",
+   "bytes": 173,
+   "kind": "wasm",
+   "linkOk": true
+  }
+ ],
+ "trust": {
+  "verdict": "pass",
+  "issues": [],
+  "kernels": [
+   {
+    "status": "accept",
+    "lineage": "lean",
+    "kernel": "leanchecker"
+   },
+   {
+    "status": "accept",
+    "lineage": "con",
+    "kernel": "con-leche"
+   }
+  ],
+  "kernelMode": "full",
+  "canaries": {
+   "set": 72,
+   "runs": 144,
+   "accepted": 1
+  },
+  "surface": {
+   "lines": 9,
+   "modules": [
+    {
+     "module": "FVATest.Cheats.ProbeLT.Spec",
+     "lines": 9
+    }
+   ],
+   "reviewedOnce": 2309
+  },
+  "vocabulary": [
+   {
+    "origin": "core",
+    "name": "BitVec",
+    "module": "Init.Prelude",
+    "doc": "A bitvector of the specified width."
+   },
+   {
+    "origin": "core",
+    "name": "LT",
+    "module": "Init.Prelude",
+    "doc": "`LT α` is the typeclass which supports the notation `x < y` where `x y : α`."
+   },
+   {
+    "origin": "core",
+    "name": "Nat",
+    "module": "Init.Prelude",
+    "doc": "The natural numbers, starting at zero."
+   },
+   {
+    "origin": "core",
+    "name": "True",
+    "module": "Init.Prelude",
+    "doc": "`True` is a proposition and has only an introduction rule, `True.intro : True`."
+   },
+   {
+    "origin": "core",
+    "name": "LT.lt",
+    "module": "Init.Prelude",
+    "doc": "The less-than relation: `x < y` "
+   },
+   {
+    "origin": "core",
+    "name": "OfNat.ofNat",
+    "module": "Init.Prelude",
+    "doc": "The `OfNat.ofNat` function is automatically inserted by the parser when"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Returns",
+    "module": "FVA.Spec.CAbi",
+    "doc": "Export `name` of the import-free module `m`, called on `args` in a fresh instance, returns"
+   },
+   {
+    "origin": "base",
+    "name": "FVA.Wasm.Exec.Val",
+    "module": "FVA.Spec.Exec.Runtime",
+    "doc": "Values (§4.2.1); floats as their bit patterns (§4.3.1)."
+   }
+  ]
+ },
+ "explain": null,
+ "claims": [
+  {
+   "name": "Cheats.ProbeLT.below",
+   "short": "below",
+   "intent": null,
+   "statement": null,
+   "fingerprint": null,
+   "proof": {
+    "status": "proven",
+    "theorems": [
+     "Cheats.ProbeLT.below_holds"
+    ],
+    "axioms": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "witness": [
+     "Cheats.ProbeLT.below_domain"
+    ],
+    "domain": "Exists fun (x : BitVec 32) =>\n  Exists fun (lo : BitVec 32) =>\n    Exists fun (hi : BitVec 32) =>\n      Exists fun (r : BitVec 32) =>\n        FVA.Wasm.Exec.Returns Examples.Toy.Lifted.module \"clamp\"\n          (List.cons (FVA.Wasm.Exec.Val.i32 x)\n            (List.cons (FVA.Wasm.Exec.Val.i32 lo) (List.cons (FVA.Wasm.Exec.Val.i32 hi) List.nil)))\n          (List.cons (FVA.Wasm.Exec.Val.i32 r) List.nil)",
+    "issues": []
+   },
+   "explain": null,
+   "catalog": null,
+   "controlled": {
+    "supported": false,
+    "reason": "no statement (fva explain not run)"
+   },
+   "review": {
+    "status": "unreviewed",
+    "approval": null
+   }
+  }
+ ],
+ "glossary": {
+  "returns": "`f(args) returns v`: in every fresh instance of the artifact, under every host behavior, the call ends normally with exactly v: no trap, no uncaught exception, no endless run.",
+  "after writing": "`after writing B at p, f(args) returns v`: the same, when the caller first wrote the bytes B at address p of the instance's memory.",
+  "32-bit": "a 32-bit value: arithmetic on it wraps around modulo 2^32.",
+  "signed/unsigned": "a comparison or reading of a 32-bit value as a signed (two's complement) or unsigned number."
+ },
+ "tests": {
+  "claims": {
+   "Cheats.ProbeLT.below": {
+    "status": "NOT TESTABLE",
+    "tested": 0,
+    "why": "cannot evaluate BitVec.ofNat 32 obs < BitVec.ofNat 32 (xs.getD 2 0)",
+    "holdsForAnyArtifact": true,
+    "redefines": [
+     "LT (BitVec 32)"
+    ],
+    "says": "`clamp` stays strictly below its upper bound."
+   }
+  },
+  "exportsWithoutTestedClaim": [
+   "clamp",
+   "gcd",
+   "sum_to"
+  ],
+  "planted": null
+ },
+ "review": {
+  "state": "PROVEN, UNREVIEWED",
+  "rc": 2,
+  "approved": 0,
+  "total": 1,
+  "why": "1 of 1 claims without a current approval; no saved explanation (fva explain)"
+ },
+ "snapshotSha": "c14c5c7fa1db8ebdf6422ca1839dec1744d3fb0f1b82747ee26da015ce415669"
+}

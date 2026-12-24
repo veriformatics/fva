@@ -1,6 +1,6 @@
 """`fva-mcp-demo`: an MCP client that starts fva-mcp over stdio and drives each tool once.
 
-Transcript to stdout. Heavy tools (fva_build, fva_trust) run only with FVA_REMOTE set
+Transcript to stdout. Heavy tools (fva_build, fva_test_claims, fva_trust) run only with FVA_REMOTE set
 (`vflab`: offload fvrun) or --heavy; otherwise they are listed as skipped.
 """
 import argparse
@@ -69,6 +69,11 @@ async def demo(heavy: bool):
         err, body = await call(s, "fva_explain_saved", project=".", spec_dir="FVATest/Examples/Toy")
         show(f"{err}fva_explain_saved Toy", body)
         if heavy or os.environ.get("FVA_REMOTE"):
+            err, body = await call(s, "fva_test_claims", project=".", spec_module="FVATest.Examples.Relational.Spec",
+                                   wasm="FVATest/Examples/Toy/toy.wasm", planted=12)
+            show(f"{err}fva_test_claims Relational ({body.get('where')})",
+                 {"rc": body.get("rc"), "claims": (body.get("report") or {}).get("claims"),
+                  "planted": (body.get("report") or {}).get("planted"), "stderr": body.get("stderr", "")[-600:]})
             err, body = await call(s, "fva_trust", project=".", spec_module="FVATest.Examples.Toy.Spec",
                                    root_module="FVATest.Examples.Toy")
             rep = body.get("report") or {}
@@ -76,10 +81,10 @@ async def demo(heavy: bool):
                  {"rc": body.get("rc"), "verdict": rep.get("verdict"), "issues": rep.get("issues"),
                   "replay": (rep.get("report") or {}).get("replay"), "stderr": body.get("stderr", "")[-600:]})
         else:
-            show("fva_build / fva_trust", "skipped: heavy (set FVA_REMOTE=vflab or pass --heavy)")
+            show("fva_build / fva_test_claims / fva_trust", "skipped: heavy (set FVA_REMOTE=vflab or pass --heavy)")
 
 
 def main():
     ap = argparse.ArgumentParser(prog="fva-mcp-demo")
-    ap.add_argument("--heavy", action="store_true", help="also run fva_trust on the Toy example")
+    ap.add_argument("--heavy", action="store_true", help="also run fva_test_claims + fva_trust on the examples")
     asyncio.run(demo(ap.parse_args().heavy))

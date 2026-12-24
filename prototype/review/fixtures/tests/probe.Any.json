@@ -1,0 +1,22 @@
+{
+  "wasm": "FVATest/Examples/Toy/toy.wasm",
+  "specModule": "FVATest.Cheats.ProbeAny.Spec",
+  "claims": [
+    {
+      "claim": "Cheats.ProbeAny.stable",
+      "holdsForAnyArtifact": true,
+      "redefines": [],
+      "says": "`clamp` gives a stable answer: a result it returns once, it returns always.",
+      "status": "NOT TESTABLE",
+      "tested": 0,
+      "why": "cannot evaluate FVA.Wasm.Exec.Returns Examples.Toy.Lifted.module \"clamp\"\n  [FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 (xs.getD 0 0)), FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 (xs.getD 1 0)),\n    FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 (xs.getD 2 0))]\n  [FVA.Wasm.Exec.Val.i32 (BitVec.ofNat 32 obs)]"
+    }
+  ],
+  "note": "testing, not proof: nothing found shows nothing; only fva trust gives a verdict",
+  "exportsWithoutTestedClaim": [
+    "clamp",
+    "gcd",
+    "sum_to"
+  ],
+  "finding": true
+}
