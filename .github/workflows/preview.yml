@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,7 +46,7 @@ jobs:
 
   test:
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,7 +72,7 @@ jobs:
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     needs: test
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: pypi
     permissions:
       id-token: write # PyPI trusted publishing + the MCP registry
@@ -99,7 +99,7 @@ jobs:
   # PyPI takes one pending project per (repository, workflow, environment): fva-mcp has its own
   publish-mcp:
     needs: publish
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: pypi-mcp
     permissions:
       id-token: write # PyPI trusted publishing
@@ -116,7 +116,7 @@ jobs:
 
   registry:
     needs: publish-mcp
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       id-token: write # the registry's login: this repository's organization owns io.github.veriformatics/*
