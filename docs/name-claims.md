@@ -8,8 +8,8 @@ Rule everywhere that matters: a name is claimed by a working release, never by a
 |---|---|---|---|
 | PyPI | `fva`, `fva-mcp` | **ours**: 0.1.0a1, account `veriformatics`, published by `preview.yml` | done; `formally-verify-anything` is free |
 | crates.io | `fva` | **ours**: 0.1.0-alpha.1, account `veriformatics-dev` | done; `fva-mcp` is free |
-| npm | `fva-mcp`, scope `@veriformatics` | free; the package is ready (`prototype/dist/npm`), account `veriformatics-dev`; npm refuses a publish without two-factor login (E403). `fva` = an unrelated data validator (no transfer: only a trademark dispute) | the account's two-factor login, then `npm publish --tag next`; the scope = a free organization `veriformatics`, once a package goes under it |
-| MCP registry | `io.github.veriformatics/fva` | `preview.yml`'s `registry` job publishes `prototype/agent/server.json` | that job green |
+| npm | `fva-mcp` | **ours**: 0.1.0-alpha.1 (tags `next` + `latest`), account `veriformatics-dev` | done; each publish needs the user's security key. `fva` = an unrelated data validator (no transfer: only a trademark dispute); scope `@veriformatics` is free = a free organization `veriformatics`, once a package goes under it |
+| MCP registry | `io.github.veriformatics/fva` | **ours**: 0.1.0a1, published by `preview.yml` | done |
 | Claude Code plugin | marketplace `veriformatics/fva` | ours by the repository path | a marketplace manifest in the repository (D158) |
 | Reservoir (Lean packages) | `@veriformatics/fva` | ours by the repository path, not listed | indexed by itself at 2 stars (1 today); license + root manifest are in place |
 | Homebrew | `fva` | free | own tap now (`veriformatics/tap/fva`); the main list has admission rules (unread) |
