@@ -121,7 +121,7 @@ FVA also uses fvapi, our formal verification API, when the private fvapi library
 
 ## Tasks
 
-- [ ] ITERATE round 1 (user request: what to draw from allsmog/Formal-Verify-Anything): `docs/formal-verify-anything.md` + claim tests in `prototype/agent`, `prototype/review`, desk v14
+- [x] 5d5c5c0c ITERATE round 1 (user request: what to draw from allsmog/Formal-Verify-Anything): `docs/formal-verify-anything.md` + claim tests in `prototype/agent`, `prototype/review`, desk v14
 - [ ] ITERATE round 2: run the prototype artifacts; `v14-inputmap` refined as the review desk; `Decisions` → Review + agent surface into the artifacts (`fva-review status` rc contract + trust report review line; `fva-mcp --root` repeatable)
 - See `.agent/deferred.md` for the deferral queue.
 
