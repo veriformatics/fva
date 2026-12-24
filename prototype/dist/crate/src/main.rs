@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{exit, id, Command, Stdio};
 
 const URL: &str = "https://github.com/veriformatics/fva/releases/download/preview-v0.1.0a1/fva-0.1.0a1-x86_64-linux.tar.gz";
-const SHA256: &str = "@SHA256@";
+const SHA256: &str = "e9a01b4866608800f2ba3e81ce0a1b6434c2f54f4b7c4504d177ddfc992820ff";
 
 type Res<T> = Result<T, Box<dyn Error>>;
 
