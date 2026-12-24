@@ -1,6 +1,7 @@
 """An MCP client against the installed fva-mcp: its tools, its two write guards, its root limit."""
 import asyncio
 import json
+import os
 import sys
 
 from mcp import ClientSession, StdioServerParameters
@@ -8,7 +9,7 @@ from mcp.client.stdio import stdio_client
 
 
 async def main(root, claims):
-    async with stdio_client(StdioServerParameters(command="fva-mcp", args=["--root", root], env=None)) as (r, w), \
+    async with stdio_client(StdioServerParameters(command="fva-mcp", args=["--root", root], env=dict(os.environ))) as (r, w), \
             ClientSession(r, w) as s:
         await s.initialize()
 
@@ -19,9 +20,9 @@ async def main(root, claims):
         if claims:
             err, t = await call("fva_test_claims", project="myproof", spec_module="MyProof.Spec",
                                 wasm="MyProof/toy.wasm", planted=12)
-            rep = json.loads(t).get("report") or {}
-            print(t[:1500])
-            assert not err and [c["status"] for c in rep["claims"]] == ["NONE FOUND"] * 3, "claim tests"
+            rep = {} if err else json.loads(t).get("report") or {}
+            if [c["status"] for c in rep.get("claims", [])] != ["NONE FOUND"] * 3:
+                sys.exit(f"claim tests: {t[-3000:]}")
             return
         names = {t.name for t in (await s.list_tools()).tools}
         assert {"fva_doctor", "fva_test_claims", "fva_trust"} <= names, names
