@@ -57,8 +57,12 @@ def main():
         proj = Path(o.project).resolve()
         spec = Path(o.spec)
         lp = Path(o.ledger) if o.ledger else proj / spec.parent / "fva-review.json"
-        b = bnd.bundle(proj, load(o.trust), load(o.explain) if o.explain else None, spec, lp,
-                       o.subject, o.title or o.subject, load(o.tests) if o.tests else None)
+        try:
+            b = bnd.bundle(proj, load(o.trust), load(o.explain) if o.explain else None, spec, lp,
+                           o.subject, o.title or o.subject, load(o.tests) if o.tests else None)
+        except ValueError as e:
+            print(f"fva review: {e}", file=sys.stderr)
+            sys.exit(2)
         Path(o.out).write_text(json.dumps(b, indent=1, ensure_ascii=False) + "\n")
         print(f"{o.out}: {b['review']['state']} ({b['review']['approved']}/{b['review']['total']} approved)")
         return 0

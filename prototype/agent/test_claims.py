@@ -10,10 +10,14 @@
    breaks no tested claim = behavior the claims do not pin down, with the input that shows it.
 
 Testing, never proof: nothing found shows nothing; fva trust alone gives a verdict. rc 0 = no
-finding, 1 = a counterexample, a lint finding or an unnoticed change, 2 = could not run.
+finding, 1 = a counterexample, a lint finding or an unnoticed change, 2 = could not run (also:
+no claim is about this .wasm). An unnoticed change = a candidate gap: the claims may leave that
+behavior open on purpose. Inputs without a judgment (too costly, no answer in time) are counted
+apart, never as passed.
 Run in a built Lake project (lake env lean; wasmtime + wasm-tools on PATH). Stdlib only.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -32,11 +36,16 @@ SWAP = {"add": "sub", "sub": "add", "mul": "add", "lt_s": "lt_u", "lt_u": "lt_s"
         "shr_s": "shr_u", "div_u": "div_s", "div_s": "div_u", "rem_u": "rem_s", "rem_s": "rem_u"}
 
 
+LATE = "no answer in 5 s"
+# a judgment that shows nothing about the claim; every other non-None one breaks it
+OUTSIDE, UNJUDGED = "outside the premises", "not judged"
+
+
 class Setup(Exception):
     pass
 
 
-def lean(module, seed, n, lint, claim="", observed=None, timeout=300):
+def lean(module, seed, n, lint, claim="", observed=None, wasm="", timeout=300):
     """Run the Lean side; keep every complete line (evaluation may stop on a costly input)."""
     head = f"import Lean\nimport FVA.Spec.CAbi\nimport {module}\n"
     tail = f"\nset_option maxRecDepth 100000\nrun_elab FVAProto.main `{module} {seed} {n} {'true' if lint else 'false'}{' `' + claim if claim else ''}\n"
@@ -44,7 +53,7 @@ def lean(module, seed, n, lint, claim="", observed=None, timeout=300):
         f = Path(d) / "Claims.lean"
         f.write_text(head + BODY.read_text() + tail)
         out, log = Path(d) / "out", Path(d) / "log"
-        env = {**os.environ, "FVA_OUT": str(out)}
+        env = {**os.environ, "FVA_OUT": str(out), "FVA_WASM": str(wasm)}
         if observed is not None:
             o = Path(d) / "observed.jsonl"
             o.write_text("".join(json.dumps(x) + "\n" for x in observed))
@@ -79,11 +88,11 @@ def call(wasm, fn, args):
         p = subprocess.run(["wasmtime", "run", "-W", "timeout=5s", "--invoke", fn, str(wasm), *vals],
                            capture_output=True, text=True, timeout=30)
     except subprocess.TimeoutExpired:
-        return "no answer in 5 s"
+        return LATE
     if p.returncode:
         err = p.stderr
         if "interrupt" in err:
-            return "no answer in 5 s"
+            return LATE
         m = re.search(r"wasm trap: (.*)", err)
         return "trap: " + (m[1] if m else err.strip().splitlines()[-1][:120])
     return [int(x) for x in p.stdout.split()]
@@ -103,26 +112,28 @@ def run_all(pool, wasm, cases):
     return list(pool.map(lambda c: call(wasm, c["fn"], c["args"]), cases))
 
 
-def judge(module, seed, n, answers):
-    """Per case: None = passes or outside the claim, else why it breaks the claim. `answers` may
+def judge(module, seed, n, answers, wasm):
+    """Per case: None = passes, OUTSIDE, UNJUDGED, else why it breaks the claim. `answers` may
     hold several programs' answers: [(program, case, answer)]."""
     out, ask = {}, []
     for key, c, a in answers:
-        if "want" in c:
+        if a == LATE and key == "base":
+            out[key, c["i"]] = UNJUDGED  # slow or endless: a planted change that hangs = caught
+        elif "want" in c:
             out[key, c["i"]] = None if same(a, c["want"]) else "differs"
         elif isinstance(a, str) or len(a) != 1:
-            # a premise "f returns r" is false for a call that does not return: outside the claim,
-            # except under an ∃ (which claims the return); reported, not judged
-            out[key, c["i"]] = None
+            # a premise "f returns r" is false for a call that does not return; an ∃ claims the return
+            out[key, c["i"]] = "does not return" if c.get("mustReturn") else OUTSIDE
         else:
             ask.append({"claim": c["claim"], "xs": c["xs"], "obs": a[0] % (1 << 64), "id": (key, c["i"])})
     if ask:
         uniq = {json.dumps([x["claim"], x["xs"], x["obs"]]): x for x in ask}
-        rows, _, _ = lean(module, seed, n, False, observed=[{k: x[k] for k in ("claim", "xs", "obs")} for x in uniq.values()])
+        rows, _, _ = lean(module, seed, n, False, observed=[{k: x[k] for k in ("claim", "xs", "obs")} for x in uniq.values()], wasm=wasm)
         verdict = {json.dumps([r["claim"], r["xs"], r["obs"]]): r for t, r in rows if t == "JUDGED"}
         for x in ask:
             r = verdict.get(json.dumps([x["claim"], x["xs"], x["obs"]]))
-            out[x["id"]] = None if r is None or not r["premises"] or r["holds"] else "breaks the condition"
+            out[x["id"]] = (UNJUDGED if r is None else OUTSIDE if not r["premises"]
+                             else None if r["holds"] else "breaks the condition")
     return out
 
 
@@ -157,16 +168,21 @@ def mutants(wasm, limit, d):
     return out, len(spots)
 
 
+def says_nothing(r):
+    return bool(r["holdsForAnyArtifact"]) or not r["mentionsArtifact"]
+
+
 def test(module, wasm, n, seed, n_mut):
     lint = [r for t, r in lean(module, seed, 0, True)[0] if t == "LINT"]
     if wasm is None:
         return {"specModule": module, "claims": [{**r, "status": "LINT ONLY", "tested": 0} for r in lint], "note": NOTE,
-                "finding": any(r["holdsForAnyArtifact"] or r["redefines"] for r in lint)}
+                "finding": any(says_nothing(r) or r["redefines"] for r in lint)}
     # one process per claim: an input too costly to evaluate ends that claim's cases alone
     with ThreadPoolExecutor(3) as pool:
-        runs = list(pool.map(lambda r: lean(module, seed, n, False, r["claim"]), lint))
+        runs = list(pool.map(lambda r: lean(module, seed, n, False, r["claim"], wasm=wasm), lint))
     rows = [x for run in runs for x in run[0]]
     claims = {r["claim"]: {"claim": r["claim"], "holdsForAnyArtifact": r["holdsForAnyArtifact"],
+                           "mentionsArtifact": r["mentionsArtifact"],
                            "redefines": r["redefines"], "says": r["says"], "status": "NOT TESTABLE", "tested": 0} for r in lint}
     cases = []
     for t, r in rows:
@@ -184,14 +200,21 @@ def test(module, wasm, n, seed, n_mut):
     for r, (_, rc, err) in zip(lint, runs):
         if rc != 0:
             claims[r["claim"]]["note"] = "stopped at an input too costly to evaluate" + (f": {err}" if err else "")
-    result = {"wasm": str(wasm), "specModule": module, "claims": list(claims.values()), "note": NOTE}
+    other = [c for c in claims.values() if c.get("why", "").startswith("another artifact")]
+    if other and not any(t == "SHAPE" for t, _ in rows):
+        raise Setup(other[0]["why"])
+    result = {"wasm": str(wasm), "wasmSha256": hashlib.sha256(Path(wasm).read_bytes()).hexdigest(), "specModule": module, "claims": list(claims.values()), "note": NOTE}
     with ThreadPoolExecutor(os.cpu_count()) as pool, tempfile.TemporaryDirectory() as d:
         base = run_all(pool, wasm, cases)
-        bad = judge(module, seed, n, [("base", c, a) for c, a in zip(cases, base)])
+        bad = judge(module, seed, n, [("base", c, a) for c, a in zip(cases, base)], wasm)
         for c, a in zip(cases, base):
-            row = claims[c["claim"]]
+            row, why = claims[c["claim"]], bad["base", c["i"]]
+            if why in (OUTSIDE, UNJUDGED):
+                k = "skipped" if why == OUTSIDE else "unjudged"
+                row[k] = row.get(k, 0) + 1
+                continue
             row["tested"] += 1
-            if bad["base", c["i"]]:
+            if why:
                 size = sum(c["xs"])
                 old = row.get("counterexample")
                 row["status"] = "COUNTEREXAMPLE"
@@ -208,35 +231,42 @@ def test(module, wasm, n, seed, n_mut):
             answers = []
             for k, m in enumerate(muts):
                 answers += [(k, c, a) for c, a in zip(used, run_all(pool, m["wasm"], used))]
-            verdict = judge(module, seed, n, answers)
-            table = {"tried": len(muts), "places": spots, "caught": 0, "sameAnswers": 0, "unnoticed": []}
+            verdict = judge(module, seed, n, answers, wasm)
+            table = {"tried": len(muts), "places": spots, "caught": 0, "sameAnswers": 0, "undecided": 0, "unnoticed": []}
             by = {}
             for k, c, a in answers:
                 by.setdefault(k, []).append((c, a))
             for k, m in enumerate(muts):
-                if any(verdict[k, c["i"]] for c, _ in by[k]):
+                said = {verdict[k, c["i"]] for c, _ in by[k]}
+                if said - {None, OUTSIDE, UNJUDGED}:
                     table["caught"] += 1
                     continue
                 diff = [(c, a) for c, a in by[k] if a != base[c["i"]]]
                 if not diff:
                     table["sameAnswers"] += 1
                     continue
+                if UNJUDGED in said:
+                    table["undecided"] += 1
+                    continue
                 c, a = min(diff, key=lambda x: sum(x[0]["xs"]))
                 table["unnoticed"].append({"change": m["change"], "function": m["function"], "export": c["fn"],
                                            "args": c["args"], "original": base[c["i"]], "changed": a})
             result["planted"] = table
-    result["finding"] = any(c["status"] == "COUNTEREXAMPLE" or c["holdsForAnyArtifact"] or c["redefines"]
+    result["finding"] = any(c["status"] == "COUNTEREXAMPLE" or says_nothing(c) or c["redefines"]
                             for c in claims.values()) or bool(result.get("planted", {}).get("unnoticed"))
     return result
 
 
 def show(r):
     for c in r["claims"]:
-        print(f"{c['status']:<15} {c['claim']}  ({c['tested']} inputs)" + (f"  {c['why']}" if "why" in c else ""))
+        print(f"{c['status']:<15} {c['claim']}  ({c['tested']} inputs judged"
+              + "".join(f", {c[k]} {k}" for k in ("skipped", "unjudged") if c.get(k)) + ")" + (f"  {c['why']}" if "why" in c else ""))
         if x := c.get("counterexample"):
             print(f"    {c['export']}({', '.join(x['args'])}): the .wasm gives {x['wasmReturns']}"
                   + (f", the claim says {x['claimSays']}" if "claimSays" in x else ", which breaks the claim's condition"))
-        if c["holdsForAnyArtifact"]:
+        if not c["mentionsArtifact"]:
+            print("    SAYS NOTHING about the artifact: the claim does not mention it")
+        elif c["holdsForAnyArtifact"]:
             print("    SAYS NOTHING: the claim is provable for every artifact")
         elif c["holdsForAnyArtifact"] is None:
             print("    not checked: whether the claim holds for every artifact (its text needs this one's definitions)")
@@ -248,7 +278,7 @@ def show(r):
         print(f"exports without a tested claim: {', '.join(x)}")
     if m := r.get("planted"):
         print(f"planted changes: {m['tried']} tried of {m['places']} places; {m['caught']} caught, "
-              f"{m['sameAnswers']} gave the same answers, {len(m['unnoticed'])} unnoticed")
+              f"{m['sameAnswers']} gave the same answers, {m['undecided']} undecided, {len(m['unnoticed'])} unnoticed")
         for u in m["unnoticed"]:
             print(f"    {u['change']} in {u['function']}: {u['export']}({', '.join(u['args'])}) "
                   f"{u['original']} → {u['changed']}, no claim breaks")

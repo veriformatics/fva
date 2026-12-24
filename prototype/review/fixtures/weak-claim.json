@@ -152,6 +152,7 @@
     "tested": 195,
     "export": "clamp",
     "holdsForAnyArtifact": false,
+    "mentionsArtifact": true,
     "redefines": [],
     "says": "`clamp` returns one of its arguments."
    }
@@ -165,6 +166,7 @@
    "places": 12,
    "caught": 0,
    "sameAnswers": 10,
+   "undecided": 0,
    "unnoticed": [
     {
      "change": "i32.lt_s → i32.lt_u",
@@ -208,5 +210,5 @@
   "total": 1,
   "why": "1 of 1 claims without a current approval; no saved explanation (fva explain)"
  },
- "snapshotSha": "2ad1417fc6859e79af441bdad720af1a799b1f4678b18633e10f0846c18abcb7"
+ "snapshotSha": "b13c6441ec6497d9462c0f9a6a35f67dc3226be17ce52a21544bf5c8daf82551"
 }

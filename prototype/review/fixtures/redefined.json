@@ -146,6 +146,7 @@
     "tested": 0,
     "why": "cannot evaluate BitVec.ofNat 32 obs < BitVec.ofNat 32 (xs.getD 2 0)",
     "holdsForAnyArtifact": true,
+    "mentionsArtifact": true,
     "redefines": [
      "LT (BitVec 32)"
     ],
@@ -166,5 +167,5 @@
   "total": 1,
   "why": "1 of 1 claims without a current approval; no saved explanation (fva explain)"
  },
- "snapshotSha": "c14c5c7fa1db8ebdf6422ca1839dec1744d3fb0f1b82747ee26da015ce415669"
+ "snapshotSha": "54a2d967bd8fa71f94b2920c58933c7ac3a2214159b2a868630ccc82aacee617"
 }

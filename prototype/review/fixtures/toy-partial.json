@@ -719,6 +719,8 @@
     "tested": 28,
     "export": "sum_to",
     "holdsForAnyArtifact": false,
+    "mentionsArtifact": true,
+    "note": "stopped at an input too costly to evaluate",
     "redefines": [],
     "says": "`sum_to(n)` on unsigned 32-bit ints: `0 + 1 + … + (n − 1)`, wrapped to 32 bits."
    },
@@ -727,6 +729,7 @@
     "tested": 195,
     "export": "clamp",
     "holdsForAnyArtifact": false,
+    "mentionsArtifact": true,
     "redefines": [],
     "says": "`clamp(x, lo, hi)` on signed 32-bit ints: `lo` if `x < lo`, else `hi` if `x > hi`, else `x`\n(tested in this order, so with `lo > hi` the result is `lo` for `x < lo` and `hi` otherwise)."
    },
@@ -735,6 +738,7 @@
     "tested": 161,
     "export": "gcd",
     "holdsForAnyArtifact": false,
+    "mentionsArtifact": true,
     "redefines": [],
     "says": "`gcd(a, b)` on unsigned 32-bit ints: their greatest common divisor (`gcd(a, 0) = a`)."
    }
@@ -745,6 +749,7 @@
    "places": 12,
    "caught": 11,
    "sameAnswers": 1,
+   "undecided": 0,
    "unnoticed": []
   }
  },
@@ -755,5 +760,5 @@
   "total": 3,
   "why": "2 of 3 claims without a current approval"
  },
- "snapshotSha": "22278dbbe413c79d341790f7943f1dade2df97c1c4388c187c44bf705e2b2475"
+ "snapshotSha": "772f84ab97bfc552a5ee607104efa5dc3c127377f383e02e587b41aecc4db353"
 }

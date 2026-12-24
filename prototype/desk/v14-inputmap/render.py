@@ -126,11 +126,17 @@ def table(rows, plotted):
 
 
 def shown(args):
-    return ', '.join(a.split(':')[-1] for a in args)
+    """Typed unsigned values (`i32:4294967295`) as signed ones, wasmtime's form of a result."""
+    out = []
+    for a in args:
+        ty, v = a.split(':')
+        w, v = int(ty[1:]), int(v)
+        out.append(str(v - 2**w if v >> (w - 1) else v))
+    return ', '.join(out)
 
 
 def outcome(v):
-    return f'fails ({v})' if isinstance(v, str) else 'returns ' + ', '.join(str(x % 2**32) for x in v)
+    return f'fails ({v})' if isinstance(v, str) else 'returns ' + ', '.join(str(x) for x in v)
 
 
 def tests_note(t, planted):
@@ -138,7 +144,9 @@ def tests_note(t, planted):
     if not t:
         return ''
     out = []
-    if t.get('holdsForAnyArtifact'):
+    if t.get('mentionsArtifact') is False:
+        out.append('<p class="warning"><strong>This claim does not mention this program.</strong> It can say nothing about it.</p>')
+    elif t.get('holdsForAnyArtifact'):
         out.append('<p class="warning"><strong>This claim says nothing about this program.</strong> It holds for every program.</p>')
     if t.get('redefines'):
         out.append('<p class="warning"><strong>The spec changes the meaning of ordinary notation.</strong> '
@@ -151,15 +159,19 @@ def tests_note(t, planted):
                    f"{h(t['export'])}({h(shown(x['args']))}) {h(outcome(x['wasmReturns']))}.{h(says)}</p>")
     elif t.get('tested'):
         out.append(f"<p>{t['tested']} generated inputs ran on the program. None breaks this claim.</p>")
+        if t.get('unjudged') or t.get('note'):
+            out.append('<p>More inputs were too costly to judge. They show nothing.</p>')
     else:
         out.append('<p>No generated input could test this claim.</p>')
     left = [u for u in (planted or {}).get('unnoticed', []) if u['export'] == t.get('export')]
     if left:
         items = ''.join(f"<li>{h(u['export'])}({h(shown(u['args']))}) {h(outcome(u['original']))}. "
                         f"A changed program {h(outcome(u['changed']))}.</li>" for u in left)
-        out.append(f'<p class="warning"><strong>The claims leave behavior open.</strong> '
-                   f'{len(left)} planted {"change" if len(left) == 1 else "changes"} to the program broke no claim.</p>'
+        out.append(f'<p class="warning"><strong>The claims may leave behavior open.</strong> '
+                   f'{len(left)} planted {"change" if len(left) == 1 else "changes"} to the program broke no claim on these inputs. This is a gap only if the program must keep that behavior.</p>'
                    + detail('Changes that no claim notices', f'<ul>{items}</ul>'))
+    if x or left:
+        out.append('<p>Numbers are signed.</p>')
     return '<section class="tests" aria-label="Test results"><strong>Tests</strong>' + ''.join(out) + '</section>'
 
 

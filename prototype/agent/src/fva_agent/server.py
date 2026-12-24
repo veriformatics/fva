@@ -17,8 +17,8 @@ from .runner import REPO, heavy, light, run
 mcp = FastMCP("fva", instructions=(
     "FVA proves properties of a compiled WebAssembly artifact in Lean. Start with fva_doctor. "
     "Read the resource fva://guide before writing claims. Workflow: fva_compile_c (or your own "
-    "build) → fva_init → write <Lib>/Spec.lean claims (project_write) → write <Lib>/Proof.lean → "
-    "fva_build → fva_test_claims → fva_trust. Only fva_trust's verdict counts; report it with its review surface."))
+    "build) → fva_init → write <Lib>/Spec.lean claims (project_write) → "
+    "fva_test_claims → write <Lib>/Proof.lean → fva_build → fva_trust. Only fva_trust's verdict counts; report it with its review surface."))
 
 
 def project_path(project: str) -> Path:
@@ -152,9 +152,9 @@ def fva_build(project: str, target: str = "") -> dict:
 def fva_test_claims(project: str, spec_module: str, wasm: str, cases: int = 200, planted: int = 0) -> dict:
     """Test the built spec's claims before you prove them. (1) Runs the .wasm on generated inputs and
     returns the smallest one that breaks a claim. (2) Flags a claim that holds for every artifact
-    (it says nothing) and reviewed text that redefines library notation (`<` on BitVec). (3) planted=N:
+    or mentions none (it says nothing) and reviewed text that redefines library notation (`<` on BitVec). (3) planted=N:
     makes N one-instruction changes to the .wasm and lists each change of behavior that no claim
-    notices, with the input that shows it. Testing, never proof: rc 0 = nothing found, 1 = a finding,
+    notices, with the input that shows it: a possible gap, or freedom the spec gives on purpose. Testing, never proof: rc 0 = nothing found, 1 = a finding,
     2 = could not run. Claim shapes it cannot run are NOT TESTABLE, with the reason."""
     inside(project, wasm)
     if not re.fullmatch(r"[\w.]+", spec_module):
@@ -220,7 +220,7 @@ def verify_c_function(source: str, requirement: str) -> str:
     """Verify one C function of a fresh project end to end."""
     return (f"Verify {source} against this requirement: {requirement}\n"
             "Steps: fva_doctor; fva_compile_c; fva_init; read fva://guide; write the claim in "
-            "<Lib>/Spec.lean with its docstring = the requirement; attack it (edge cases, premises); "
+            "<Lib>/Spec.lean with its docstring = the requirement; attack it (edge cases, premises); fva_test_claims (planted=40); "
             "prove it in <Lib>/Proof.lean with a witness; fva_build until clean; fva_trust. "
             "Report the verdict, the review surface + any requirement the artifact breaks.")
 

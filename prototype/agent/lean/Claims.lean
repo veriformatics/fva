@@ -72,10 +72,10 @@ def proves (goal : Expr) : Term.TermElabM Bool := do
 
 /-- Replace every generated constant (the module, its bytes, its functions) by a variable: a claim
 still provable then says nothing about this artifact. `none` = the generalized claim is
-ill-typed. -/
+ill-typed, or the claim names no generated constant. -/
 def holdsForAny (env : Environment) (gen : NameSet) (e : Expr) : Term.TermElabM (Option Bool) := do
   let cs := e.getUsedConstants.filter (fun n => gen.contains (moduleOf env n))
-  if cs.isEmpty then return some true
+  if cs.isEmpty then return none
   let decls := cs.map fun n => (n.componentsRev.headD `x,
     fun (_ : Array Expr) => (pure (env.find? n).get!.type : Term.TermElabM Expr))
   withLocalDeclsD decls fun xs => do
@@ -144,6 +144,10 @@ structure Shape where
   observed: `Array Nat → Nat → Bool × Bool` (premises, conclusion at the observed result). -/
   judge : Expr
   literals : Array Nat
+  /-- The called module (a claim may be about another artifact than the file under test). -/
+  artifact : Expr
+  /-- `∃ r, Returns … [r] ∧ …`: a call that does not return breaks the claim. -/
+  mustReturn : Bool
 
 partial def conjuncts (e : Expr) : List Expr :=
   match e.and? with | some (a, b) => conjuncts a ++ conjuncts b | none => [e]
@@ -198,7 +202,8 @@ def shape (e : Expr) : MetaM Shape :=
         | throwError "the premise call returns more than one value"
       unless data.contains r do throwError "the premise call's result is not a variable"
       result := some r
-    let fin (concl : List Expr) (c : Expr) (result : Option Expr) : MetaM Shape := do
+    let fin (concl : List Expr) (c : Expr) (result : Option Expr) (mustReturn := false) :
+        MetaM Shape := do
       let .lit (.strVal fn) := c.getArg! 1 | throwError "the export's name is not a literal"
       let inputs := data.filter (some · != result)
       let mut ws := #[]
@@ -221,7 +226,9 @@ def shape (e : Expr) : MetaM Shape :=
           pure (Kind.observed, ← decideAll (concl.map sub))
         else pure (Kind.direct, sub (c.getArg! 3))
       let judge ← mkLambdaFVars #[arr, obs] (← mkAppM ``Prod.mk #[ok, second])
-      return { widths := ws, fn, kind, args, judge, literals := literalsOf e }
+      return {
+        widths := ws, fn, kind, args, judge, literals := literalsOf e
+        artifact := c.getArg! 0, mustReturn }
     if let some c := call then return ← fin concl c result
     if let [b] := concl then
       if b.isAppOfArity ``Exists 2 then
@@ -231,7 +238,7 @@ def shape (e : Expr) : MetaM Shape :=
           let [c] := cs.filter isReturns | throwError "the claim makes no single call under ∃"
           unless single? (c.getArg! 3) == some r do
             throwError "the unknown is not the call's result"
-          fin (cs.filter (!isReturns ·)) c (some r)
+          fin (cs.filter (!isReturns ·)) c (some r) (mustReturn := true)
     let [c] := concl.filter isReturns | throwError "its conclusion is not one Returns call"
     unless concl.length == 1 do throwError "its conclusion states more than the call"
     fin [] c none
@@ -278,8 +285,29 @@ def say (tag : String) (j : Json) : IO Unit := do
   let h ← IO.FS.Handle.mk out .append
   h.putStrLn s!"{tag} {j.compress}"
 
+/-- The bytes `lo … hi − 1` as one little-endian number. -/
+partial def littleEndian (b : ByteArray) (lo hi : Nat) : Nat :=
+  if hi ≤ lo then 0
+  else if hi == lo + 1 then b[lo]!.toNat
+  else
+    let mid := (lo + hi) / 2
+    littleEndian b lo mid + littleEndian b mid hi <<< (8 * (mid - lo))
+
+/-- The claim's module is the lifted form of the `.wasm` file under test (`FVA_WASM`). -/
+unsafe def checkArtifact (m : Expr) : MetaM Unit := do
+  let some file ← IO.getEnv "FVA_WASM" | throwError "FVA_WASM is not set"
+  let .const (.str ns _) _ := m | throwError "the called module is not a lifted artifact"
+  let env ← getEnv
+  unless (generated env).contains (moduleOf env m.constName!) && env.contains (ns ++ `bytes) do
+    throwError "the called module {m} is not a lifted artifact"
+  let nat (n : Name) := evalExpr Nat (mkConst ``Nat) (mkConst (ns ++ n))
+  let b ← IO.FS.readBinFile file
+  unless b.size == (← nat `len) && littleEndian b 0 b.size == (← nat `bytes) do
+    throwError "another artifact: the claim is about {ns}, whose bytes are not {file}"
+
 unsafe def cases (claim : Name) (e : Expr) (seed n : Nat) : MetaM Unit := do
   let s ← shape e
+  checkArtifact s.artifact
   let nat := mkConst ``Nat
   let arrT ← mkAppM ``Array #[nat]
   let valsT ← mkAppM ``List #[mkConst ``FVA.Wasm.Exec.Val]
@@ -313,7 +341,10 @@ unsafe def cases (claim : Name) (e : Expr) (seed n : Nat) : MetaM Unit := do
             ("premises", toJson ok), ("holds", toJson holds)]))
     else for i in [0:n] do
       let xs := inputs s.widths s.literals seed i n
-      say "CASE" (.mkObj (head ++ [("xs", toJson xs), ("args", toJson ((args xs).map valStr))]))
+      -- under ∃ the premises stand outside the result: decided here
+      if s.mustReturn && !(judge xs 0).1 then say "SKIP" (.mkObj head)
+      else say "CASE" (.mkObj (head ++ [("xs", toJson xs),
+        ("args", toJson ((args xs).map valStr)), ("mustReturn", toJson s.mustReturn)]))
 
 unsafe def main (spec : Name) (seed n : Nat) (lint : Bool) (only : Name := .anonymous) :
     Term.TermElabM Unit := do
@@ -327,6 +358,7 @@ unsafe def main (spec : Name) (seed n : Nat) (lint : Bool) (only : Name := .anon
     if lint then
       let any ← holdsForAny env gen e
       say "LINT" (.mkObj [("claim", toJson c), ("holdsForAnyArtifact", toJson any),
+        ("mentionsArtifact", toJson (e.getUsedConstants.any (gen.contains <| moduleOf env ·))),
         ("redefines", toJson (← (redefined env gen v).toArray.mapM fun n => do
           return s!"{← ppExpr (← forallTelescope (env.find? n).get!.type fun _ r => pure r)}")),
         ("says", toJson ((← findDocString? env c).getD "").trimAscii.toString)])

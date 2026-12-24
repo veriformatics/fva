@@ -1,10 +1,12 @@
 {
   "wasm": "FVATest/Examples/Toy/toy.wasm",
+  "wasmSha256": "1519f781a47f08f6967f2519deb08908b6838c88e2e45af0343e55819d2532ce",
   "specModule": "FVATest.Examples.Toy.Spec",
   "claims": [
     {
       "claim": "Examples.Toy.sumTo",
       "holdsForAnyArtifact": false,
+      "mentionsArtifact": true,
       "redefines": [],
       "says": "`sum_to(n)` on unsigned 32-bit ints: `0 + 1 + … + (n − 1)`, wrapped to 32 bits.",
       "status": "NONE FOUND",
@@ -15,6 +17,7 @@
     {
       "claim": "Examples.Toy.clamp",
       "holdsForAnyArtifact": false,
+      "mentionsArtifact": true,
       "redefines": [],
       "says": "`clamp(x, lo, hi)` on signed 32-bit ints: `lo` if `x < lo`, else `hi` if `x > hi`, else `x`\n(tested in this order, so with `lo > hi` the result is `lo` for `x < lo` and `hi` otherwise).",
       "status": "NONE FOUND",
@@ -24,6 +27,7 @@
     {
       "claim": "Examples.Toy.gcd",
       "holdsForAnyArtifact": false,
+      "mentionsArtifact": true,
       "redefines": [],
       "says": "`gcd(a, b)` on unsigned 32-bit ints: their greatest common divisor (`gcd(a, 0) = a`).",
       "status": "NONE FOUND",
@@ -38,6 +42,7 @@
     "places": 12,
     "caught": 11,
     "sameAnswers": 1,
+    "undecided": 0,
     "unnoticed": []
   },
   "finding": false

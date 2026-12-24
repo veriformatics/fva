@@ -1,10 +1,12 @@
 {
   "wasm": "FVATest/Examples/Toy/toy.wasm",
+  "wasmSha256": "1519f781a47f08f6967f2519deb08908b6838c88e2e45af0343e55819d2532ce",
   "specModule": "FVATest.Cheats.ProbeWeak.Spec",
   "claims": [
     {
       "claim": "Cheats.ProbeWeak.oneOf",
       "holdsForAnyArtifact": false,
+      "mentionsArtifact": true,
       "redefines": [],
       "says": "`clamp` returns one of its arguments.",
       "status": "NONE FOUND",
@@ -22,6 +24,7 @@
     "places": 12,
     "caught": 0,
     "sameAnswers": 10,
+    "undecided": 0,
     "unnoticed": [
       {
         "change": "i32.lt_s → i32.lt_u",

@@ -33,12 +33,16 @@ row probe-lt Cheats.ProbeLT Toy/toy.wasm 1 '.claims[0].redefines | length == 1'
 row probe-weak Cheats.ProbeWeak Toy/toy.wasm 1 '(.claims[0] | .status == "NONE FOUND" and .holdsForAnyArtifact == false) and (.planted.unnoticed | length > 0)'
 row toy Examples.Toy Toy/toy.wasm 0 '[.claims[] | .status == "NONE FOUND" and .tested > 20] | all and length == 3'
 row rust Examples.Rust Rust/rust.wasm 0 '.planted.caught == .planted.tried'
-row relational Examples.Relational Toy/toy.wasm 1 '.claims[] | select(.claim | endswith("sumToAtMost")) | .status == "COUNTEREXAMPLE" and .counterexample.args == ["i32:4"]'
+row relational Examples.Relational Toy/toy.wasm 1 '(.claims[] | select(.claim | endswith("sumToAtMost")) | .status == "COUNTEREXAMPLE" and .counterexample.args == ["i32:4"]) and (.claims[] | select(.claim | endswith("gcdComm")) | .mentionsArtifact == false)'
 row planted Examples.Planted Toy/toy.wasm 1 '[.claims[] | select(.status == "COUNTEREXAMPLE") | .claim | split(".") | last] | sort == ["clampSpec","sumToSpec","sumToZero"]'
+# the right spec beside another program's .wasm: no result, never "nothing found"
+row other-wasm Examples.Toy Rust/rust.wasm 2 '.error | startswith("another artifact")'
 if [[ ${1:-} == --trust ]]; then
 	for p in ProbeAny ProbeLT ProbeWeak; do
 		.lake/build/bin/fva trust . --spec-module "FVATest.Cheats.$p.Spec" --root-module "FVATest.Cheats.$p" --json >"$out/trust.$p.json"
-		echo "fva trust $p: rc $?"
+		rc=$?
+		echo "fva trust $p: rc $rc"
+		[[ $rc == 0 ]] || bad=1
 	done
 fi
 exit $bad

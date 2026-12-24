@@ -79,8 +79,13 @@ def bundle(project: Path, trust: dict, explain: dict | None, spec_file: Path, le
         "glossary": cl.GLOSSARY,
     }
     if tests is not None:  # testing, never proof: shown to the reviewer, no part of the state
+        # results of another spec or another build would mislead the reviewer
+        if tests["specModule"] not in {m["module"] for m in surface} \
+                or tests.get("wasmSha256") not in {a["sha256"] for a in artifacts}:
+            raise ValueError(f"the test results are for {tests['specModule']} on {tests.get('wasm')}: not this snapshot's spec + artifact")
         b["tests"] = {"claims": {c["claim"]: {k: c[k] for k in ("status", "tested", "export", "why", "counterexample",
-                                                              "holdsForAnyArtifact", "redefines", "says") if k in c}
+                                                              "holdsForAnyArtifact", "mentionsArtifact", "skipped",
+                                                              "unjudged", "note", "redefines", "says") if k in c}
                                  for c in tests["claims"]},
                       "exportsWithoutTestedClaim": tests.get("exportsWithoutTestedClaim", []),
                       "planted": tests.get("planted")}

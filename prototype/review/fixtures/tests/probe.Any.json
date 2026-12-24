@@ -1,10 +1,12 @@
 {
   "wasm": "FVATest/Examples/Toy/toy.wasm",
+  "wasmSha256": "1519f781a47f08f6967f2519deb08908b6838c88e2e45af0343e55819d2532ce",
   "specModule": "FVATest.Cheats.ProbeAny.Spec",
   "claims": [
     {
       "claim": "Cheats.ProbeAny.stable",
       "holdsForAnyArtifact": true,
+      "mentionsArtifact": true,
       "redefines": [],
       "says": "`clamp` gives a stable answer: a result it returns once, it returns always.",
       "status": "NOT TESTABLE",
