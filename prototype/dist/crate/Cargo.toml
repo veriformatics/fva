@@ -1,0 +1,13 @@
+[package]
+name = "fva"
+version = "0.1.0-alpha.1"
+edition = "2021"
+rust-version = "1.80"
+description = "Formally Verify Anything (FVA): checks formal proofs about the software that you actually ship"
+license = "Apache-2.0"
+homepage = "https://veriformatics.ai"
+repository = "https://github.com/veriformatics/fva"
+readme = "README.md"
+keywords = ["formal-verification", "lean4", "webassembly", "proof", "verification"]
+categories = ["command-line-utilities", "development-tools::testing", "wasm"]
+include = ["src/**", "README.md", "LICENSE"]
