@@ -7,8 +7,8 @@ Rule everywhere that matters: a name is claimed by a working release, never by a
 | Place | Names | State | What claims it |
 |---|---|---|---|
 | PyPI | `fva`, `fva-mcp` | **ours**: 0.1.0a1, account `veriformatics`, published by `preview.yml` | done; `formally-verify-anything` is free |
-| crates.io | `fva` | **ours**: 0.1.0-alpha.1, account `veriformatics-dev` | done; `fva-mcp` is free |
-| npm | `fva-mcp` | **ours**: 0.1.0-alpha.1 (tags `next` + `latest`), account `veriformatics-dev` | done; each publish needs the user's security key. `fva` = an unrelated data validator (no transfer: only a trademark dispute); scope `@veriformatics` is free = a free organization `veriformatics`, once a package goes under it |
+| crates.io | `fva` | **ours**: 0.1.0-alpha.1, owners = the user account `veriformatics-dev` + the team `github:veriformatics:publishers` (2026-12-30) | done; a new crate → its own `cargo owner --add github:veriformatics:publishers <crate>`; `fva-mcp` is free |
+| npm | `fva-mcp` | **ours**: 0.1.0-alpha.1 (tags `next` + `latest`), account `veriformatics-dev` | done; each publish needs the user's security key. `fva` = an unrelated data validator (no transfer: only a trademark dispute); scope `@veriformatics` = **ours** (2026-12-30): the free organization `veriformatics`, owner = the user account `veriformatics-dev`; fvdep's packages go under it first, `fva-mcp` moves later (D163) |
 | MCP registry | `io.github.veriformatics/fva` | **ours**: 0.1.0a1, published by `preview.yml` | done |
 | Claude Code plugin | marketplace `veriformatics/fva` | ours by the repository path | a marketplace manifest in the repository (D158) |
 | Reservoir (Lean packages) | `@veriformatics/fva` | ours by the repository path, not listed | indexed by itself at 2 stars (1 today); license + root manifest are in place |
